@@ -40,7 +40,10 @@ test("Simple: a run's colour, highlight or font can't add an attribute", () => {
     version: 5,
     compositionMode: "simple",
     theme: SIMPLE_EMAIL_THEME,
-    blocks: [textWithRunStyle({ color: EVIL, background: EVIL, fontFamily: EVIL }), { type: "text", id: "l", text: "x", color: EVIL, marginBottom: 0 }],
+    blocks: [
+      textWithRunStyle({ color: EVIL, background: EVIL, fontFamily: EVIL }),
+      { type: "text", id: "l", text: "x", color: EVIL, marginBottom: 0 },
+    ],
   });
   assert.deepEqual(handlerAttributes(renderToHtml(doc, {}, { showPoweredBy: false })), []);
 });
@@ -50,9 +53,21 @@ test("Designed: run styles, customCss and theme colours can't add an attribute",
     version: 5,
     theme: { linkColor: EVIL, backgroundColor: EVIL, fontFamily: EVIL },
     blocks: [
-      textWithRunStyle({ color: EVIL, background: EVIL, fontFamily: EVIL, link: "https://x.example" }),
+      textWithRunStyle({
+        color: EVIL,
+        background: EVIL,
+        fontFamily: EVIL,
+        link: "https://x.example",
+      }),
       { type: "text", id: "c", text: "custom", customCss: 'color:red" onclick="x' },
-      { type: "button", id: "b", text: "Go", href: "https://x.example", backgroundColor: EVIL, textColor: EVIL },
+      {
+        type: "button",
+        id: "b",
+        text: "Go",
+        href: "https://x.example",
+        backgroundColor: EVIL,
+        textColor: EVIL,
+      },
       { type: "markdown", id: "m", markdown: "[link](https://x.example)" },
     ],
   });
@@ -69,6 +84,8 @@ test("the Simple validator stores only real colours", () => {
     }),
   );
   const [line] = result.doc.blocks;
-  assert.deepEqual(line!.type === "text" ? line.content : null, [{ text: "hi", marks: { background: "#fff3a0" } }]);
+  assert.deepEqual(line!.type === "text" ? line.content : null, [
+    { text: "hi", marks: { background: "#fff3a0" } },
+  ]);
   assert.ok(result.changes.includes("Removed 1 colour value that isn't a colour"));
 });

@@ -5,7 +5,6 @@ import {
   ColumnBlockSchema,
   DividerBlockSchema,
   HeadingBlockSchema,
-  ListBlockSchema,
   HtmlBlockSchema,
   ImageBlockSchema,
   LeafBlockSchema,
@@ -30,7 +29,12 @@ import { normalizeBorderAttrs } from "./border-attrs";
 import { dedentText } from "./dedent";
 import { applyDocumentAttrs, printDocumentOpenTag } from "./document-attrs";
 import { decodeCharacterReferences, escapeTsxAttr, escapeTsxText } from "./entities";
-import { COLUMN_OUTSIDE_ROW, ROW_CHILD_NOT_COLUMN, ROW_IN_SECTION, containerInColumn } from "./nesting-errors";
+import {
+  COLUMN_OUTSIDE_ROW,
+  ROW_CHILD_NOT_COLUMN,
+  ROW_IN_SECTION,
+  containerInColumn,
+} from "./nesting-errors";
 
 // Constrained TSX <-> JSON codec.
 //
@@ -100,9 +104,7 @@ const TYPE_TO_TAG: Record<Block["type"] | "column", string> = {
 const KNOWN_TAGS = new Set(Object.keys(TAG_TO_TYPE));
 function resolveKnownTag(tag: string): string | null {
   if (KNOWN_TAGS.has(tag)) return tag;
-  const match = [...KNOWN_TAGS].find(
-    (t) => t.toLowerCase() === tag.toLowerCase(),
-  );
+  const match = [...KNOWN_TAGS].find((t) => t.toLowerCase() === tag.toLowerCase());
   return match ?? null;
 }
 
@@ -127,10 +129,7 @@ function camelToKebab(s: string): string {
 // literal (not interpolated) so they survive the round-trip.
 
 function escapeInline(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 // True when any run carries marks (so it must be printed as inline HTML).
@@ -176,7 +175,8 @@ function parseInlineRuns(html: string): InlineRun[] {
   const re = /<\/?([a-zA-Z][\w-]*)([^>]*)>|([^<]+)/g;
   // A soft line break ("\n" in a run's text) folds into the neighbouring run
   // with the same marks, as the editor stores it (tiptap.ts readRuns).
-  const sameMarks = (a: InlineRun["marks"], b: InlineRun["marks"]) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+  const sameMarks = (a: InlineRun["marks"], b: InlineRun["marks"]) =>
+    JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
   const pushRun = (text: string, marks: Active) => {
     const prev = runs[runs.length - 1];
     const own = Object.keys(marks).length ? marks : undefined;
@@ -245,8 +245,7 @@ function readStyle(attrs: string, mark: NonNullable<InlineRun["marks"]>) {
     const key = k.trim().toLowerCase();
     const val = v.trim();
     if (key === "color") mark.color = val;
-    else if (key === "background-color" || key === "background")
-      mark.background = val;
+    else if (key === "background-color" || key === "background") mark.background = val;
   }
 }
 
@@ -592,11 +591,7 @@ function isBlankText(t: Token): boolean {
 // Parser: tokens -> blocks
 // ---------------------------------------------------------------------------
 
-function attrsToBlock(
-  tag: string,
-  attrs: Record<string, unknown>,
-  text: string | null,
-): Block {
+function attrsToBlock(tag: string, attrs: Record<string, unknown>, text: string | null): Block {
   const resolved = resolveKnownTag(tag);
   const type = resolved ? TAG_TO_TYPE[resolved] : undefined;
   if (!type) {
@@ -653,9 +648,7 @@ function parseListItems(inner: string): Array<{ text: string; content?: InlineRu
     if (/<[a-zA-Z]/.test(body)) {
       const runs = parseInlineRuns(body.trim());
       const text = runs.map((r) => r.text).join("");
-      items.push(
-        runs.some((r) => r.marks || r.variable) ? { text, content: runs } : { text },
-      );
+      items.push(runs.some((r) => r.marks || r.variable) ? { text, content: runs } : { text });
     } else {
       items.push({ text: decodeInline(body).replace(/\s+/g, " ").trim() });
     }
@@ -689,7 +682,8 @@ function liftDocumentElement(tokens: Token[]): {
         break;
       }
     }
-    if (close === -1) throw new TsxParseError("Unclosed <Email>. Close it with </Email> after the last block.");
+    if (close === -1)
+      throw new TsxParseError("Unclosed <Email>. Close it with </Email> after the last block.");
   }
   const attrs: Record<string, unknown> = {};
   // parseAttrs already decoded the string values.
@@ -750,10 +744,7 @@ export function parseTsxDocument(
     blocks.push(
       result.block.type === "section" || result.block.type === "row"
         ? result.block
-        : lenientParse<Block>(
-            BlockSchema,
-            result.block as unknown as Record<string, unknown>,
-          ),
+        : lenientParse<Block>(BlockSchema, result.block as unknown as Record<string, unknown>),
     );
     idx = result.next;
   }
@@ -829,10 +820,7 @@ function pushHtmlLeaf(children: LeafBlock[], raw: string) {
 // Consume an unknown element (or self-closing tag) starting at `start`,
 // returning its full raw source. Balances nesting of the SAME unknown tag so we
 // don't stop at an inner close. If unbalanced, consumes to end of input.
-function consumeRawElement(
-  tokens: Token[],
-  start: number,
-): { html: string; next: number } {
+function consumeRawElement(tokens: Token[], start: number): { html: string; next: number } {
   const open = tokens[start];
   if (open.kind !== "open") return { html: open.raw, next: start + 1 };
   if (open.selfClose) return { html: open.raw, next: start + 1 };
@@ -854,10 +842,7 @@ function consumeRawElement(
   return { html, next: i };
 }
 
-function consumeElement(
-  tokens: Token[],
-  start: number,
-): { block: Block; next: number } {
+function consumeElement(tokens: Token[], start: number): { block: Block; next: number } {
   const r = consumeNode(tokens, start);
   if (r.block.type === "column") {
     throw new TsxParseError(COLUMN_OUTSIDE_ROW);
@@ -867,10 +852,7 @@ function consumeElement(
 
 // Like consumeElement but also permits returning a Column node (used internally
 // when parsing the children of a <Row>).
-function consumeNode(
-  tokens: Token[],
-  start: number,
-): { block: Block | ColumnBlock; next: number } {
+function consumeNode(tokens: Token[], start: number): { block: Block | ColumnBlock; next: number } {
   const open = tokens[start];
   if (open.kind !== "open") {
     throw new TsxParseError("Expected an opening tag.");
@@ -918,7 +900,12 @@ function consumeNode(
       if (child.block.type === "section") {
         children.push(child.block);
       } else {
-        children.push(lenientParse<LeafBlock>(LeafBlockSchema, child.block as unknown as Record<string, unknown>));
+        children.push(
+          lenientParse<LeafBlock>(
+            LeafBlockSchema,
+            child.block as unknown as Record<string, unknown>,
+          ),
+        );
       }
       i = child.next;
     }
@@ -949,7 +936,12 @@ function consumeNode(
         throw new TsxParseError(ROW_CHILD_NOT_COLUMN);
       }
       const child = consumeNode(tokens, i);
-      columns.push(lenientParse<ColumnBlock>(ColumnBlockSchema, child.block as unknown as Record<string, unknown>));
+      columns.push(
+        lenientParse<ColumnBlock>(
+          ColumnBlockSchema,
+          child.block as unknown as Record<string, unknown>,
+        ),
+      );
       i = child.next;
     }
     throw new TsxParseError("Unclosed <Row>.");
@@ -992,9 +984,13 @@ function consumeNode(
         child.block.type === "row" ||
         child.block.type === "column"
       ) {
-        throw new TsxParseError(containerInColumn(TYPE_TO_TAG[child.block.type] as "Section" | "Row" | "Column"));
+        throw new TsxParseError(
+          containerInColumn(TYPE_TO_TAG[child.block.type] as "Section" | "Row" | "Column"),
+        );
       }
-      children.push(lenientParse<LeafBlock>(LeafBlockSchema, child.block as unknown as Record<string, unknown>));
+      children.push(
+        lenientParse<LeafBlock>(LeafBlockSchema, child.block as unknown as Record<string, unknown>),
+      );
       i = child.next;
     }
     throw new TsxParseError("Unclosed <Column>.");
@@ -1019,8 +1015,7 @@ function consumeNode(
       // makes the print→parse round-trip an exact identity.
       const resolved = resolveKnownTag(open.tag);
       const type = resolved ? TAG_TO_TYPE[resolved] : undefined;
-      const content =
-        type === "markdown" || type === "code" ? dedentText(text) : text.trim();
+      const content = type === "markdown" || type === "code" ? dedentText(text) : text.trim();
       const block = attrsToBlock(open.tag, open.attrs, content || null);
       return { block, next: i + 1 };
     }
@@ -1069,7 +1064,8 @@ function printObjectLiteral(obj: Record<string, unknown>): string | null {
   for (const [k, v] of Object.entries(obj)) {
     if (v === undefined || v === null) continue;
     if (typeof v === "number" || typeof v === "boolean") pairs.push(`${k}: ${String(v)}`);
-    else if (typeof v === "string") pairs.push(`${k}: "${escapeTsxAttr(v).replace(/\\/g, "&#92;")}"`);
+    else if (typeof v === "string")
+      pairs.push(`${k}: "${escapeTsxAttr(v).replace(/\\/g, "&#92;")}"`);
     else return null;
   }
   return pairs.length ? `{ ${pairs.join(", ")} }` : null;
@@ -1088,7 +1084,9 @@ function printAttrs(block: Record<string, unknown>): string {
     // links (verifier on #1090). Anything else nested is skipped rather than
     // stringified into `{[object Object]}`.
     if (typeof value === "object") {
-      const literal = OBJECT_ATTRS.has(key) ? printObjectLiteral(value as Record<string, unknown>) : null;
+      const literal = OBJECT_ATTRS.has(key)
+        ? printObjectLiteral(value as Record<string, unknown>)
+        : null;
       if (literal) parts.push(`${camelToKebab(key)}={${literal}}`);
       continue;
     }
@@ -1112,12 +1110,9 @@ function printAttrs(block: Record<string, unknown>): string {
     | { width?: number; style?: string; color?: string; radius?: number }
     | undefined;
   if (border && typeof border === "object") {
-    if (typeof border.width === "number")
-      parts.push(`border-width={${border.width}}`);
-    if (typeof border.style === "string")
-      parts.push(`border-style="${border.style}"`);
-    if (typeof border.color === "string")
-      parts.push(`border-color="${border.color}"`);
+    if (typeof border.width === "number") parts.push(`border-width={${border.width}}`);
+    if (typeof border.style === "string") parts.push(`border-style="${border.style}"`);
+    if (typeof border.color === "string") parts.push(`border-color="${border.color}"`);
     // Don't double-print radius when the block also carries the scalar
     // borderRadius prop (image can hold both; the scalar wins there).
     if (typeof border.radius === "number" && block.borderRadius === undefined)
@@ -1131,16 +1126,12 @@ function printBlock(block: Block | ColumnBlock, indent: string): string {
   const rec = block as unknown as Record<string, unknown>;
 
   if (block.type === "section" || block.type === "column") {
-    const inner = block.children
-      .map((c) => printBlock(c, indent + "  "))
-      .join("\n");
+    const inner = block.children.map((c) => printBlock(c, indent + "  ")).join("\n");
     return `${indent}<${tag}${printAttrs(rec)}>\n${inner}\n${indent}</${tag}>`;
   }
 
   if (block.type === "row") {
-    const inner = block.columns
-      .map((c) => printBlock(c, indent + "  "))
-      .join("\n");
+    const inner = block.columns.map((c) => printBlock(c, indent + "  ")).join("\n");
     return `${indent}<${tag}${printAttrs(rec)}>\n${inner}\n${indent}</${tag}>`;
   }
 
@@ -1181,10 +1172,7 @@ function printBlock(block: Block | ColumnBlock, indent: string): string {
               : escapeTsxText((rec.text as string) ?? "");
     // Text/Heading with inline formatting print their runs as inline HTML so
     // marks (bold/link/color/highlight) round-trip through code mode.
-    if (
-      (block.type === "text" || block.type === "heading") &&
-      runsHaveMarks(block.content)
-    ) {
+    if ((block.type === "text" || block.type === "heading") && runsHaveMarks(block.content)) {
       content = printInlineRuns(block.content as InlineRun[]);
     }
     const open = `${indent}<${tag}${printAttrs(rec)}>`;
@@ -1245,11 +1233,36 @@ export function printFragmentTsx(fragment: ComponentFragment): string {
 // htmlToBlocks reports those counts so the caller can say so.
 
 const UNWRAP_TAGS = new Set([
-  "html", "body", "main", "article", "section", "header", "footer", "center", "div",
-  "table", "tbody", "thead", "tfoot", "tr", "td", "th",
+  "html",
+  "body",
+  "main",
+  "article",
+  "section",
+  "header",
+  "footer",
+  "center",
+  "div",
+  "table",
+  "tbody",
+  "thead",
+  "tfoot",
+  "tr",
+  "td",
+  "th",
 ]);
 const INLINE_TAGS = new Set(["span", "strong", "b", "em", "i", "u", "s", "font", "small"]);
-const VOID_TAGS = new Set(["img", "hr", "br", "meta", "link", "input", "col", "wbr", "area", "source"]);
+const VOID_TAGS = new Set([
+  "img",
+  "hr",
+  "br",
+  "meta",
+  "link",
+  "input",
+  "col",
+  "wbr",
+  "area",
+  "source",
+]);
 
 export type HtmlImportResult = {
   blocks: Block[];
@@ -1317,14 +1330,17 @@ function inlineBlockProps(inner: string): { text: string; content?: InlineRun[] 
     .replace(/&nbsp;/gi, " ")
     .replace(/&(?:zwnj|zwj|shy);/gi, "")
     .trim();
-  if (!/<[a-zA-Z]/.test(html)) return { text: decodeInline(html).replace(INVISIBLE, "").replace(/\s+/g, " ").trim() };
+  if (!/<[a-zA-Z]/.test(html))
+    return { text: decodeInline(html).replace(INVISIBLE, "").replace(/\s+/g, " ").trim() };
   const runs = parseInlineRuns(html)
     .map((r) => ({ ...r, text: r.text.replace(INVISIBLE, "") }))
     .filter((r) => r.text);
-  const text = runs.map((r) => r.text).join("").trim();
+  const text = runs
+    .map((r) => r.text)
+    .join("")
+    .trim();
   return runs.some((r) => r.marks) ? { text, content: runs } : { text };
 }
-
 
 // One attribute of an element's OPENING tag (the inner markup never counts).
 const HTML_ATTR_RE = /\s([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
@@ -1392,12 +1408,18 @@ export function htmlToBlocks(html: string): HtmlImportResult {
       // A bulletproof button paints its color on the cell around the link.
       if (tag === "td" || tag === "th") {
         const s = styleDecls(t.attrs.style);
-        cellBg = s["background-color"] ?? s.background ?? (typeof t.attrs.bgcolor === "string" ? t.attrs.bgcolor : undefined);
+        cellBg =
+          s["background-color"] ??
+          s.background ??
+          (typeof t.attrs.bgcolor === "string" ? t.attrs.bgcolor : undefined);
       }
       i++;
       continue;
     }
-    const raw = t.selfClose || VOID_TAGS.has(tag) ? { html: t.raw, next: i + 1 } : consumeRawElement(tokens, i);
+    const raw =
+      t.selfClose || VOID_TAGS.has(tag)
+        ? { html: t.raw, next: i + 1 }
+        : consumeRawElement(tokens, i);
     i = raw.next;
     const inner = innerHtmlOf(raw.html);
     const imageCount = (inner.match(/<img\b/gi) ?? []).length;
@@ -1413,7 +1435,15 @@ export function htmlToBlocks(html: string): HtmlImportResult {
     }
     const heading = /^h([1-6])$/.exec(tag);
     if (heading) {
-      add(BlockSchema.parse({ type: "heading", id: newBlockId(), level: Math.min(4, Number(heading[1])), ...textStyleProps(t.attrs.style), ...inlineBlockProps(inner) }));
+      add(
+        BlockSchema.parse({
+          type: "heading",
+          id: newBlockId(),
+          level: Math.min(4, Number(heading[1])),
+          ...textStyleProps(t.attrs.style),
+          ...inlineBlockProps(inner),
+        }),
+      );
     } else if (tag === "p" || tag === "blockquote") {
       if (onlyImage) {
         const img = /<img\b[^>]*>/i.exec(inner)![0];
@@ -1424,22 +1454,39 @@ export function htmlToBlocks(html: string): HtmlImportResult {
       const lone = /^\s*(<a\b[^>]*>)([\s\S]*?)<\/a>\s*$/i.exec(inner);
       if (lone && /background/i.test(attrOf(lone[1], "style") ?? "")) {
         const s = styleDecls(attrOf(lone[1], "style"));
-        add(BlockSchema.parse({
-          type: "button",
-          id: newBlockId(),
-          text: decodeHtmlEntities(lone[2].replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim(),
-          href: attrOf(lone[1], "href") ?? "#",
-          ...(textStyleProps(t.attrs.style).align ? { align: textStyleProps(t.attrs.style).align } : {}),
-          ...(s["background-color"] || s.background ? { backgroundColor: s["background-color"] ?? s.background } : {}),
-          ...(s.color ? { textColor: s.color } : {}),
-        }));
+        add(
+          BlockSchema.parse({
+            type: "button",
+            id: newBlockId(),
+            text: decodeHtmlEntities(lone[2].replace(/<[^>]*>/g, ""))
+              .replace(/\s+/g, " ")
+              .trim(),
+            href: attrOf(lone[1], "href") ?? "#",
+            ...(textStyleProps(t.attrs.style).align
+              ? { align: textStyleProps(t.attrs.style).align }
+              : {}),
+            ...(s["background-color"] || s.background
+              ? { backgroundColor: s["background-color"] ?? s.background }
+              : {}),
+            ...(s.color ? { textColor: s.color } : {}),
+          }),
+        );
         continue;
       }
       const props = inlineBlockProps(inner);
-      if (props.text) add(BlockSchema.parse({ type: "text", id: newBlockId(), ...textStyleProps(t.attrs.style), ...props }));
+      if (props.text)
+        add(
+          BlockSchema.parse({
+            type: "text",
+            id: newBlockId(),
+            ...textStyleProps(t.attrs.style),
+            ...props,
+          }),
+        );
     } else if (tag === "ul" || tag === "ol") {
       const items = parseListItems(inner);
-      if (items.length) add(BlockSchema.parse({ type: "list", id: newBlockId(), ordered: tag === "ol", items }));
+      if (items.length)
+        add(BlockSchema.parse({ type: "list", id: newBlockId(), ordered: tag === "ol", items }));
     } else if (tag === "img") {
       add(imageFrom(raw.html));
     } else if (tag === "hr") {
@@ -1452,26 +1499,53 @@ export function htmlToBlocks(html: string): HtmlImportResult {
         add(imageFrom(/<img\b[^>]*>/i.exec(inner)![0], href));
         continue;
       }
-      const text = decodeHtmlEntities(inner.replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim();
+      const text = decodeHtmlEntities(inner.replace(/<[^>]*>/g, ""))
+        .replace(/\s+/g, " ")
+        .trim();
       const s = styleDecls(attrOf(raw.html, "style"));
       if (!text) continue;
       // A button: a link with its own background, or a padded inline-block
       // link (the bulletproof pattern) whose cell carries the color.
-      const bg = s["background-color"] ?? s.background ?? (s.display === "inline-block" && s.padding ? cellBg : undefined);
-      add(BlockSchema.parse(
-        bg
-          ? { type: "button", id: newBlockId(), text, href, backgroundColor: bg, ...(s.color ? { textColor: s.color } : {}) }
-          : { type: "link", id: newBlockId(), text, href },
-      ));
+      const bg =
+        s["background-color"] ??
+        s.background ??
+        (s.display === "inline-block" && s.padding ? cellBg : undefined);
+      add(
+        BlockSchema.parse(
+          bg
+            ? {
+                type: "button",
+                id: newBlockId(),
+                text,
+                href,
+                backgroundColor: bg,
+                ...(s.color ? { textColor: s.color } : {}),
+              }
+            : { type: "link", id: newBlockId(), text, href },
+        ),
+      );
     } else if (tag === "pre") {
-      add(BlockSchema.parse({ type: "code", id: newBlockId(), code: decodeHtmlEntities(inner.replace(/<[^>]*>/g, "")) }));
+      add(
+        BlockSchema.parse({
+          type: "code",
+          id: newBlockId(),
+          code: decodeHtmlEntities(inner.replace(/<[^>]*>/g, "")),
+        }),
+      );
     } else if (INLINE_TAGS.has(tag)) {
       // A wrapped image (a rounded-corner span, a font tag) is the image.
       if (onlyImage) {
         const radius = /^(\d+)px$/.exec(styleDecls(t.attrs.style)["border-radius"] ?? "");
         const href = /<a\b[^>]*>/i.exec(inner);
-        const image = imageFrom(/<img\b[^>]*>/i.exec(inner)![0], href ? attrOf(href[0], "href") : undefined);
-        add(image && radius ? BlockSchema.parse({ ...image, borderRadius: Number(radius[1]) }) : image);
+        const image = imageFrom(
+          /<img\b[^>]*>/i.exec(inner)![0],
+          href ? attrOf(href[0], "href") : undefined,
+        );
+        add(
+          image && radius
+            ? BlockSchema.parse({ ...image, borderRadius: Number(radius[1]) })
+            : image,
+        );
         continue;
       }
       // Loose inline copy outside a paragraph (common in table emails).

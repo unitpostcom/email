@@ -57,7 +57,6 @@ import {
   spacer,
   sponsorCard,
   stockAvatar,
-  stockBanner,
   stockCrop,
   stockPanel,
   stockThumb,
@@ -85,11 +84,18 @@ const newsletter = (() => {
     // feature, as this slug always has: an API caller that copies it from the
     // library and sends `headline` keeps getting its own (verifier on #1283).
     subject: "{{headline}}",
-    sampleValues: { first_name: "Jules", headline: "Plan a quarter in one afternoon", cta_url: `${EX}/templates/quarterly-planning`, company_name: "Harbor", company_address: ADDRESS },
+    sampleValues: {
+      first_name: "Jules",
+      headline: "Plan a quarter in one afternoon",
+      cta_url: `${EX}/templates/quarterly-planning`,
+      company_name: "Harbor",
+      company_address: ADDRESS,
+    },
     design: sampleDocument({
       key: "news",
       category: "marketing",
-      previewText: "Plus: the planning doc to copy, one team's Friday review, and three small updates.",
+      previewText:
+        "Plus: the planning doc to copy, one team's Friday review, and three small updates.",
       palette: p,
       variables: [FIRST_NAME, ...inputs("headline", "cta_url"), ...FOOTER_VARS],
       blocks: [
@@ -98,16 +104,28 @@ const newsletter = (() => {
           tagline: "How good teams plan, decide and ship",
           issue: "Issue 18",
           date: "Thursday, Nov 6",
-          image: { src: stockCrop("blueRuffle", 1072, 300), alt: "A blue sculpted form on navy, the Weekly's masthead art" },
+          image: {
+            src: stockCrop("blueRuffle", 1072, 300),
+            alt: "A blue sculpted form on navy, the Weekly's masthead art",
+          },
         }),
         band(
           [
             h1("The planning issue", p.ink, { fontSize: 32, letterSpacing: -0.64 }),
-            copy("Hi {{first_name}}. This week: how three teams fit quarterly planning into one afternoon, the doc they all used, and three small things we shipped.", p.body, { marginBottom: 0 }),
+            copy(
+              "Hi {{first_name}}. This week: how three teams fit quarterly planning into one afternoon, the doc they all used, and three small things we shipped.",
+              p.body,
+              { marginBottom: 0 },
+            ),
           ],
           { paddingY: 28 },
         ),
-        ...bands.byline(p, { image: stockAvatar("portraitWoman2"), name: "Rosa Lindqvist, editor", meta: "Thursday, Nov 6 · 12 min read", link: { label: "Read online →", href: `${EX}/weekly/18` } }),
+        ...bands.byline(p, {
+          image: stockAvatar("portraitWoman2"),
+          name: "Rosa Lindqvist, editor",
+          meta: "Thursday, Nov 6 · 12 min read",
+          link: { label: "Read online →", href: `${EX}/weekly/18` },
+        }),
         ...bands.contents(p, {
           items: [
             { title: "{{headline}}", meta: "6 min" },
@@ -150,7 +168,8 @@ const newsletter = (() => {
           ],
         }),
         ...bands.quote(p, {
-          quote: "We used to plan for two weeks and remember none of it. Now it takes one afternoon, and the 'not this quarter' list is the part everyone reads.",
+          quote:
+            "We used to plan for two weeks and remember none of it. Now it takes one afternoon, and the 'not this quarter' list is the part everyone reads.",
           name: "Amara Osei",
           role: "Head of Operations, Copperline",
           image: stockAvatar("portraitWoman"),
@@ -160,22 +179,37 @@ const newsletter = (() => {
           h2("Quick hits", p.ink),
           richList(
             [
-              [{ text: "Recurring goals.", bold: true }, " Set a goal to repeat each quarter and it keeps its owners."],
-              [{ text: "Calendar export.", bold: true }, " Your plan's dates now show up in any calendar app."],
-              [{ text: "Faster boards.", bold: true }, " Boards with 500 or more cards open in under a second."],
+              [
+                { text: "Recurring goals.", bold: true },
+                " Set a goal to repeat each quarter and it keeps its owners.",
+              ],
+              [
+                { text: "Calendar export.", bold: true },
+                " Your plan's dates now show up in any calendar app.",
+              ],
+              [
+                { text: "Faster boards.", bold: true },
+                " Boards with 500 or more cards open in under a second.",
+              ],
             ],
             p.body,
             { marginBottom: 0 },
           ),
         ]),
-        ...bands.ctaContrast(p, { title: "Plan your next quarter this week", line: "The one-page doc from the lead story, ready to copy.", cta: { label: "Copy the planning doc", href: "{{cta_url}}" } }),
+        ...bands.ctaContrast(p, {
+          title: "Plan your next quarter this week",
+          line: "The one-page doc from the lead story, ready to copy.",
+          cta: { label: "Copy the planning doc", href: "{{cta_url}}" },
+        }),
         ...bands.signature(p, {
           line: "What's the one planning habit your team swears by? Reply and tell me. The best ones go in a future issue.",
           name: "Rosa Lindqvist",
           role: "Editor, {{company_name}} Weekly",
           image: stockAvatar("portraitWoman2"),
         }),
-        ...bands.readerLoop(p, { forward: { label: "Get your own copy every Thursday", href: `${EX}/weekly` } }),
+        ...bands.readerLoop(p, {
+          forward: { label: "Get your own copy every Thursday", href: `${EX}/weekly` },
+        }),
       ],
     }),
   };
@@ -186,7 +220,10 @@ const newsletter = (() => {
 // ---------------------------------------------------------------------------
 
 /** One changelog entry: a tag pill on the left, title, line and link on the right. */
-function changelogEntry(p: BrandPalette, c: { tag: string; title: string; body: string; link: { label: string; href: string } }): BandBlock {
+function changelogEntry(
+  p: BrandPalette,
+  c: { tag: string; title: string; body: string; link: { label: string; href: string } },
+): BandBlock {
   return row(
     [
       column(
@@ -204,7 +241,13 @@ function changelogEntry(p: BrandPalette, c: { tag: string; title: string; body: 
       ),
       column(
         [
-          text(c.title, { fontSize: 17, fontWeight: "600", lineHeight: "1.35", color: p.ink, marginBottom: 6 }),
+          text(c.title, {
+            fontSize: 17,
+            fontWeight: "600",
+            lineHeight: "1.35",
+            color: p.ink,
+            marginBottom: 6,
+          }),
           text(c.body, { fontSize: 15, lineHeight: "1.6", color: p.body, marginBottom: 8 }),
           link(c.link.label, c.link.href, p.accentText, { fontSize: 14 }),
         ],
@@ -224,7 +267,12 @@ const julyNewsletter = (() => {
     name: "July newsletter",
     category: "marketing" as const,
     subject: "What we shipped in July",
-    sampleValues: { first_name: "Jules", changelog_url: `${EX}/changelog`, company_name: "Harbor", company_address: ADDRESS },
+    sampleValues: {
+      first_name: "Jules",
+      changelog_url: `${EX}/changelog`,
+      company_name: "Harbor",
+      company_address: ADDRESS,
+    },
     design: sampleDocument({
       key: "july",
       category: "marketing",
@@ -237,7 +285,10 @@ const julyNewsletter = (() => {
           label: "July 2026",
           title: "Here's what we shipped in July",
           lead: "Hi {{first_name}}, three features and eleven fixes this month. All of it is live in your account today.",
-          image: { src: stockPanel("spheresOnBlue"), alt: "Spheres and rings floating on a blue backdrop" },
+          image: {
+            src: stockPanel("spheresOnBlue"),
+            alt: "Spheres and rings floating on a blue backdrop",
+          },
         }),
         spacer(20),
         ...bands.stats(p, {
@@ -288,7 +339,9 @@ const julyNewsletter = (() => {
           title: "Workload view",
           body: "See who has too much on before the week starts, and move tasks between people in one drag. It's in beta now: reply to this email to try it early.",
         }),
-        ...bands.buttonBand(p, { cta: { label: "Read the full changelog", href: "{{changelog_url}}" } }),
+        ...bands.buttonBand(p, {
+          cta: { label: "Read the full changelog", href: "{{changelog_url}}" },
+        }),
         ...bands.signoff(p, {
           help: "Something you'd like us to build next? Reply to this email. Every reply goes to the product team.",
           signature: "Jun and the {{company_name}} product team",
@@ -313,7 +366,8 @@ const dailyBrief = (() => {
     design: sampleDocument({
       key: "brief",
       category: "marketing",
-      previewText: "Plus a 2 kB date library, a spreadsheet hits 1.0, and four quick links. About five minutes.",
+      previewText:
+        "Plus a 2 kB date library, a spreadsheet hits 1.0, and four quick links. About five minutes.",
       palette: p,
       variables: [FIRST_NAME, ...FOOTER_VARS],
       blocks: [
@@ -322,12 +376,23 @@ const dailyBrief = (() => {
           tagline: "What developers are building, in five minutes",
           issue: "Daily brief",
           date: "Thu, 6 Nov 2026",
-          image: { src: stockCrop("colourBlocks", 1072, 240), alt: "Bright stacked blocks, the Daily Build's masthead strip" },
+          image: {
+            src: stockCrop("colourBlocks", 1072, 240),
+            alt: "Bright stacked blocks, the Daily Build's masthead strip",
+          },
         }),
         band(
           [
-            h1("Good morning, {{first_name}}", p.ink, { fontSize: 28, letterSpacing: -0.56, marginBottom: 8 }),
-            copy("Five stories, four quick links and one tool for the week. About five minutes of reading.", p.body, { marginBottom: 0 }),
+            h1("Good morning, {{first_name}}", p.ink, {
+              fontSize: 28,
+              letterSpacing: -0.56,
+              marginBottom: 8,
+            }),
+            copy(
+              "Five stories, four quick links and one tool for the week. About five minutes of reading.",
+              p.body,
+              { marginBottom: 0 },
+            ),
           ],
           { paddingY: 20 },
         ),
@@ -347,13 +412,15 @@ const dailyBrief = (() => {
             title: "Why a 60-person team merged 14 services back into one",
             href: `${EX}/go/one-app`,
             meta: "8 minute read · Engineering blog",
-            summary: "Tallyho, a payments startup, folded its services into a single app. On-call pages fell by two thirds, and a deploy now takes 9 minutes instead of 40.",
+            summary:
+              "Tallyho, a payments startup, folded its services into a single app. On-call pages fell by two thirds, and a deploy now takes 9 minutes instead of 40.",
           },
           {
             title: "An open-source spreadsheet reaches 1.0 after six years",
             href: `${EX}/go/gridline`,
             meta: "5 minute read · Release notes",
-            summary: "Gridline runs in the browser and saves files as plain text you can diff. The stable release reads and writes the common desktop formats.",
+            summary:
+              "Gridline runs in the browser and saves files as plain text you can diff. The stable release reads and writes the common desktop formats.",
           },
         ]),
         ...sponsorCard(p, {
@@ -369,19 +436,22 @@ const dailyBrief = (() => {
             title: "A date library in 2 kB",
             href: `${EX}/go/tock`,
             meta: "3 minute read · Project page",
-            summary: "Tock formats, parses and compares dates with no dependencies, using the time-zone data the browser already ships.",
+            summary:
+              "Tock formats, parses and compares dates with no dependencies, using the time-zone data the browser already ships.",
           },
           {
             title: "What a month of failed sign-ups showed one product team",
             href: `${EX}/go/signups`,
             meta: "6 minute read · Case study",
-            summary: "Most people who gave up left at the same field: the one asking for a company name. Removing it lifted completed sign-ups by a fifth.",
+            summary:
+              "Most people who gave up left at the same field: the one asking for a company name. Removing it lifted completed sign-ups by a fifth.",
           },
           {
             title: "Dark mode is not inverted light mode",
             href: `${EX}/go/dark-mode`,
             meta: "7 minute read · Essay",
-            summary: "A designer picks dark colours by hand: why pure black tires the eyes, and which greys keep text readable.",
+            summary:
+              "A designer picks dark colours by hand: why pure black tires the eyes, and which greys keep text readable.",
           },
         ]),
         sectionBar(p, "Quick links", "link"),
@@ -389,10 +459,42 @@ const dailyBrief = (() => {
           [
             richList(
               [
-                [{ text: "The case for boring technology, ten years on", href: `${EX}/go/boring`, bold: true, color: p.ink }, { text: " (9 minute read)", color: p.muted }],
-                [{ text: "A visual guide to how browsers paint a page", href: `${EX}/go/paint`, bold: true, color: p.ink }, { text: " (12 minute read)", color: p.muted }],
-                [{ text: "Terminal shortcuts that work everywhere", href: `${EX}/go/terminal`, bold: true, color: p.ink }, { text: " (2 minute read)", color: p.muted }],
-                [{ text: "Why your laptop fan spins up at 3% CPU", href: `${EX}/go/fans`, bold: true, color: p.ink }, { text: " (5 minute read)", color: p.muted }],
+                [
+                  {
+                    text: "The case for boring technology, ten years on",
+                    href: `${EX}/go/boring`,
+                    bold: true,
+                    color: p.ink,
+                  },
+                  { text: " (9 minute read)", color: p.muted },
+                ],
+                [
+                  {
+                    text: "A visual guide to how browsers paint a page",
+                    href: `${EX}/go/paint`,
+                    bold: true,
+                    color: p.ink,
+                  },
+                  { text: " (12 minute read)", color: p.muted },
+                ],
+                [
+                  {
+                    text: "Terminal shortcuts that work everywhere",
+                    href: `${EX}/go/terminal`,
+                    bold: true,
+                    color: p.ink,
+                  },
+                  { text: " (2 minute read)", color: p.muted },
+                ],
+                [
+                  {
+                    text: "Why your laptop fan spins up at 3% CPU",
+                    href: `${EX}/go/fans`,
+                    bold: true,
+                    color: p.ink,
+                  },
+                  { text: " (5 minute read)", color: p.muted },
+                ],
               ],
               p.body,
               { lineHeight: "1.7", marginBottom: 0 },
@@ -409,9 +511,16 @@ const dailyBrief = (() => {
         spacer(12),
         divider(p.border),
         band([
-          copy("Know someone who'd like this? Forward it to them. If a friend sent it to you, you can get tomorrow's brief in your own inbox.", p.body, { marginBottom: 12 }),
+          copy(
+            "Know someone who'd like this? Forward it to them. If a friend sent it to you, you can get tomorrow's brief in your own inbox.",
+            p.body,
+            { marginBottom: 12 },
+          ),
           link("Get The Daily Build →", `${EX}/subscribe`, p.accentText, { marginBottom: 16 }),
-          small("Written by Dana Ortiz and Sam Okoro. Reply with tips, corrections or a link we missed.", p.muted),
+          small(
+            "Written by Dana Ortiz and Sam Okoro. Reply with tips, corrections or a link we missed.",
+            p.muted,
+          ),
         ]),
       ],
     }),
@@ -433,15 +542,31 @@ const linkRoundup = (() => {
     design: sampleDocument({
       key: "tabs",
       category: "marketing",
-      previewText: "A checkout teardown, a typeface for tiny screens, and why software gets slower.",
+      previewText:
+        "A checkout teardown, a typeface for tiny screens, and why software gets slower.",
       palette: p,
       variables: [FIRST_NAME, ...FOOTER_VARS],
       blocks: [
-        ...bands.heroMasthead(p, { name: "Open Tabs", tagline: "A reading list for people who make software", issue: "No. 112", date: "Nov 6, 2026", serif: true }),
+        ...bands.heroMasthead(p, {
+          name: "Open Tabs",
+          tagline: "A reading list for people who make software",
+          issue: "No. 112",
+          date: "Nov 6, 2026",
+          serif: true,
+        }),
         band(
           [
-            h1("Ten links worth keeping open", p.ink, { fontFamily: SERIF, fontWeight: "400", fontSize: 32, letterSpacing: -0.6 }),
-            copy("Hi {{first_name}}. This week: a teardown of a checkout page that converts, a typeface drawn for tiny screens, and a long read on why software gets slower every year. Picked by hand, and read in full before they made the list.", p.body, { marginBottom: 0 }),
+            h1("Ten links worth keeping open", p.ink, {
+              fontFamily: SERIF,
+              fontWeight: "400",
+              fontSize: 32,
+              letterSpacing: -0.6,
+            }),
+            copy(
+              "Hi {{first_name}}. This week: a teardown of a checkout page that converts, a typeface drawn for tiny screens, and a long read on why software gets slower every year. Picked by hand, and read in full before they made the list.",
+              p.body,
+              { marginBottom: 0 },
+            ),
           ],
           { paddingY: 24 },
         ),
@@ -449,8 +574,17 @@ const linkRoundup = (() => {
         band([
           overline("01 · The one to read", p.accentText),
           h2("Why software gets slower every year", p.ink, { marginBottom: 16 }),
-          image(stockWide("laptopDark"), "A laptop on a dark desk", { width: 536, borderRadius: 12, marginBottom: 18, href: `${EX}/go/slow-software` }),
-          copy("An engineer timed the same five tasks on laptops from 2006 to 2026. The machines got forty times faster; opening a document got slower. Where the time goes, with traces you can open yourself.", p.body, { marginBottom: 12 }),
+          image(stockWide("laptopDark"), "A laptop on a dark desk", {
+            width: 536,
+            borderRadius: 12,
+            marginBottom: 18,
+            href: `${EX}/go/slow-software`,
+          }),
+          copy(
+            "An engineer timed the same five tasks on laptops from 2006 to 2026. The machines got forty times faster; opening a document got slower. Where the time goes, with traces you can open yourself.",
+            p.body,
+            { marginBottom: 12 },
+          ),
           link("Read the essay (14 min) →", `${EX}/go/slow-software`, p.accentText),
         ]),
         divider(p.border),
@@ -459,19 +593,22 @@ const linkRoundup = (() => {
         numberedLink(p, 2, {
           title: "Teardown: a checkout page that converts at 9%",
           href: `${EX}/go/checkout`,
-          summary: "Every field, button and line of copy on one shop's checkout, and what each change did to sales.",
+          summary:
+            "Every field, button and line of copy on one shop's checkout, and what each change did to sales.",
           source: "Shopfront Notes · 11 min",
         }),
         numberedLink(p, 3, {
           title: "A typeface drawn for 12-pixel screens",
           href: `${EX}/go/tiny-type`,
-          summary: "Why most fonts fall apart on watch faces and dashboards, and the six rules this one follows.",
+          summary:
+            "Why most fonts fall apart on watch faces and dashboards, and the six rules this one follows.",
           source: "Type Desk · 6 min",
         }),
         numberedLink(p, 4, {
           title: "The spreadsheet that runs a 200-person company",
           href: `${EX}/go/spreadsheet`,
-          summary: "One finance lead, 31 tabs, no scripts: a tour of a model that has lasted three funding rounds.",
+          summary:
+            "One finance lead, 31 tabs, no scripts: a tour of a model that has lasted three funding rounds.",
           source: "Operator's Log · 9 min",
         }),
         spacer(4),
@@ -485,13 +622,15 @@ const linkRoundup = (() => {
         numberedLink(p, 5, {
           title: "How to write an error message people read",
           href: `${EX}/go/errors`,
-          summary: "Say what happened, what it means and what to do next, in that order. Twelve before-and-after examples.",
+          summary:
+            "Say what happened, what it means and what to do next, in that order. Twelve before-and-after examples.",
           source: "Plain Interface · 5 min",
         }),
         numberedLink(p, 6, {
           title: "A year of Wednesdays with no meetings",
           href: `${EX}/go/wednesdays`,
-          summary: "A 50-person team kept one day a week free of meetings. What it did to shipping, and what crept back.",
+          summary:
+            "A 50-person team kept one day a week free of meetings. What it did to shipping, and what crept back.",
           source: "Remote Craft · 7 min",
         }),
         spacer(16),
@@ -500,10 +639,42 @@ const linkRoundup = (() => {
           h2("Quick hits", p.ink),
           richList(
             [
-              [{ text: "A contrast checker that suggests a passing colour", href: `${EX}/go/contrast`, bold: true, color: p.ink }, { text: " · Colour Lab", color: p.muted }],
-              [{ text: "Forty years of airline safety cards, searchable", href: `${EX}/go/safety-cards`, bold: true, color: p.ink }, { text: " · Card Archive", color: p.muted }],
-              [{ text: "The clearest explainer on file compression", href: `${EX}/go/compression`, bold: true, color: p.ink }, { text: " · Bits Explained", color: p.muted }],
-              [{ text: "The keyboard shortcuts worth learning, on one sheet", href: `${EX}/go/shortcuts`, bold: true, color: p.ink }, { text: " · Keymap", color: p.muted }],
+              [
+                {
+                  text: "A contrast checker that suggests a passing colour",
+                  href: `${EX}/go/contrast`,
+                  bold: true,
+                  color: p.ink,
+                },
+                { text: " · Colour Lab", color: p.muted },
+              ],
+              [
+                {
+                  text: "Forty years of airline safety cards, searchable",
+                  href: `${EX}/go/safety-cards`,
+                  bold: true,
+                  color: p.ink,
+                },
+                { text: " · Card Archive", color: p.muted },
+              ],
+              [
+                {
+                  text: "The clearest explainer on file compression",
+                  href: `${EX}/go/compression`,
+                  bold: true,
+                  color: p.ink,
+                },
+                { text: " · Bits Explained", color: p.muted },
+              ],
+              [
+                {
+                  text: "The keyboard shortcuts worth learning, on one sheet",
+                  href: `${EX}/go/shortcuts`,
+                  bold: true,
+                  color: p.ink,
+                },
+                { text: " · Keymap", color: p.muted },
+              ],
             ],
             p.body,
             { lineHeight: "1.7", marginBottom: 0 },
@@ -518,9 +689,17 @@ const linkRoundup = (() => {
         spacer(12),
         divider(p.border),
         band([
-          copy("Found something worth sharing? Reply with the link. I read every one, and the best make the next issue.", p.body, { marginBottom: 12 }),
+          copy(
+            "Found something worth sharing? Reply with the link. I read every one, and the best make the next issue.",
+            p.body,
+            { marginBottom: 12 },
+          ),
           copy("Theo", p.body, { marginBottom: 16 }),
-          small("Open Tabs comes out every Sunday. If a friend forwarded this to you, you can get your own copy.", p.muted, { marginBottom: 8 }),
+          small(
+            "Open Tabs comes out every Sunday. If a friend forwarded this to you, you can get your own copy.",
+            p.muted,
+            { marginBottom: 8 },
+          ),
           link("Subscribe to Open Tabs →", `${EX}/subscribe`, p.accentText, { fontSize: 14 }),
         ]),
       ],
@@ -534,8 +713,17 @@ const linkRoundup = (() => {
 const essayLetter = (() => {
   const p = palette("terracotta");
   const EX = "https://marlow.example";
-  const para = (t: string, extra: BandBlock = {}) => text(t, { fontSize: 17, lineHeight: "1.7", fontFamily: SERIF, color: p.body, marginBottom: 18, ...extra });
-  const sub = (t: string) => h2(t, p.ink, { fontFamily: SERIF, fontSize: 24, letterSpacing: -0.3, marginBottom: 12 });
+  const para = (t: string, extra: BandBlock = {}) =>
+    text(t, {
+      fontSize: 17,
+      lineHeight: "1.7",
+      fontFamily: SERIF,
+      color: p.body,
+      marginBottom: 18,
+      ...extra,
+    });
+  const sub = (t: string) =>
+    h2(t, p.ink, { fontFamily: SERIF, fontSize: 24, letterSpacing: -0.3, marginBottom: 12 });
   return {
     key: "essay-letter",
     name: "Essay letter",
@@ -545,31 +733,65 @@ const essayLetter = (() => {
     design: sampleDocument({
       key: "essay",
       category: "marketing",
-      previewText: "Most small products are underpriced. A test that takes an afternoon, and what to watch the week after.",
+      previewText:
+        "Most small products are underpriced. A test that takes an afternoon, and what to watch the week after.",
       palette: p,
       variables: [...FOOTER_VARS],
       blocks: [
-        ...bands.heroMasthead(p, { name: "Marlow", tagline: "Essays on running small software companies", issue: "No. 31", date: "6 Nov 2026", serif: true }),
+        ...bands.heroMasthead(p, {
+          name: "Marlow",
+          tagline: "Essays on running small software companies",
+          issue: "No. 31",
+          date: "6 Nov 2026",
+          serif: true,
+        }),
         band(
           [
-            h1("Raise your prices before you add features", p.ink, { fontFamily: SERIF, fontSize: 34, letterSpacing: -0.5, marginBottom: 14 }),
-            text("Most small products are underpriced. Here is a test that takes one afternoon, and what to watch in the week after you change the number.", { fontSize: 18, lineHeight: "1.5", color: p.muted, marginBottom: 0 }),
+            h1("Raise your prices before you add features", p.ink, {
+              fontFamily: SERIF,
+              fontSize: 34,
+              letterSpacing: -0.5,
+              marginBottom: 14,
+            }),
+            text(
+              "Most small products are underpriced. Here is a test that takes one afternoon, and what to watch in the week after you change the number.",
+              { fontSize: 18, lineHeight: "1.5", color: p.muted, marginBottom: 0 },
+            ),
           ],
           { paddingY: 32 },
         ),
-        ...bands.byline(p, { image: stockAvatar("portraitWoman2"), name: "Iris Okafor", meta: "6 Nov 2026 · 9 min read" }),
+        ...bands.byline(p, {
+          image: stockAvatar("portraitWoman2"),
+          name: "Iris Okafor",
+          meta: "6 Nov 2026 · 9 min read",
+        }),
         ...photoBand(stockWide("deskFlatlay"), "A pen resting on handwritten notes", { top: 24 }),
         band([
-          para("Every founder I talk to has a list of features they're sure will make people pay. Almost none of them have changed their price in two years."),
-          para("That's the wrong way round. A feature takes a quarter to build and might move revenue a few percent. A price change takes an afternoon, and for most small products it's the biggest lever nobody has pulled."),
+          para(
+            "Every founder I talk to has a list of features they're sure will make people pay. Almost none of them have changed their price in two years.",
+          ),
+          para(
+            "That's the wrong way round. A feature takes a quarter to build and might move revenue a few percent. A price change takes an afternoon, and for most small products it's the biggest lever nobody has pulled.",
+          ),
           sub("The afternoon test"),
-          para("Pick ten customers who signed up in the last six months. Send each one a single question: if we disappeared tomorrow, what would you use instead, and what would it cost you?"),
-          para("You're not asking whether they'd pay more. You're finding out what the alternative costs, which is the ceiling your price sits under. If the answers cluster at three times what you charge, you have room.", { marginBottom: 0 }),
+          para(
+            "Pick ten customers who signed up in the last six months. Send each one a single question: if we disappeared tomorrow, what would you use instead, and what would it cost you?",
+          ),
+          para(
+            "You're not asking whether they'd pay more. You're finding out what the alternative costs, which is the ceiling your price sits under. If the answers cluster at three times what you charge, you have room.",
+            { marginBottom: 0 },
+          ),
         ]),
-        ...pullQuote(p, { quote: "A feature takes a quarter to build. A price change takes an afternoon.", serif: true, paddingY: 4 }),
+        ...pullQuote(p, {
+          quote: "A feature takes a quarter to build. A price change takes an afternoon.",
+          serif: true,
+          paddingY: 4,
+        }),
         band([
           sub("The week after"),
-          para("Change the price for new customers only, and tell existing ones they keep theirs. Then watch three numbers for a week:"),
+          para(
+            "Change the price for new customers only, and tell existing ones they keep theirs. Then watch three numbers for a week:",
+          ),
           list(
             [
               "Trial starts. A small dip is normal; a drop of more than a fifth means you went too far.",
@@ -579,7 +801,10 @@ const essayLetter = (() => {
             p.body,
             { fontSize: 17, lineHeight: "1.7", fontFamily: SERIF, marginBottom: 18 },
           ),
-          para("If two of the three hold, keep the new price. If they don't, roll it back. You've lost a week, not a quarter.", { marginBottom: 0 }),
+          para(
+            "If two of the three hold, keep the new price. If they don't, roll it back. You've lost a week, not a quarter.",
+            { marginBottom: 0 },
+          ),
         ]),
         band(
           [
@@ -596,16 +821,33 @@ const essayLetter = (() => {
                   { ordered: true, lineHeight: "1.65", marginBottom: 0 },
                 ),
               ],
-              { backgroundColor: p.accentTint, paddingX: 24, paddingY: 20, border: { width: 1, style: "solid", color: p.accentBorder, radius: 12 } },
+              {
+                backgroundColor: p.accentTint,
+                paddingX: 24,
+                paddingY: 20,
+                border: { width: 1, style: "solid", color: p.accentBorder, radius: 12 },
+              },
             ),
           ],
           { paddingY: 16 },
         ),
         band([
-          para("Next issue: how to tell existing customers about a price change, and the one email that keeps them."),
+          para(
+            "Next issue: how to tell existing customers about a price change, and the one email that keeps them.",
+          ),
           para("Until then,", { marginBottom: 4 }),
-          text("Iris", { fontSize: 18, fontWeight: "700", fontFamily: SERIF, color: p.ink, marginBottom: 20 }),
-          small("If this was useful, forward it to one founder who keeps putting off a price change. That's how most readers find Marlow.", p.muted, { marginBottom: 12 }),
+          text("Iris", {
+            fontSize: 18,
+            fontWeight: "700",
+            fontFamily: SERIF,
+            color: p.ink,
+            marginBottom: 20,
+          }),
+          small(
+            "If this was useful, forward it to one founder who keeps putting off a price change. That's how most readers find Marlow.",
+            p.muted,
+            { marginBottom: 12 },
+          ),
           link("Read past essays →", `${EX}/archive`, p.accentText),
         ]),
         divider(p.border),
@@ -632,22 +874,40 @@ const communityUpdate = (() => {
     name: "Community update",
     category: "marketing" as const,
     subject: "412 of you walked 9,800 km in October",
-    sampleValues: { first_name: "Jules", company_name: "Fernwood Trail Club", company_address: ADDRESS },
+    sampleValues: {
+      first_name: "Jules",
+      company_name: "Fernwood Trail Club",
+      company_address: ADDRESS,
+    },
     design: sampleDocument({
       key: "community",
       category: "marketing",
-      previewText: "Plus November's walks, a member who finished every trail on the map, and a call for walk leaders.",
+      previewText:
+        "Plus November's walks, a member who finished every trail on the map, and a call for walk leaders.",
       palette: p,
       variables: [FIRST_NAME, ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(p, { name: "Fernwood Trail Club" }, { line: "November club update" }),
+        ...bands.headerCentered(
+          p,
+          { name: "Fernwood Trail Club" },
+          { line: "November club update" },
+        ),
         ...bands.heroPhoto(p, {
-          image: { src: stockCrop("pineRidge", 1200, 640), alt: "Mountains and pine forest seen from the October ridge walk" },
+          image: {
+            src: stockCrop("pineRidge", 1200, 640),
+            alt: "Mountains and pine forest seen from the October ridge walk",
+          },
           overline: "October in numbers",
           title: "412 of you walked 9,800 km in October",
           lead: "Our busiest month since the club started: 23 group walks, 61 first-timers and only one wrong turn (sorry, Thursday group).",
         }),
-        band([copy("Hi {{first_name}}. Here's what's coming up in November, and how you can help.", p.body, { marginBottom: 0 })]),
+        band([
+          copy(
+            "Hi {{first_name}}. Here's what's coming up in November, and how you can help.",
+            p.body,
+            { marginBottom: 0 },
+          ),
+        ]),
         ...bands.stats(p, {
           items: [
             { value: "412", label: "members walked" },
@@ -659,29 +919,58 @@ const communityUpdate = (() => {
           [
             overline("Member spotlight", p.accentText),
             h2("Priya has walked every trail on the club map", p.ink),
-            copy("All 38 of them, over two years, mostly on Sunday mornings. Her favourite is still the first one she did: the 6 km river loop.", p.body, { marginBottom: 0 }),
+            copy(
+              "All 38 of them, over two years, mostly on Sunday mornings. Her favourite is still the first one she did: the 6 km river loop.",
+              p.body,
+              { marginBottom: 0 },
+            ),
           ],
           { paddingY: 28 },
         ),
         ...bands.quote(p, {
-          quote: "I joined to get out of the house once a week. Two years later, the Sunday group are the people I'd call if my car broke down.",
+          quote:
+            "I joined to get out of the house once a week. Two years later, the Sunday group are the people I'd call if my car broke down.",
           name: "Priya Sethi",
           role: "Member since 2024 · 38 of 38 trails",
           image: stockAvatar("portraitWoman"),
         }),
         ...bands.gallery(p, {
           images: [
-            { src: stockCrop("hikersGroup", 352, 352), alt: "A group resting on rocks below a peak", caption: "Ridge loop, Oct 12" },
-            { src: stockCrop("valley", 352, 352), alt: "A river valley under mountains", caption: "River loop, Oct 19" },
-            { src: stockCrop("seaOfClouds", 352, 352), alt: "Peaks above a sea of clouds at dusk", caption: "Sunrise walk, Oct 26" },
+            {
+              src: stockCrop("hikersGroup", 352, 352),
+              alt: "A group resting on rocks below a peak",
+              caption: "Ridge loop, Oct 12",
+            },
+            {
+              src: stockCrop("valley", 352, 352),
+              alt: "A river valley under mountains",
+              caption: "River loop, Oct 19",
+            },
+            {
+              src: stockCrop("seaOfClouds", 352, 352),
+              alt: "Peaks above a sea of clouds at dusk",
+              caption: "Sunrise walk, Oct 26",
+            },
           ],
         }),
         ...bands.eventDetails(p, {
           title: "Walks in November",
           rows: [
-            { icon: "calendar", label: "Sat 15 Nov · 08:00", value: "Ridge loop, 12 km. Meet at the north car park." },
-            { icon: "calendar", label: "Sun 23 Nov · 09:30", value: "River loop, 6 km. A good first walk; dogs welcome." },
-            { icon: "moon", label: "Thu 27 Nov · 18:00", value: "Night walk, 5 km. Bring a head torch; we'll have spares." },
+            {
+              icon: "calendar",
+              label: "Sat 15 Nov · 08:00",
+              value: "Ridge loop, 12 km. Meet at the north car park.",
+            },
+            {
+              icon: "calendar",
+              label: "Sun 23 Nov · 09:30",
+              value: "River loop, 6 km. A good first walk; dogs welcome.",
+            },
+            {
+              icon: "moon",
+              label: "Thu 27 Nov · 18:00",
+              value: "Night walk, 5 km. Bring a head torch; we'll have spares.",
+            },
           ],
           link: { label: "See every walk and sign up →", href: `${EX}/walks` },
         }),
@@ -690,9 +979,33 @@ const communityUpdate = (() => {
           h2("From the forum", p.ink),
           richList(
             [
-              [{ text: "Boots for wet trails under $150?", href: `${EX}/forum/boots`, bold: true, color: p.ink }, { text: " · 34 replies", color: p.muted }],
-              [{ text: "Lift share from the east side on Saturdays", href: `${EX}/forum/lifts`, bold: true, color: p.ink }, { text: " · 12 replies", color: p.muted }],
-              [{ text: "Photos from the October ridge walk", href: `${EX}/forum/ridge-photos`, bold: true, color: p.ink }, { text: " · 58 photos", color: p.muted }],
+              [
+                {
+                  text: "Boots for wet trails under $150?",
+                  href: `${EX}/forum/boots`,
+                  bold: true,
+                  color: p.ink,
+                },
+                { text: " · 34 replies", color: p.muted },
+              ],
+              [
+                {
+                  text: "Lift share from the east side on Saturdays",
+                  href: `${EX}/forum/lifts`,
+                  bold: true,
+                  color: p.ink,
+                },
+                { text: " · 12 replies", color: p.muted },
+              ],
+              [
+                {
+                  text: "Photos from the October ridge walk",
+                  href: `${EX}/forum/ridge-photos`,
+                  bold: true,
+                  color: p.ink,
+                },
+                { text: " · 58 photos", color: p.muted },
+              ],
             ],
             p.body,
             { lineHeight: "1.7", marginBottom: 0 },
@@ -706,7 +1019,8 @@ const communityUpdate = (() => {
         ...bands.signoff(p, {
           help: "Got photos from a walk? Reply with them and we'll share a few next month.",
           signature: "Ben and the Fernwood volunteers",
-          small: "Know someone who'd like a Saturday walk? Forward this to them. Every walk is open to newcomers.",
+          small:
+            "Know someone who'd like a Saturday walk? Forward this to them. Every walk is open to newcomers.",
         }),
       ],
     }),
@@ -717,4 +1031,9 @@ const communityUpdate = (() => {
 export const NEWSLETTER_REBUILDS: readonly SampleTemplate[] = [newsletter, julyNewsletter];
 
 /** New newsletter formats, appended to the registry. */
-export const NEWSLETTERS_V2: readonly SampleTemplate[] = [dailyBrief, linkRoundup, essayLetter, communityUpdate];
+export const NEWSLETTERS_V2: readonly SampleTemplate[] = [
+  dailyBrief,
+  linkRoundup,
+  essayLetter,
+  communityUpdate,
+];

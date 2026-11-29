@@ -29,7 +29,15 @@
 //     the one style `max-width:100%;height:auto` — nothing else (2026-10-12:
 //     a newsletter author pastes screenshots into plain, reads-as-text mail).
 
-import type { Block, EmailDocument, HeadingBlock, ImageBlock, InlineRun, ListBlock, TextBlock } from "./schema";
+import type {
+  Block,
+  EmailDocument,
+  HeadingBlock,
+  ImageBlock,
+  InlineRun,
+  ListBlock,
+  TextBlock,
+} from "./schema";
 import { cssValue, escapeHtml, inlineStyle, interpolate, renderText } from "./util";
 import { safeUrl } from "./sanitize";
 import { resolveImageSrc } from "./library-image-url";
@@ -55,7 +63,8 @@ export type SimpleRenderOptions = {
 };
 
 // Gmail's exact blockquote shape — clients recognise it as a quote.
-const GMAIL_QUOTE_STYLE = "margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex";
+const GMAIL_QUOTE_STYLE =
+  "margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex";
 // Gmail's indent step (Ctrl+]).
 const INDENT_STEP_PX = 40;
 // Muted footer text: readable on light and dark reading panes.
@@ -95,7 +104,8 @@ export function renderSimpleRuns(runs: InlineRun[], variables: Record<string, st
 function lineStyle(block: TextBlock | HeadingBlock): string {
   const parts: string[] = [];
   const indent = block.padding?.left;
-  if (indent && indent > 0) parts.push(`margin-left:${Math.round(indent / INDENT_STEP_PX) * INDENT_STEP_PX || indent}px`);
+  if (indent && indent > 0)
+    parts.push(`margin-left:${Math.round(indent / INDENT_STEP_PX) * INDENT_STEP_PX || indent}px`);
   if (block.align && block.align !== "left") parts.push(`text-align:${block.align}`);
   // Explicit author styling only — a default text colour / size is the
   // client's business, exactly like Gmail leaves them off.
@@ -152,7 +162,8 @@ export const SIMPLE_IMAGE_ATTRS = ["src", "alt", "width", "style"] as const;
 // A hosted library image, still relative: the same-origin path a dashboard
 // preview loads (`/img/{id}`, or the legacy byte proxy). Only ever emitted
 // when no asset base was given, i.e. never on a send.
-const LIBRARY_RELATIVE_SRC_RE = /^\/(?:img\/[0-9a-fA-F-]{8,}|api\/library-images\/[0-9a-fA-F-]{8,}\/raw)$/;
+const LIBRARY_RELATIVE_SRC_RE =
+  /^\/(?:img\/[0-9a-fA-F-]{8,}|api\/library-images\/[0-9a-fA-F-]{8,}\/raw)$/;
 
 /**
  * The src a Simple <img> may carry, or null when the image cannot go out.
@@ -168,6 +179,7 @@ export function simpleImageSrc(
   assetBaseUrl?: string,
 ): string | null {
   const resolved = resolveImageSrc(interpolate(src ?? "", variables), assetBaseUrl).trim();
+  // oxlint-disable-next-line no-control-regex -- a URL with a control character is refused
   if (!resolved || /[\s\u0000-\u001f\u007f]/.test(resolved)) return null;
   if (/^https:\/\/[^/?#@\\]+(?:[/?#]|$)/i.test(resolved)) return resolved;
   if (!(assetBaseUrl ?? "").trim() && LIBRARY_RELATIVE_SRC_RE.test(resolved)) return resolved;
@@ -194,7 +206,8 @@ function renderSimpleImage(
   const rawHref = block.href ? safeUrl(interpolate(block.href, variables)).trim() : "";
   const href = rawHref && rawHref !== "#" ? escapeHtml(rawHref) : "";
   const align = block.align === "center" || block.align === "right" ? block.align : "left";
-  const line = (inner: string) => `<div${align === "left" ? "" : ` style="text-align:${align}"`}>${inner}</div>`;
+  const line = (inner: string) =>
+    `<div${align === "left" ? "" : ` style="text-align:${align}"`}>${inner}</div>`;
   const link = (inner: string) => (href ? `<a href="${href}" target="_blank">${inner}</a>` : inner);
 
   const src = simpleImageSrc(block.src, variables, assetBaseUrl);
@@ -204,10 +217,18 @@ function renderSimpleImage(
   }
   const width = simpleImageWidth(block.width);
   const style = align === "left" ? `${SIMPLE_IMAGE_STYLE};display:block` : SIMPLE_IMAGE_STYLE;
-  return line(link(`<img src="${escapeHtml(src)}" alt="${alt}"${width ? ` width="${width}"` : ""} style="${style}">`));
+  return line(
+    link(
+      `<img src="${escapeHtml(src)}" alt="${alt}"${width ? ` width="${width}"` : ""} style="${style}">`,
+    ),
+  );
 }
 
-function renderSimpleBlock(block: Block, variables: Record<string, string>, assetBaseUrl?: string): string {
+function renderSimpleBlock(
+  block: Block,
+  variables: Record<string, string>,
+  assetBaseUrl?: string,
+): string {
   switch (block.type) {
     case "text":
       return renderLine(block, variables);
@@ -224,7 +245,10 @@ function renderSimpleBlock(block: Block, variables: Record<string, string>, asse
     default: {
       // Unreachable for documents passed through expandSimpleBlocks. Never emit
       // layout: fall back to the block's text, or nothing.
-      const text = "text" in block && typeof (block as { text?: unknown }).text === "string" ? (block as { text: string }).text : "";
+      const text =
+        "text" in block && typeof (block as { text?: unknown }).text === "string"
+          ? (block as { text: string }).text
+          : "";
       return text.trim() ? `<div>${renderText(text, variables)}</div>` : "";
     }
   }
@@ -239,11 +263,16 @@ function footerLine(opts: SimpleRenderOptions, variables: Record<string, string>
   const f = opts.footer;
   const pieces: string[] = [];
   if (f) {
-    const who = [f.companyName, f.companyAddress].map((s) => (s ? renderText(s, variables) : "")).filter(Boolean).join(", ");
+    const who = [f.companyName, f.companyAddress]
+      .map((s) => (s ? renderText(s, variables) : ""))
+      .filter(Boolean)
+      .join(", ");
     if (who) pieces.push(`Sent by ${who}`);
     if (f.unsubscribeUrl) {
       const href = escapeHtml(safeUrl(interpolate(f.unsubscribeUrl, variables)));
-      pieces.push(`<a href="${href}" target="_blank" style="color:${FOOTER_COLOR}">Unsubscribe</a>`);
+      pieces.push(
+        `<a href="${href}" target="_blank" style="color:${FOOTER_COLOR}">Unsubscribe</a>`,
+      );
     }
   }
   if (opts.showPoweredBy) {
@@ -273,12 +302,30 @@ export function renderSimpleHtml(doc: EmailDocument, options: SimpleRenderOption
   // Expand them to lines rather than dropping them: on 2026-10-13 a Simple
   // template whose copy sat inside one <Section> sent as an EMPTY email.
   const blocks = expandSimpleBlocks(doc.blocks);
-  const body = blocks.map((b) => renderSimpleBlock(b, variables, options.assetBaseUrl)).filter(Boolean).join("");
+  const body = blocks
+    .map((b) => renderSimpleBlock(b, variables, options.assetBaseUrl))
+    .filter(Boolean)
+    .join("");
   return `<div dir="ltr">${body}${footerLine(options, variables)}</div>`;
 }
 
 /** The exact tags a Simple email may contain — the composer + tests hold to this. */
-export const SIMPLE_ALLOWED_TAGS = ["div", "br", "b", "i", "u", "strike", "a", "span", "ul", "ol", "li", "blockquote", "hr", "img"] as const;
+export const SIMPLE_ALLOWED_TAGS = [
+  "div",
+  "br",
+  "b",
+  "i",
+  "u",
+  "strike",
+  "a",
+  "span",
+  "ul",
+  "ol",
+  "li",
+  "blockquote",
+  "hr",
+  "img",
+] as const;
 
 /**
  * PREVIEW ONLY. A Simple fragment has no shell by design — in the inbox the

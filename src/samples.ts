@@ -40,34 +40,11 @@ import { MARKETING_V2 } from "./samples-marketing-v2";
 import { NEWSLETTER_REBUILDS, NEWSLETTERS_V2 } from "./samples-newsletters";
 import { MARKETING_REBUILDS, MARKETING_V3 } from "./samples-marketing-v3";
 
-
-
 // Curated, free-to-use minimalist stock imagery (Unsplash) for the samples that
 // benefit from a hero. Sized + cropped via Unsplash's URL params so they load
 // fast and keep a consistent aspect ratio. Neutral/on-brand subjects only.
 // These are placeholders the author replaces with their own art; they exist so
 // the gallery preview looks finished rather than empty.
-const STOCK = {
-  // Soft, neutral abstract — good for launches/announcements.
-  launch:
-    "https://images.unsplash.com/photo-1620121692029-d088224ddc74?auto=format&fit=crop&w=1120&q=80",
-  // Minimal desk / workspace — onboarding, guides.
-  workspace:
-    "https://images.unsplash.com/photo-1497032628192-86f99bcd76bc?auto=format&fit=crop&w=1120&q=80",
-  // Calm gradient/texture — newsletters, digests.
-  texture:
-    "https://images.unsplash.com/photo-1557683316-973673baf926?auto=format&fit=crop&w=1120&q=80",
-  // Event / calendar vibe — webinars, invites.
-  event:
-    "https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=1120&q=80",
-  // Apparel still-lifes — abandoned cart line items.
-  product:
-    "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=400&h=400&q=80",
-  jacket:
-    "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=400&h=400&q=80",
-} as const;
-
-
 
 // The header mark of the original samples: the sender's name set as a centred
 // text wordmark. A template is a starting point for a customer's own brand, so
@@ -91,11 +68,7 @@ function wordmark(id: string, name: string): SampleBlocksInput[number] {
 
 // An ink (near-black) FULLY-ROUNDED (pill) button on white — the brand's
 // primary action style, matching the app's rounded button aesthetic.
-function brandButton(
-  id: string,
-  text: string,
-  href: string,
-): SampleBlocksInput[number] {
+function brandButton(id: string, text: string, href: string): SampleBlocksInput[number] {
   return {
     type: "button",
     id,
@@ -166,184 +139,6 @@ function keyValueRow(
         id: makeId(`${prefix}-kv${n}-col`, 2),
         width: 52,
         children: lines.map(valueCell),
-      },
-    ],
-  } as SampleBlocksInput[number];
-}
-
-// A compact cart line — thumbnail + name/meta + price. Receipt-like, stays
-// side-by-side in thumbs (stackOnMobile off so 640px previews don't collapse).
-function cartLine(
-  prefix: string,
-  n: number,
-  item: { src: string; name: string; meta: string; price: string },
-): SampleBlocksInput[number] {
-  return {
-    type: "row",
-    id: makeId(`${prefix}-line`, n),
-    backgroundColor: BRAND.tint,
-    border: { radius: 12 },
-    paddingX: 16,
-    paddingY: 12,
-    columnGap: 12,
-    stackOnMobile: false,
-    columns: [
-      {
-        type: "column",
-        id: makeId(`${prefix}-line${n}-col`, 1),
-        width: 22,
-        paddingX: 0,
-        children: [
-          {
-            type: "image",
-            id: makeId(`${prefix}-line${n}-img`, 1),
-            src: item.src,
-            alt: item.name,
-            width: 72,
-            height: 72,
-            borderRadius: 8,
-            objectFit: "cover",
-            align: "left",
-            marginBottom: 0,
-          },
-        ],
-      },
-      {
-        type: "column",
-        id: makeId(`${prefix}-line${n}-col`, 2),
-        width: 53,
-        paddingX: 0,
-        children: [
-          {
-            type: "text",
-            id: makeId(`${prefix}-line${n}-name`, 1),
-            fontSize: 15,
-            fontWeight: "600",
-            color: BRAND.ink,
-            text: item.name,
-            align: "left",
-            marginBottom: 4,
-          },
-          {
-            type: "text",
-            id: makeId(`${prefix}-line${n}-meta`, 1),
-            fontSize: 13,
-            color: BRAND.muted,
-            text: item.meta,
-            align: "left",
-            marginBottom: 0,
-          },
-        ],
-      },
-      {
-        type: "column",
-        id: makeId(`${prefix}-line${n}-col`, 3),
-        width: 25,
-        paddingX: 0,
-        children: [
-          {
-            type: "text",
-            id: makeId(`${prefix}-line${n}-price`, 1),
-            align: "right",
-            fontSize: 15,
-            fontWeight: "600",
-            color: BRAND.ink,
-            text: item.price,
-            marginBottom: 0,
-          },
-        ],
-      },
-    ],
-  } as SampleBlocksInput[number];
-}
-
-// A three-up feature/stat strip — three equal centered columns (stat + caption).
-// Stacks on mobile via the renderer. Mirrors the `columns-features` layout.
-function featureColumns(
-  prefix: string,
-  n: number,
-  cols: { title: string; caption: string }[],
-): SampleBlocksInput[number] {
-  const widths = cols.length === 3 ? [33, 33, 34] : cols.map(() => Math.floor(100 / cols.length));
-  return {
-    type: "row",
-    id: makeId(`${prefix}-feat`, n),
-    columnGap: 12,
-    columns: cols.map((c, i) => ({
-      type: "column",
-      id: makeId(`${prefix}-feat${n}-col`, i),
-      width: widths[i] ?? 33,
-      children: [
-        {
-          type: "heading",
-          id: makeId(`${prefix}-feat${n}-h`, i),
-          level: 3,
-          align: "center",
-          color: BRAND.ink,
-          text: c.title,
-          marginBottom: 4,
-        },
-        {
-          type: "text",
-          id: makeId(`${prefix}-feat${n}-t`, i),
-          align: "center",
-          fontSize: 13,
-          color: BRAND.muted,
-          text: c.caption,
-          marginBottom: 0,
-        },
-      ],
-    })),
-  } as SampleBlocksInput[number];
-}
-
-// A filled ink CTA band — headline + supporting line + a contrasting (white)
-// pill button on the near-black surface. Mirrors the `cta-band` layout. Used to
-// close a marketing send with a confident, high-contrast action.
-function ctaBand(
-  prefix: string,
-  n: number,
-  heading: string,
-  body: string,
-  buttonText: string,
-  href: string,
-): SampleBlocksInput[number] {
-  return {
-    type: "section",
-    id: makeId(`${prefix}-band`, n),
-    backgroundColor: BRAND.ink,
-    paddingX: 28,
-    paddingY: 32,
-    border: { radius: 14 },
-    children: [
-      {
-        type: "heading",
-        id: makeId(`${prefix}-band${n}-h`, 1),
-        level: 2,
-        align: "center",
-        color: BRAND.onInk,
-        text: heading,
-      },
-      {
-        type: "text",
-        id: makeId(`${prefix}-band${n}-t`, 1),
-        align: "center",
-        fontSize: 14,
-        color: "#d4d4d8",
-        text: body,
-      },
-      {
-        type: "button",
-        id: makeId(`${prefix}-band${n}-b`, 1),
-        text: buttonText,
-        href,
-        align: "center",
-        backgroundColor: BRAND.onInk,
-        textColor: BRAND.ink,
-        borderRadius: 9999,
-        innerPaddingX: 34,
-        innerPaddingY: 14,
-        marginBottom: 0,
       },
     ],
   } as SampleBlocksInput[number];
@@ -1090,10 +885,6 @@ const commentMention: EmailDocument = EmailDocumentSchema.parse({
 // — it's a reserved system token minted per-recipient by the engine (declaring
 // it is rejected by VariableSchema). No per-variable defaults: templates just
 // declare shape; missing values block the send.
-const MARKETING_FOOTER_VARS = [
-  { name: "company_name", type: "string" as const, source: "input" as const },
-  { name: "company_address", type: "string" as const, source: "input" as const },
-];
 
 // A waitlist "you're in" invite — the anticipation-builder. Eyebrow, a warm
 // headline, and a CTA band to claim the spot, closed with a scarcity line.
@@ -1113,20 +904,71 @@ const MARKETING_FOOTER_VARS = [
 // sampleValues. Three fictional brands keep the previews coherent: Northwind
 // (software), Alder & Finch (shop), Harbor (the newsletter sender).
 const EX = "https://example.com";
-const COMPANY = { company_name: "Harbor", company_address: "120 Market St, San Francisco, CA 94103" };
+
 const SAMPLE_VALUES: Record<string, Record<string, string>> = {
   welcome: { first_name: "Ada", product_name: "Northwind", get_started_url: `${EX}/start` },
-  "email-verification": { first_name: "Ada", verify_url: `${EX}/verify`, verification_code: "482913" },
+  "email-verification": {
+    first_name: "Ada",
+    verify_url: `${EX}/verify`,
+    verification_code: "482913",
+  },
   "magic-link": { first_name: "Ada", login_url: `${EX}/login`, expiry_minutes: "15" },
   "password-reset": { first_name: "Ada", reset_url: `${EX}/reset`, expiry_minutes: "60" },
-  receipt: { first_name: "Maya", order_number: "#1042", item_name: "Studio plan", amount: "$84.00", receipt_url: `${EX}/receipt` },
-  invoice: { first_name: "Ada", invoice_number: "INV-0231", amount_due: "$1,240.00", due_date: "30 Nov 2026", pay_url: `${EX}/pay` },
-  "team-invite": { inviter_name: "Jordan Lee", team_name: "Harbor Design", accept_url: `${EX}/invite` },
-  "shipping-confirmation": { first_name: "Maya", order_number: "#1042", carrier: "Express Post", tracking_number: "1Z 999 AA1 0123", estimated_delivery: "Thu 12 Nov", track_url: `${EX}/track` },
-  "subscription-renewal": { first_name: "Ada", plan_name: "Pro", renewal_amount: "$29.00", renewal_date: "1 Dec 2026", manage_url: `${EX}/billing` },
-  "trial-ending": { first_name: "Ada", product_name: "Northwind", days_left: "3", upgrade_url: `${EX}/upgrade` },
-  "security-alert": { first_name: "Ada", device: "Chrome on macOS", location: "Lisbon, Portugal", sign_in_time: "Today at 09:41", secure_url: `${EX}/security` },
-  "comment-mention": { first_name: "Ada", actor_name: "Priya Natarajan", context_name: "Q4 launch plan", comment_body: "Can you take a look at the pricing section before Thursday? I think we're underselling the free plan.", thread_url: `${EX}/thread` },
+  receipt: {
+    first_name: "Maya",
+    order_number: "#1042",
+    item_name: "Studio plan",
+    amount: "$84.00",
+    receipt_url: `${EX}/receipt`,
+  },
+  invoice: {
+    first_name: "Ada",
+    invoice_number: "INV-0231",
+    amount_due: "$1,240.00",
+    due_date: "30 Nov 2026",
+    pay_url: `${EX}/pay`,
+  },
+  "team-invite": {
+    inviter_name: "Jordan Lee",
+    team_name: "Harbor Design",
+    accept_url: `${EX}/invite`,
+  },
+  "shipping-confirmation": {
+    first_name: "Maya",
+    order_number: "#1042",
+    carrier: "Express Post",
+    tracking_number: "1Z 999 AA1 0123",
+    estimated_delivery: "Thu 12 Nov",
+    track_url: `${EX}/track`,
+  },
+  "subscription-renewal": {
+    first_name: "Ada",
+    plan_name: "Pro",
+    renewal_amount: "$29.00",
+    renewal_date: "1 Dec 2026",
+    manage_url: `${EX}/billing`,
+  },
+  "trial-ending": {
+    first_name: "Ada",
+    product_name: "Northwind",
+    days_left: "3",
+    upgrade_url: `${EX}/upgrade`,
+  },
+  "security-alert": {
+    first_name: "Ada",
+    device: "Chrome on macOS",
+    location: "Lisbon, Portugal",
+    sign_in_time: "Today at 09:41",
+    secure_url: `${EX}/security`,
+  },
+  "comment-mention": {
+    first_name: "Ada",
+    actor_name: "Priya Natarajan",
+    context_name: "Q4 launch plan",
+    comment_body:
+      "Can you take a look at the pricing section before Thursday? I think we're underselling the free plan.",
+    thread_url: `${EX}/thread`,
+  },
 };
 
 type Original = Omit<SampleTemplate, "sampleValues">;
@@ -1136,18 +978,90 @@ const rebuilt = (key: string): SampleTemplate => {
   return t;
 };
 const ORIGINAL: readonly (Original | SampleTemplate)[] = [
-  { key: "welcome", name: "Welcome", category: "transactional", subject: "Welcome to {{product_name}}!", design: welcome },
-  { key: "email-verification", name: "Email verification", category: "transactional", subject: "Confirm your email address", design: emailVerification },
-  { key: "magic-link", name: "Magic sign-in link", category: "transactional", subject: "Your sign-in link", design: magicLink },
-  { key: "password-reset", name: "Password reset", category: "transactional", subject: "Reset your password", design: passwordReset },
-  { key: "receipt", name: "Payment receipt", category: "transactional", subject: "Your receipt from {{company_name}}", design: receipt },
-  { key: "invoice", name: "Invoice", category: "transactional", subject: "Invoice {{invoice_number}}", design: invoice },
-  { key: "team-invite", name: "Team invitation", category: "transactional", subject: "You've been invited to {{team_name}}", design: teamInvite },
-  { key: "shipping-confirmation", name: "Shipping confirmation", category: "transactional", subject: "Your order {{order_number}} has shipped", design: shippingConfirmation },
-  { key: "subscription-renewal", name: "Subscription renewal", category: "transactional", subject: "Your {{plan_name}} plan renews soon", design: subscriptionRenewal },
-  { key: "trial-ending", name: "Trial ending", category: "transactional", subject: "Your trial ends in {{days_left}} days", design: trialEnding },
-  { key: "security-alert", name: "Security alert", category: "transactional", subject: "New sign-in to your account", design: securityAlert },
-  { key: "comment-mention", name: "Comment mention", category: "transactional", subject: "{{actor_name}} mentioned you", design: commentMention },
+  {
+    key: "welcome",
+    name: "Welcome",
+    category: "transactional",
+    subject: "Welcome to {{product_name}}!",
+    design: welcome,
+  },
+  {
+    key: "email-verification",
+    name: "Email verification",
+    category: "transactional",
+    subject: "Confirm your email address",
+    design: emailVerification,
+  },
+  {
+    key: "magic-link",
+    name: "Magic sign-in link",
+    category: "transactional",
+    subject: "Your sign-in link",
+    design: magicLink,
+  },
+  {
+    key: "password-reset",
+    name: "Password reset",
+    category: "transactional",
+    subject: "Reset your password",
+    design: passwordReset,
+  },
+  {
+    key: "receipt",
+    name: "Payment receipt",
+    category: "transactional",
+    subject: "Your receipt from {{company_name}}",
+    design: receipt,
+  },
+  {
+    key: "invoice",
+    name: "Invoice",
+    category: "transactional",
+    subject: "Invoice {{invoice_number}}",
+    design: invoice,
+  },
+  {
+    key: "team-invite",
+    name: "Team invitation",
+    category: "transactional",
+    subject: "You've been invited to {{team_name}}",
+    design: teamInvite,
+  },
+  {
+    key: "shipping-confirmation",
+    name: "Shipping confirmation",
+    category: "transactional",
+    subject: "Your order {{order_number}} has shipped",
+    design: shippingConfirmation,
+  },
+  {
+    key: "subscription-renewal",
+    name: "Subscription renewal",
+    category: "transactional",
+    subject: "Your {{plan_name}} plan renews soon",
+    design: subscriptionRenewal,
+  },
+  {
+    key: "trial-ending",
+    name: "Trial ending",
+    category: "transactional",
+    subject: "Your trial ends in {{days_left}} days",
+    design: trialEnding,
+  },
+  {
+    key: "security-alert",
+    name: "Security alert",
+    category: "transactional",
+    subject: "New sign-in to your account",
+    design: securityAlert,
+  },
+  {
+    key: "comment-mention",
+    name: "Comment mention",
+    category: "transactional",
+    subject: "{{actor_name}} mentioned you",
+    design: commentMention,
+  },
   // Rebuilt in the house style (samples-newsletters.ts, samples-marketing-v3.ts); same keys, same place.
   rebuilt("newsletter"),
   rebuilt("july-newsletter"),
@@ -1167,7 +1081,9 @@ const ORIGINAL: readonly (Original | SampleTemplate)[] = [
 // the fallback display order for pickers that don't group; the public gallery
 // (apps/web lib/templates/library.ts) curates its own order and grouping.
 export const SAMPLE_TEMPLATES: readonly SampleTemplate[] = [
-  ...ORIGINAL.map((t) => ("sampleValues" in t ? t : { ...t, sampleValues: SAMPLE_VALUES[t.key] ?? {} })),
+  ...ORIGINAL.map((t) =>
+    "sampleValues" in t ? t : { ...t, sampleValues: SAMPLE_VALUES[t.key] ?? {} },
+  ),
   ...TRANSACTIONAL_V2,
   ...MARKETING_V2,
   ...NEWSLETTERS_V2,

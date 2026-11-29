@@ -45,12 +45,22 @@ describe("detectHtmlLayoutWidth", () => {
   });
 
   it("reads em / rem at 16px (a JSX framework's container is max-width:37.5em)", () => {
-    assert.equal(detectHtmlLayoutWidth(`<table style="max-width:37.5em;width:100%"><tr><td>x</td></tr></table>`), 600);
+    assert.equal(
+      detectHtmlLayoutWidth(
+        `<table style="max-width:37.5em;width:100%"><tr><td>x</td></tr></table>`,
+      ),
+      600,
+    );
     assert.equal(detectHtmlLayoutWidth(`<div style="max-width: 40rem">x</div>`), 640);
   });
 
   it("ignores min-width, percentages and implausible sizes", () => {
-    assert.equal(detectHtmlLayoutWidth(`<table style="min-width:900px" width="100%"><tr><td>x</td></tr></table>`), null);
+    assert.equal(
+      detectHtmlLayoutWidth(
+        `<table style="min-width:900px" width="100%"><tr><td>x</td></tr></table>`,
+      ),
+      null,
+    );
     assert.equal(detectHtmlLayoutWidth(`<table width="120"><tr><td>x</td></tr></table>`), null);
     assert.equal(detectHtmlLayoutWidth(`<table width="4000"><tr><td>x</td></tr></table>`), null);
   });
@@ -58,7 +68,10 @@ describe("detectHtmlLayoutWidth", () => {
 
 describe("importedHtmlThemeOverrides: gutter only around a wrapped card", () => {
   it("a bare fixed-width table gets exactly its width (stays centered)", () => {
-    assert.equal(importedHtmlThemeOverrides(`<table width="600"><tr><td>x</td></tr></table>`)?.contentWidth, 600);
+    assert.equal(
+      importedHtmlThemeOverrides(`<table width="600"><tr><td>x</td></tr></table>`)?.contentWidth,
+      600,
+    );
   });
 
   it("a 37.5em container from a JSX email framework (the outermost table) gets exactly 600", () => {
@@ -76,19 +89,27 @@ describe("detectHtmlBackground", () => {
 
   it("falls back to the first full-width table's bgcolor", () => {
     assert.equal(
-      detectHtmlBackground(`<table width="100%" bgcolor="#0B0B0F"><tr><td><table width="600"></table></td></tr></table>`),
+      detectHtmlBackground(
+        `<table width="100%" bgcolor="#0B0B0F"><tr><td><table width="600"></table></td></tr></table>`,
+      ),
       "#0b0b0f",
     );
   });
 
   it("normalizes opaque rgb() to hex", () => {
-    assert.equal(detectHtmlBackground(`<body style="background-color:rgb(240, 240, 240)">`), "#f0f0f0");
+    assert.equal(
+      detectHtmlBackground(`<body style="background-color:rgb(240, 240, 240)">`),
+      "#f0f0f0",
+    );
     assert.equal(detectHtmlBackground(`<body style="background:rgb(1 2 3)">`), "#010203");
     assert.equal(detectHtmlBackground(`<body style="background:rgba(0,0,0,0.5)">`), null);
   });
 
   it("only trusts hex / rgb values (the result is written into style attributes)", () => {
-    assert.equal(detectHtmlBackground(`<body style="background:url(x);background-color:red">`), null);
+    assert.equal(
+      detectHtmlBackground(`<body style="background:url(x);background-color:red">`),
+      null,
+    );
     assert.equal(detectHtmlBackground(`<body bgcolor="#zzz">`), null);
     assert.equal(detectHtmlBackground(`<body style="background:rgb(300,0,0)">`), null);
   });
@@ -102,7 +123,10 @@ describe("isWholeEmailHtml", () => {
 
   it("leaves snippets alone", () => {
     assert.equal(isWholeEmailHtml(`<p>Hello <strong>there</strong></p>`), false);
-    assert.equal(isWholeEmailHtml(`<table width="100%"><tr><td>a</td><td>b</td></tr></table>`), false);
+    assert.equal(
+      isWholeEmailHtml(`<table width="100%"><tr><td>a</td><td>b</td></tr></table>`),
+      false,
+    );
   });
 });
 
@@ -135,7 +159,10 @@ describe("importedHtmlThemeOverrides", () => {
 
 describe("isImportedWholeEmail", () => {
   it("is true only for a body that is exactly one whole-email Html block", () => {
-    assert.equal(isImportedWholeEmail({ blocks: [{ type: "html", id: "h", html: NEWSLETTER }] as never }), true);
+    assert.equal(
+      isImportedWholeEmail({ blocks: [{ type: "html", id: "h", html: NEWSLETTER }] as never }),
+      true,
+    );
     assert.equal(
       isImportedWholeEmail({
         blocks: [
@@ -145,7 +172,10 @@ describe("isImportedWholeEmail", () => {
       }),
       false,
     );
-    assert.equal(isImportedWholeEmail({ blocks: [{ type: "html", id: "h", html: "<p>x</p>" }] as never }), false);
+    assert.equal(
+      isImportedWholeEmail({ blocks: [{ type: "html", id: "h", html: "<p>x</p>" }] as never }),
+      false,
+    );
   });
 });
 
@@ -162,7 +192,9 @@ describe("renderer: bodyPadding 0 is edge-to-edge (as the canvas shows it)", () 
   });
 
   it("still pads 24px when bodyPadding is left at its default", () => {
-    const html = renderToHtml(EmailDocumentSchema.parse({ blocks: [{ type: "text", id: "t", text: "Hi" }] }));
+    const html = renderToHtml(
+      EmailDocumentSchema.parse({ blocks: [{ type: "text", id: "t", text: "Hi" }] }),
+    );
     const bodyCell = html.match(/class="ee-body[^"]*"[^>]*>\s*<tr><td style="([^"]*)"/)?.[1];
     assert.equal(bodyCell, "padding:24px");
   });
@@ -170,7 +202,8 @@ describe("renderer: bodyPadding 0 is edge-to-edge (as the canvas shows it)", () 
 
 const doc = (blocks: unknown[], theme: Record<string, unknown> = BRAND_THEME) =>
   EmailDocumentSchema.parse({ theme, blocks });
-const htmlDoc = (html: string, theme?: Record<string, unknown>) => doc([{ type: "html", id: "h", html }], theme);
+const htmlDoc = (html: string, theme?: Record<string, unknown>) =>
+  doc([{ type: "html", id: "h", html }], theme);
 const WIDE = NEWSLETTER.replaceAll("640", "720");
 
 describe("fitImportedHtml", () => {
@@ -234,7 +267,10 @@ describe("fitImportedHtml", () => {
 
   it("does not touch a body with more than the one Html block", () => {
     const fitted = fitImportedHtml(htmlDoc(NEWSLETTER));
-    const more = { ...fitted, blocks: [...fitted.blocks, { type: "text", id: "t", text: "x" }] } as typeof fitted;
+    const more = {
+      ...fitted,
+      blocks: [...fitted.blocks, { type: "text", id: "t", text: "x" }],
+    } as typeof fitted;
     assert.equal(fitImportedHtml(more, fitted), more);
   });
 });

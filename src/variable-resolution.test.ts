@@ -22,9 +22,7 @@ import { collectVariables, renderToHtml, resolveVariablesWithContact } from "./r
 function docRef(name: string, decl: Record<string, unknown> = {}) {
   return parseDocument({
     variables: [{ name, ...decl }],
-    blocks: [
-      { type: "text", id: "t1", content: [{ text: `Hi {{${name}}}` }] },
-    ],
+    blocks: [{ type: "text", id: "t1", content: [{ text: `Hi {{${name}}}` }] }],
   });
 }
 
@@ -52,7 +50,11 @@ test("collectVariables sees tokens inside list items (text and inline runs)", ()
   });
   assert.deepEqual(collectVariables(doc), ["link_var", "plain_var", "run_var"]);
   // And a provided value now resolves instead of shipping literally.
-  const { values, missing } = resolveVariablesWithContact(doc, { plain_var: "a", run_var: "5", link_var: "https://x" });
+  const { values, missing } = resolveVariablesWithContact(doc, {
+    plain_var: "a",
+    run_var: "5",
+    link_var: "https://x",
+  });
   assert.deepEqual(missing, []);
   assert.equal(values.run_var, "5");
 });
@@ -62,9 +64,7 @@ test("collectVariables sees tokens inside raw-HTML blocks (TPL-034)", () => {
   // must report them — otherwise the send pre-flight never resolves them and
   // an unresolvable token would ship literally instead of 422-ing.
   const doc = parseDocument({
-    blocks: [
-      { type: "html", id: "h1", html: "<p>Hello {{qa_missing_var}}</p>" },
-    ],
+    blocks: [{ type: "html", id: "h1", html: "<p>Hello {{qa_missing_var}}</p>" }],
   });
   assert.deepEqual(collectVariables(doc), ["qa_missing_var"]);
   const { missing } = resolveVariablesWithContact(doc, {}, {});
@@ -80,11 +80,7 @@ test("missing when no value, no contact field, no campaign default", () => {
 
 test("resolved when the recipient's contact supplies it", () => {
   const doc = docRef("first_name", { source: "contact" });
-  const { values, missing } = resolveVariablesWithContact(
-    doc,
-    {},
-    { first_name: "Ada" },
-  );
+  const { values, missing } = resolveVariablesWithContact(doc, {}, { first_name: "Ada" });
   assert.deepEqual(missing, []);
   assert.equal(values.first_name, "Ada");
 });
@@ -100,9 +96,7 @@ test("legacy template `fallback` is STRIPPED on load and NOT used to resolve", (
     variables: [
       { name: "first_name", source: "contact", contactField: "first_name", fallback: "there" },
     ],
-    blocks: [
-      { type: "text", id: "t1", content: [{ text: "Hi {{first_name}}" }] },
-    ],
+    blocks: [{ type: "text", id: "t1", content: [{ text: "Hi {{first_name}}" }] }],
   };
   const r = safeParseDocument(legacy);
   assert.equal(r.success, true);
@@ -131,12 +125,7 @@ test("provided value wins over contact + campaign default", () => {
 
 test("fill-only default backfills a contact missing the value", () => {
   const doc = docRef("first_name", { source: "contact" });
-  const { values, missing } = resolveVariablesWithContact(
-    doc,
-    {},
-    {},
-    { first_name: "there" },
-  );
+  const { values, missing } = resolveVariablesWithContact(doc, {}, {}, { first_name: "there" });
   assert.deepEqual(missing, []);
   assert.equal(values.first_name, "there");
 });
@@ -168,11 +157,7 @@ test("provided override still beats a fill-only default", () => {
 
 test("an empty contact value does NOT satisfy a required variable", () => {
   const doc = docRef("first_name", { source: "contact" });
-  const { missing } = resolveVariablesWithContact(
-    doc,
-    {},
-    { first_name: "" },
-  );
+  const { missing } = resolveVariablesWithContact(doc, {}, { first_name: "" });
   assert.deepEqual(missing, ["first_name"]);
 });
 
@@ -189,28 +174,20 @@ function docNoVars() {
 test("collectVariables scans subject-only tokens via extraTexts", () => {
   const doc = docNoVars();
   assert.deepEqual(collectVariables(doc), []);
-  assert.deepEqual(collectVariables(doc, ["Hi {{first_name}}!"]), [
-    "first_name",
-  ]);
+  assert.deepEqual(collectVariables(doc, ["Hi {{first_name}}!"]), ["first_name"]);
 });
 
 test("subject-only variable is reported missing when unresolved", () => {
   const doc = docNoVars();
-  const { missing } = resolveVariablesWithContact(doc, {}, {}, {}, [
-    "Hi {{first_name}}!",
-  ]);
+  const { missing } = resolveVariablesWithContact(doc, {}, {}, {}, ["Hi {{first_name}}!"]);
   assert.deepEqual(missing, ["first_name"]);
 });
 
 test("subject-only variable resolves from the contact", () => {
   const doc = docNoVars();
-  const { values, missing } = resolveVariablesWithContact(
-    doc,
-    { first_name: "Ada" },
-    {},
-    {},
-    ["Hi {{first_name}}!"],
-  );
+  const { values, missing } = resolveVariablesWithContact(doc, { first_name: "Ada" }, {}, {}, [
+    "Hi {{first_name}}!",
+  ]);
   assert.deepEqual(missing, []);
   assert.equal(values.first_name, "Ada");
 });
@@ -227,12 +204,39 @@ test("scan/render parity: every interpolated field is seen by collectVariables",
   const doc = parseDocument({
     previewText: "{{t_preview}}",
     blocks: [
-      { type: "text", id: "t", text: "{{t_text}} {{t_text_run}}", content: [{ text: "{{t_text}} " }, { text: "{{t_text_run}}", marks: { bold: true, link: "{{t_text_link}}" } }] },
-      { type: "heading", id: "h", level: 2, text: "{{t_heading}}", content: [{ text: "{{t_heading}}", marks: { link: "{{t_heading_link}}" } }] },
-      { type: "list", id: "l", items: [{ text: "{{t_list_text}}" }, { text: "x", content: [{ text: "{{t_list_run}}", marks: { link: "{{t_list_link}}" } }] }] },
+      {
+        type: "text",
+        id: "t",
+        text: "{{t_text}} {{t_text_run}}",
+        content: [
+          { text: "{{t_text}} " },
+          { text: "{{t_text_run}}", marks: { bold: true, link: "{{t_text_link}}" } },
+        ],
+      },
+      {
+        type: "heading",
+        id: "h",
+        level: 2,
+        text: "{{t_heading}}",
+        content: [{ text: "{{t_heading}}", marks: { link: "{{t_heading_link}}" } }],
+      },
+      {
+        type: "list",
+        id: "l",
+        items: [
+          { text: "{{t_list_text}}" },
+          { text: "x", content: [{ text: "{{t_list_run}}", marks: { link: "{{t_list_link}}" } }] },
+        ],
+      },
       { type: "button", id: "b", text: "{{t_button_text}}", href: "{{t_button_href}}" },
       { type: "link", id: "k", text: "{{t_link_text}}", href: "{{t_link_href}}" },
-      { type: "image", id: "i", src: "{{t_image_src}}", alt: "{{t_image_alt}}", href: "{{t_image_href}}" },
+      {
+        type: "image",
+        id: "i",
+        src: "{{t_image_src}}",
+        alt: "{{t_image_alt}}",
+        href: "{{t_image_href}}",
+      },
       { type: "code", id: "c", code: "{{t_code}}" },
       { type: "html", id: "m", html: "<p>{{t_html}}</p>" },
       { type: "markdown", id: "d", markdown: "{{t_markdown}}" },
@@ -249,18 +253,58 @@ test("scan/render parity: every interpolated field is seen by collectVariables",
       {
         type: "row",
         id: "row",
-        columns: [{ type: "column", id: "col", children: [{ type: "text", id: "rt", text: "{{t_row_text}}" }] }],
+        columns: [
+          {
+            type: "column",
+            id: "col",
+            children: [{ type: "text", id: "rt", text: "{{t_row_text}}" }],
+          },
+        ],
       },
     ],
   });
   const referenced = collectVariables(doc);
   // Provide a value ONLY for what the scan found — the pipeline's behaviour.
-  const values = Object.fromEntries(referenced.map((name) => [name, name.startsWith("t_") && /link|href|src/.test(name) ? `https://example.com/${name}` : `V_${name}`]));
+  const values = Object.fromEntries(
+    referenced.map((name) => [
+      name,
+      name.startsWith("t_") && /link|href|src/.test(name)
+        ? `https://example.com/${name}`
+        : `V_${name}`,
+    ]),
+  );
   const html = renderToHtml(doc, values);
   const leftovers = [...html.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map((m) => m[1]);
-  assert.deepEqual(leftovers, [], `renderer interpolated fields the scan never saw: ${leftovers.join(", ")}`);
+  assert.deepEqual(
+    leftovers,
+    [],
+    `renderer interpolated fields the scan never saw: ${leftovers.join(", ")}`,
+  );
   // And the scan found every token we planted (no silent over-coverage either).
-  const planted = ["t_preview","t_text","t_text_run","t_text_link","t_heading","t_heading_link","t_list_text","t_list_run","t_list_link","t_button_text","t_button_href","t_link_text","t_link_href","t_image_src","t_image_alt","t_image_href","t_code","t_html","t_markdown","t_section_text","t_section_list","t_row_text"];
+  const planted = [
+    "t_preview",
+    "t_text",
+    "t_text_run",
+    "t_text_link",
+    "t_heading",
+    "t_heading_link",
+    "t_list_text",
+    "t_list_run",
+    "t_list_link",
+    "t_button_text",
+    "t_button_href",
+    "t_link_text",
+    "t_link_href",
+    "t_image_src",
+    "t_image_alt",
+    "t_image_href",
+    "t_code",
+    "t_html",
+    "t_markdown",
+    "t_section_text",
+    "t_section_list",
+    "t_row_text",
+  ];
   for (const name of planted) assert.ok(referenced.includes(name), `scan missed ${name}`);
 });
 
@@ -288,8 +332,12 @@ test("an UNDECLARED built-in contact field resolves from the contact", () => {
 test("an undeclared built-in with no contact value is still missing (fails closed), and a campaign default fills it", () => {
   const doc = parseDocument({ blocks: [{ type: "text", id: "t", text: "Hi {{first_name}}" }] });
   assert.deepEqual(resolveVariablesWithContact(doc, {}, {}).missing, ["first_name"]);
-  assert.deepEqual(resolveVariablesWithContact(doc, {}, { first_name: "" }).missing, ["first_name"]);
-  assert.deepEqual(resolveVariablesWithContact(doc, {}, {}, { first_name: "there" }).values, { first_name: "there" });
+  assert.deepEqual(resolveVariablesWithContact(doc, {}, { first_name: "" }).missing, [
+    "first_name",
+  ]);
+  assert.deepEqual(resolveVariablesWithContact(doc, {}, {}, { first_name: "there" }).values, {
+    first_name: "there",
+  });
 });
 
 test("an undeclared CUSTOM token is not read from the contact (only built-ins are implicit)", () => {

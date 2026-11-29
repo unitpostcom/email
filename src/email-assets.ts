@@ -24,7 +24,12 @@ export const EMAIL_ICON_VARIANTS = ["ink", "white", "soft", "solid"] as const;
 export type EmailIconVariant = (typeof EMAIL_ICON_VARIANTS)[number];
 
 /** Display size (px) of each variant; the PNG is 2x. Chips include their padding. */
-export const EMAIL_ICON_SIZE: Record<EmailIconVariant, number> = { ink: 24, white: 24, soft: 40, solid: 40 };
+export const EMAIL_ICON_SIZE: Record<EmailIconVariant, number> = {
+  ink: 24,
+  white: 24,
+  soft: 40,
+  solid: 40,
+};
 
 // name → what it's for (the agent picks by meaning, not by glyph name).
 export const EMAIL_ICONS = {

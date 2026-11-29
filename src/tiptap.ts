@@ -6,8 +6,6 @@ import {
   type ComponentFragment,
   type EmailDocument,
   type InlineRun,
-  type RowBlock,
-  type SectionBlock,
   type SectionChild,
 } from "./schema";
 
@@ -90,9 +88,7 @@ const BLOCK_TO_NODE: Record<string, string> = {
   html: TIPTAP_NODE_TYPES.html,
 };
 const NODE_TO_BLOCK: Record<string, string> = {
-  ...Object.fromEntries(
-    Object.entries(BLOCK_TO_NODE).map(([block, node]) => [node, block]),
-  ),
+  ...Object.fromEntries(Object.entries(BLOCK_TO_NODE).map(([block, node]) => [node, block])),
   // Both list node types read back as the one `list` block (ordered flag).
   [TIPTAP_NODE_TYPES.bulletList]: "list",
   [TIPTAP_NODE_TYPES.orderedList]: "list",
@@ -104,9 +100,7 @@ const NODE_TO_BLOCK: Record<string, string> = {
 // strip the editable text field — that lives in the node's inline content so
 // ProseMirror handles typing/selection/undo natively — and re-derive it on the
 // way back (see textFieldFor / blockFromNode).
-function dataAttrs(
-  block: Block | ColumnBlock | SectionChild,
-): Record<string, unknown> {
+function dataAttrs(block: Block | ColumnBlock | SectionChild): Record<string, unknown> {
   const rest = { ...block } as Record<string, unknown>;
   delete rest.children;
   delete rest.columns;
@@ -151,8 +145,7 @@ function marksToPm(marks: InlineRun["marks"]): PmMark[] {
     if (marks.fontSize) attrs.fontSize = `${marks.fontSize}px`;
     out.push({ type: "textStyle", attrs });
   }
-  if (marks.link != null)
-    out.push({ type: "link", attrs: { href: marks.link } });
+  if (marks.link != null) out.push({ type: "link", attrs: { href: marks.link } });
   return out;
 }
 
@@ -211,10 +204,7 @@ function textNodesWithBreaks(text: string, marks: PmMark[]): TiptapNode[] {
   return out;
 }
 
-function inlineContentFor(
-  runs: InlineRun[] | undefined,
-  plain: string,
-): TiptapNode[] {
+function inlineContentFor(runs: InlineRun[] | undefined, plain: string): TiptapNode[] {
   if (runs && runs.length) {
     return runs
       .filter((r) => r.variable || r.text.length > 0)
@@ -239,61 +229,62 @@ function inlineContentFor(
 // Read inline content back as runs. Concatenated plain text is derived by the
 // caller via runsToPlainText.
 function readRuns(node: TiptapNode): InlineRun[] {
-  return (node.content ?? [])
-    .map((c): InlineRun | null => {
-      const withText = c as TiptapNode & { text?: string; marks?: PmMark[] };
-      // Soft line break (Shift+Enter) → a newline run. Unmarked so it merges
-      // with neighbours only when they are unmarked too (see below).
-      if (c.type === "hardBreak") return { text: "\n" };
-      // Variable atom -> variable run. `text` mirrors the canonical {{name}}
-      // form so the renderer interpolates it and plain consumers keep working.
-      if (c.type === "emailVariable") {
-        const name =
-          typeof c.attrs?.name === "string" ? (c.attrs.name as string) : "";
-        if (!name) return null;
+  return (
+    (node.content ?? [])
+      .map((c): InlineRun | null => {
+        const withText = c as TiptapNode & { text?: string; marks?: PmMark[] };
+        // Soft line break (Shift+Enter) → a newline run. Unmarked so it merges
+        // with neighbours only when they are unmarked too (see below).
+        if (c.type === "hardBreak") return { text: "\n" };
+        // Variable atom -> variable run. `text` mirrors the canonical {{name}}
+        // form so the renderer interpolates it and plain consumers keep working.
+        if (c.type === "emailVariable") {
+          const name = typeof c.attrs?.name === "string" ? (c.attrs.name as string) : "";
+          if (!name) return null;
+          const marks = pmToMarks(withText.marks);
+          const run: InlineRun = { text: `{{${name}}}`, variable: name };
+          if (marks) run.marks = marks;
+          return run;
+        }
+        const text =
+          typeof withText.text === "string"
+            ? withText.text
+            : typeof c.attrs?.text === "string"
+              ? (c.attrs.text as string)
+              : "";
+        if (!text) return null;
         const marks = pmToMarks(withText.marks);
-        const run: InlineRun = { text: `{{${name}}}`, variable: name };
-        if (marks) run.marks = marks;
-        return run;
-      }
-      const text =
-        typeof withText.text === "string"
-          ? withText.text
-          : typeof c.attrs?.text === "string"
-            ? (c.attrs.text as string)
-            : "";
-      if (!text) return null;
-      const marks = pmToMarks(withText.marks);
-      return marks ? { text, marks } : { text };
-    })
-    .filter((r): r is InlineRun => r != null)
-    // Fold a "\n" run into the neighbouring run with identical marks so a
-    // break inside a bold sentence stays one bold run ("a\nb"), and adjacent
-    // same-marked text nodes (PM sometimes splits them) merge too.
-    .reduce<InlineRun[]>((acc, run) => {
-      const prev = acc[acc.length - 1];
-      if (
-        prev &&
-        !prev.variable &&
-        !run.variable &&
-        (run.text === "\n" || prev.text.endsWith("\n") || sameMarks(prev.marks, run.marks))
-      ) {
-        if (run.text === "\n" || prev.text.endsWith("\n")) {
-          // A break adopts its neighbour's marks so the renderer wraps it
-          // consistently; the marks of the FOLLOWING text win for the merge.
-          const marks = run.text === "\n" ? prev.marks : run.marks;
-          if (sameMarks(marks, prev.marks)) {
+        return marks ? { text, marks } : { text };
+      })
+      .filter((r): r is InlineRun => r != null)
+      // Fold a "\n" run into the neighbouring run with identical marks so a
+      // break inside a bold sentence stays one bold run ("a\nb"), and adjacent
+      // same-marked text nodes (PM sometimes splits them) merge too.
+      .reduce<InlineRun[]>((acc, run) => {
+        const prev = acc[acc.length - 1];
+        if (
+          prev &&
+          !prev.variable &&
+          !run.variable &&
+          (run.text === "\n" || prev.text.endsWith("\n") || sameMarks(prev.marks, run.marks))
+        ) {
+          if (run.text === "\n" || prev.text.endsWith("\n")) {
+            // A break adopts its neighbour's marks so the renderer wraps it
+            // consistently; the marks of the FOLLOWING text win for the merge.
+            const marks = run.text === "\n" ? prev.marks : run.marks;
+            if (sameMarks(marks, prev.marks)) {
+              prev.text += run.text;
+              return acc;
+            }
+          } else {
             prev.text += run.text;
             return acc;
           }
-        } else {
-          prev.text += run.text;
-          return acc;
         }
-      }
-      acc.push({ ...run });
-      return acc;
-    }, []);
+        acc.push({ ...run });
+        return acc;
+      }, [])
+  );
 }
 
 function sameMarks(a: InlineRun["marks"], b: InlineRun["marks"]): boolean {
@@ -345,10 +336,7 @@ function nodeFromBlock(block: Block | ColumnBlock | SectionChild): TiptapNode {
         node.content = inlineContentFor(b.content, b.text ?? "");
       } else {
         const value = (block as Record<string, unknown>)[textField];
-        node.content = inlineContentFor(
-          undefined,
-          typeof value === "string" ? value : "",
-        );
+        node.content = inlineContentFor(undefined, typeof value === "string" ? value : "");
       }
     }
   }
@@ -376,9 +364,7 @@ export function fragmentToTiptap(
   fragment: ComponentFragment,
   { freshIds = true }: { freshIds?: boolean } = {},
 ): TiptapNode[] {
-  const blocks = freshIds
-    ? fragment.blocks.map((b) => regenerateBlockIds(b))
-    : fragment.blocks;
+  const blocks = freshIds ? fragment.blocks.map((b) => regenerateBlockIds(b)) : fragment.blocks;
   return blocks.map((b) => nodeFromBlock(b));
 }
 
@@ -388,8 +374,7 @@ export function fragmentToTiptap(
 // `emailText` with no inline content at all.
 function isEmptyTextNode(node: TiptapNode): boolean {
   return (
-    node.type === TIPTAP_NODE_TYPES.text &&
-    (node.content == null || node.content.length === 0)
+    node.type === TIPTAP_NODE_TYPES.text && (node.content == null || node.content.length === 0)
   );
 }
 
@@ -494,10 +479,7 @@ function blockFromNode(
 // document-level fields (theme/variables/previewText/category) that aren't
 // represented in TipTap. The result is re-parsed through EmailDocumentSchema so
 // it is always valid (defaults filled, unknown keys stripped).
-export function tiptapToDoc(
-  json: TiptapDoc | TiptapNode,
-  prevDoc: EmailDocument,
-): EmailDocument {
+export function tiptapToDoc(json: TiptapDoc | TiptapNode, prevDoc: EmailDocument): EmailDocument {
   const content = json.content ?? [];
   // Drop the always-present trailing empty text line(s) the canvas keeps as its
   // "start your next element here" affordance (see EnsureTrailingLine): it's an

@@ -4,7 +4,12 @@ import { fitImportedHtml, isWholeEmailHtml } from "./html-import";
 import { renderToHtml } from "./render";
 import { BRAND_THEME } from "./samples";
 import { EmailDocumentSchema, type EmailDocument } from "./schema";
-import { designEmailDocument, normalizeSimpleDocument, simplifyEmailDocument, templateKind } from "./simple";
+import {
+  designEmailDocument,
+  normalizeSimpleDocument,
+  simplifyEmailDocument,
+  templateKind,
+} from "./simple";
 
 // The three ways a template is authored (ADR-0099), named after the editor's
 // tabs and read back on every API / MCP template as `editor`:
@@ -27,7 +32,8 @@ export type TemplateEditor = (typeof TEMPLATE_EDITORS)[number];
 /** Which editor a stored design belongs to (accepts the raw stored JSON). */
 export function templateEditor(design: unknown): TemplateEditor {
   if (templateKind(design) === "simple") return "simple";
-  const blocks = design && typeof design === "object" ? (design as { blocks?: unknown }).blocks : undefined;
+  const blocks =
+    design && typeof design === "object" ? (design as { blocks?: unknown }).blocks : undefined;
   if (
     Array.isArray(blocks) &&
     blocks.length > 0 &&
@@ -97,10 +103,14 @@ function codeToDesign(doc: EmailDocument): TemplateConversion {
     `Rebuilt ${plural(imported.rebuilt, "part")} of the HTML as components; their inline styling (fonts, spacing, backgrounds) wasn't kept.`,
   ];
   if (imported.tables > 0) {
-    warnings.push(`Unwrapped ${plural(imported.tables, "layout table")}: side-by-side columns now stack, and backgrounds or borders set on table cells were dropped.`);
+    warnings.push(
+      `Unwrapped ${plural(imported.tables, "layout table")}: side-by-side columns now stack, and backgrounds or borders set on table cells were dropped.`,
+    );
   }
   if (imported.kept > 0) {
-    warnings.push(`Kept ${plural(imported.kept, "part")} as raw HTML (no matching component); edit ${imported.kept === 1 ? "it" : "them"} in Code or replace ${imported.kept === 1 ? "it" : "them"} with components.`);
+    warnings.push(
+      `Kept ${plural(imported.kept, "part")} as raw HTML (no matching component); edit ${imported.kept === 1 ? "it" : "them"} in Code or replace ${imported.kept === 1 ? "it" : "them"} with components.`,
+    );
   }
   return { doc: next, warnings };
 }
@@ -108,7 +118,9 @@ function codeToDesign(doc: EmailDocument): TemplateConversion {
 // Design / Code -> Simple: the Simple flattening (simplifyEmailDocument) with
 // the Simple validator's plain-language report of what it changed.
 function toSimple(doc: EmailDocument): TemplateConversion {
-  const report = normalizeSimpleDocument(EmailDocumentSchema.parse({ ...doc, compositionMode: "simple" }));
+  const report = normalizeSimpleDocument(
+    EmailDocumentSchema.parse({ ...doc, compositionMode: "simple" }),
+  );
   return { doc: simplifyEmailDocument(doc), warnings: report.changes };
 }
 
@@ -117,7 +129,10 @@ function toSimple(doc: EmailDocument): TemplateConversion {
  * (Simple -> Design keeps every line), lossy otherwise with `warnings` saying
  * what changed. Same editor in, same document out.
  */
-export function convertTemplateDocument(doc: EmailDocument, to: TemplateEditor): TemplateConversion {
+export function convertTemplateDocument(
+  doc: EmailDocument,
+  to: TemplateEditor,
+): TemplateConversion {
   const from = templateEditor(doc);
   if (from === to) return { doc, warnings: [] };
   if (to === "simple") return toSimple(doc);

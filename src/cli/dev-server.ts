@@ -1,5 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  watch,
+  writeFileSync,
+  type FSWatcher,
+} from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
@@ -99,7 +109,9 @@ async function loadEsbuild(projectRoot: string): Promise<Esbuild> {
       // try the next place
     }
   }
-  throw new Error("Previewing React emails needs esbuild in this project: npm install --save-dev esbuild");
+  throw new Error(
+    "Previewing React emails needs esbuild in this project: npm install --save-dev esbuild",
+  );
 }
 
 type Loaded = { doc: EmailDocument; inputs: string[] };
@@ -146,7 +158,10 @@ export class EmailLoader {
     });
     mkdirSync(this.cacheDir, { recursive: true });
     const code = result.outputFiles[0].text;
-    const out = join(this.cacheDir, `${createHash("sha256").update(file).digest("hex").slice(0, 12)}-${Date.now()}.mjs`);
+    const out = join(
+      this.cacheDir,
+      `${createHash("sha256").update(file).digest("hex").slice(0, 12)}-${Date.now()}.mjs`,
+    );
     writeFileSync(out, code);
     const { mod, createElement } = (await import(pathToFileURL(out).href)) as {
       mod: Record<string, unknown>;
@@ -160,7 +175,8 @@ export class EmailLoader {
     // peer, so help and JSON previews must work without it.
     const { fromJsx } = await import("../react");
     const component = pickComponent(mod);
-    if (!component) throw new Error(`${basename(file)} has no default export or exported component.`);
+    if (!component)
+      throw new Error(`${basename(file)} has no default export or exported component.`);
     const props = (component as { PreviewProps?: unknown }).PreviewProps ?? {};
     const doc = fromJsx(createElement(component, props) as Parameters<typeof fromJsx>[0]);
     // The files the email is built from (its own components too), so an edit
@@ -186,27 +202,45 @@ export async function sendTest(
   const apiKey = env.UNITPOST_API_KEY;
   const from = env.UNITPOST_FROM;
   if (!apiKey || !from) {
-    return { ok: false, error: "Set UNITPOST_API_KEY and UNITPOST_FROM (an address on a verified domain) to send a test." };
+    return {
+      ok: false,
+      error:
+        "Set UNITPOST_API_KEY and UNITPOST_FROM (an address on a verified domain) to send a test.",
+    };
   }
   const base = (env.UNITPOST_BASE_URL || "https://www.unitpost.com").replace(/\/+$/, "");
   let res: Response;
   try {
     res = await doFetch(`${base}/api/v1/email`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "Idempotency-Key": randomUUID(),
-      "User-Agent": "unitpost-email-dev",
-    },
-    body: JSON.stringify({ from, to: input.to, subject: input.subject, html: input.html, text: input.text }),
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "Idempotency-Key": randomUUID(),
+        "User-Agent": "unitpost-email-dev",
+      },
+      body: JSON.stringify({
+        from,
+        to: input.to,
+        subject: input.subject,
+        html: input.html,
+        text: input.text,
+      }),
     });
   } catch (err) {
     return { ok: false, error: `Couldn't reach ${base}: ${(err as Error).message}` };
   }
-  const body = (await res.json().catch(() => null)) as { id?: string; error?: { message?: string }; message?: string } | null;
-  if (!res.ok) return { ok: false, error: body?.error?.message ?? body?.message ?? `Send failed (HTTP ${res.status}).` };
+  const body = (await res.json().catch(() => null)) as {
+    id?: string;
+    error?: { message?: string };
+    message?: string;
+  } | null;
+  if (!res.ok)
+    return {
+      ok: false,
+      error: body?.error?.message ?? body?.message ?? `Send failed (HTTP ${res.status}).`,
+    };
   return { ok: true, id: body?.id ?? null };
 }
 
@@ -215,7 +249,8 @@ export type DevServer = { url: string; port: number; close: () => Promise<void> 
 export async function startDevServer(options: DevServerOptions = {}): Promise<DevServer> {
   const cwd = resolve(options.cwd ?? process.cwd());
   const root = resolve(cwd, options.dir ?? "emails");
-  if (!existsSync(root)) throw new Error(`No emails folder at ${root}. Pass one: unitpost-email dev <folder>`);
+  if (!existsSync(root))
+    throw new Error(`No emails folder at ${root}. Pass one: unitpost-email dev <folder>`);
   const env = options.env ?? process.env;
   const loader = new EmailLoader(findProjectRoot(cwd));
   const clients = new Set<ServerResponse>();
@@ -255,11 +290,25 @@ export async function startDevServer(options: DevServerOptions = {}): Promise<De
       // Variables with a fallback show it; the rest stay as {{tokens}}.
       const { values } = resolveVariables(doc);
       const html = renderToHtml(doc, values);
-      return { id, html, text: renderToText(doc, values), hints: lintEmailDesign(doc), bytes: Buffer.byteLength(html), error: null };
+      return {
+        id,
+        html,
+        text: renderToText(doc, values),
+        hints: lintEmailDesign(doc),
+        bytes: Buffer.byteLength(html),
+        error: null,
+      };
     } catch (err) {
       const e = err as Error & { errors?: { text: string }[] };
       const detail = e.errors?.map((x) => x.text).join("\n");
-      return { id, html: "", text: "", hints: [], bytes: 0, error: detail || e.stack || String(err) };
+      return {
+        id,
+        html: "",
+        text: "",
+        hints: [],
+        bytes: 0,
+        error: detail || e.stack || String(err),
+      };
     }
   };
 
@@ -281,12 +330,18 @@ export async function startDevServer(options: DevServerOptions = {}): Promise<De
     }
     try {
       if (req.method === "GET" && url.pathname === "/") {
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        });
         res.end(DEV_UI_HTML);
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/emails") {
-        json(200, { emails: listEmails(root), canSend: Boolean(env.UNITPOST_API_KEY && env.UNITPOST_FROM) });
+        json(200, {
+          emails: listEmails(root),
+          canSend: Boolean(env.UNITPOST_API_KEY && env.UNITPOST_FROM),
+        });
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/email") {
@@ -296,7 +351,11 @@ export async function startDevServer(options: DevServerOptions = {}): Promise<De
         return;
       }
       if (req.method === "GET" && url.pathname === "/events") {
-        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-store",
+          Connection: "keep-alive",
+        });
         res.write(": connected\n\n");
         clients.add(res);
         req.on("close", () => clients.delete(res));
@@ -326,7 +385,12 @@ export async function startDevServer(options: DevServerOptions = {}): Promise<De
           return;
         }
         const sent = await sendTest(
-          { to, subject: `[Preview] ${basename(result.id).replace(/\.[^.]+$/, "")}`, html: result.html, text: result.text },
+          {
+            to,
+            subject: `[Preview] ${basename(result.id).replace(/\.[^.]+$/, "")}`,
+            html: result.html,
+            text: result.text,
+          },
           env,
           options.fetch,
         );

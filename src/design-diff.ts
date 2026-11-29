@@ -21,7 +21,8 @@ function tally(doc: EmailDocument): Tally {
   const walk = (blocks: readonly unknown[]) => {
     for (const raw of blocks) {
       const b = raw as Block & { children?: unknown[]; columns?: unknown[] };
-      if (b.type === "image" && typeof b.src === "string" && b.src.trim()) out.images.push(b.src.trim());
+      if (b.type === "image" && typeof b.src === "string" && b.src.trim())
+        out.images.push(b.src.trim());
       else if (b.type === "button") out.buttons += 1;
       if (b.children) walk(b.children);
       if (b.columns) walk(b.columns);
@@ -44,7 +45,10 @@ function shortSrc(src: string): string {
  * as it went missing), buttons and top-level sections. [] when nothing was
  * removed, or when `prev` was empty (a first design removes nothing).
  */
-export function designRemovals(prev: EmailDocument | null | undefined, next: EmailDocument): string[] {
+export function designRemovals(
+  prev: EmailDocument | null | undefined,
+  next: EmailDocument,
+): string[] {
   if (!prev || prev.blocks.length === 0) return [];
   const before = tally(prev);
   const after = tally(next);
@@ -65,10 +69,14 @@ export function designRemovals(prev: EmailDocument | null | undefined, next: Ema
     );
   }
   if (after.buttons < before.buttons) {
-    lines.push(`${before.buttons - after.buttons} of ${before.buttons} button${before.buttons === 1 ? "" : "s"}`);
+    lines.push(
+      `${before.buttons - after.buttons} of ${before.buttons} button${before.buttons === 1 ? "" : "s"}`,
+    );
   }
   if (after.bands < before.bands) {
-    lines.push(`${before.bands - after.bands} of ${before.bands} section${before.bands === 1 ? "" : "s"}`);
+    lines.push(
+      `${before.bands - after.bands} of ${before.bands} section${before.bands === 1 ? "" : "s"}`,
+    );
   }
   return lines;
 }

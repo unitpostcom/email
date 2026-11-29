@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  ComponentFragmentSchema,
-  parseDocument,
-} from "./schema";
+import { ComponentFragmentSchema, parseDocument } from "./schema";
 import { htmlToPlainText, renderToText } from "./text";
 
 test("renderToText keeps copy, resolved variables, and link destinations", () => {
@@ -42,11 +39,7 @@ test("renderToText keeps copy, resolved variables, and link destinations", () =>
   });
 
   assert.equal(
-    renderToText(
-      doc,
-      { first_name: "Sam", proposal_id: "p-42" },
-      { showPoweredBy: false },
-    ),
+    renderToText(doc, { first_name: "Sam", proposal_id: "p-42" }, { showPoweredBy: false }),
     [
       "Hello Sam",
       "Review your proposal (https://example.com/proposals/p-42)",
@@ -83,15 +76,19 @@ test("renderToText appends the same resolved marketing compliance content", () =
   });
 
   assert.equal(
-    renderToText(doc, {}, {
-      marketingFooter,
-      footerVars: {
-        company_name: "Acme",
-        company_address: "1 Main Street",
-        unsubscribe_url: "https://example.com/unsubscribe/token",
+    renderToText(
+      doc,
+      {},
+      {
+        marketingFooter,
+        footerVars: {
+          company_name: "Acme",
+          company_address: "1 Main Street",
+          unsubscribe_url: "https://example.com/unsubscribe/token",
+        },
+        showPoweredBy: false,
       },
-      showPoweredBy: false,
-    }),
+    ),
     [
       "Monthly update",
       "Acme · 1 Main Street",
@@ -160,7 +157,13 @@ test("renderToText renders image blocks with the same placeholder convention", (
     category: "transactional",
     blocks: [
       { type: "image", id: "a", src: "https://cdn.example.com/logo.png", alt: "{{brand}} logo" },
-      { type: "image", id: "b", src: "https://cdn.example.com/x.png", alt: "Open", href: "https://example.com" },
+      {
+        type: "image",
+        id: "b",
+        src: "https://cdn.example.com/x.png",
+        alt: "Open",
+        href: "https://example.com",
+      },
       { type: "image", id: "c", src: "https://cdn.example.com/pixel.gif", alt: "" },
     ],
   });
@@ -188,7 +191,13 @@ const linkedDoc = parseDocument({
     { type: "button", id: "button", text: "Open account", href: "https://example.com/account" },
     { type: "button", id: "bare", text: "", href: "https://example.com/bare" },
     { type: "link", id: "link", text: "Read the docs", href: "https://example.com/docs" },
-    { type: "image", id: "image", src: "https://cdn.example.com/x.png", alt: "Open", href: "https://example.com" },
+    {
+      type: "image",
+      id: "image",
+      src: "https://cdn.example.com/x.png",
+      alt: "Open",
+      href: "https://example.com",
+    },
     { type: "markdown", id: "md", markdown: "Next: [Add a domain](https://example.com/domains)" },
   ],
 });
@@ -258,7 +267,6 @@ test("renderToText with links: false leaves the marketing footer and powered-by 
 test("htmlToPlainText keeps visible content that merely mentions display", () => {
   // A style that is not actually hiding (opacity 0.9, max-height 0.5em) and
   // prose containing the word "hidden" must survive.
-  const html =
-    '<p style="opacity:0.9;max-height:0.5em">Visible</p><p>Nothing is hidden here.</p>';
+  const html = '<p style="opacity:0.9;max-height:0.5em">Visible</p><p>Nothing is hidden here.</p>';
   assert.equal(htmlToPlainText(html), "Visible\nNothing is hidden here.");
 });

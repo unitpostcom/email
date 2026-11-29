@@ -38,12 +38,8 @@ function decodeEntities(value: string): string {
       : "�";
   };
   return value
-    .replace(/&#(\d+);/g, (_match, digits: string) =>
-      decodeCodePoint(digits, 10),
-    )
-    .replace(/&#x([0-9a-f]+);/gi, (_match, digits: string) =>
-      decodeCodePoint(digits, 16),
-    )
+    .replace(/&#(\d+);/g, (_match, digits: string) => decodeCodePoint(digits, 10))
+    .replace(/&#x([0-9a-f]+);/gi, (_match, digits: string) => decodeCodePoint(digits, 16))
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
@@ -76,9 +72,7 @@ function isHiddenFrame(frame: sanitizeHtml.IFrame): boolean {
   if ((attribs["aria-hidden"] ?? "").toLowerCase() === "true") return true;
   if (HIDDEN_STYLE.test(attribs.style ?? "")) return true;
   // Common template-builder conventions for the hidden inbox snippet.
-  return /(?:^|\s)(?:preheader|preview-text|hidden)(?:\s|$)/i.test(
-    attribs.class ?? "",
-  );
+  return /(?:^|\s)(?:preheader|preview-text|hidden)(?:\s|$)/i.test(attribs.class ?? "");
 }
 
 // Drop everything that never renders as visible body text: document metadata
@@ -91,14 +85,7 @@ function isHiddenFrame(frame: sanitizeHtml.IFrame): boolean {
 // (true = drop the element together with its contents). `allowVulnerableTags`
 // only silences the warning about <script>/<style> in `allowedTags`; both are
 // removed here, and the output is reduced to text before anything consumes it.
-const NON_VISIBLE_TAGS = new Set([
-  "head",
-  "title",
-  "style",
-  "script",
-  "noscript",
-  "template",
-]);
+const NON_VISIBLE_TAGS = new Set(["head", "title", "style", "script", "noscript", "template"]);
 
 function stripInvisible(html: string): string {
   return sanitizeHtml(html, {
@@ -114,9 +101,7 @@ function stripInvisible(html: string): string {
 // with no alt (tracking pixels, spacers, decorative gifs) leave nothing behind.
 function imagePlaceholder(tag: string): string {
   const match = /\balt\s*=\s*(["'])(.*?)\1/i.exec(tag);
-  const alt = match
-    ? decodeEntities(match[2]).replace(/\s+/g, " ").trim()
-    : "";
+  const alt = match ? decodeEntities(match[2]).replace(/\s+/g, " ").trim() : "";
   return alt ? `[image: ${alt}]` : "";
 }
 
@@ -151,9 +136,7 @@ export function htmlToPlainText(input: string): string {
     .replace(/<\/(?:p|div|h[1-6]|li|tr|table|blockquote|pre)>/gi, "\n")
     .replace(/<hr\b[^>]*>/gi, "\n———\n");
   return cleanLines(
-    decodeEntities(
-      sanitizeHtml(withBreaks, { allowedTags: [], allowedAttributes: {} }),
-    ),
+    decodeEntities(sanitizeHtml(withBreaks, { allowedTags: [], allowedAttributes: {} })),
   );
 }
 
@@ -162,9 +145,7 @@ function inlineRunsToText(runs: InlineRun[], vars: Vars, links: TextLinks): stri
     .map((run) => {
       const label = interpolate(run.text, vars);
       if (links !== true) return label;
-      const href = run.marks?.link
-        ? safeUrl(interpolate(run.marks.link, vars)).trim()
-        : "";
+      const href = run.marks?.link ? safeUrl(interpolate(run.marks.link, vars)).trim() : "";
       if (!href || href === "#" || href === label) return label || href;
       return label ? `${label} (${href})` : href;
     })
@@ -221,9 +202,7 @@ function leafToText(block: LeafBlock, vars: Vars, links: TextLinks): string {
       const alt = interpolate(block.alt, vars).replace(/\s+/g, " ").trim();
       const label = alt ? `[image: ${alt}]` : "";
       if (links !== true) return label;
-      const target = block.href
-        ? safeUrl(interpolate(block.href, vars)).trim()
-        : "";
+      const target = block.href ? safeUrl(interpolate(block.href, vars)).trim() : "";
       if (!target || target === "#") return label;
       return label ? `${label} (${target})` : target;
     }
@@ -253,11 +232,7 @@ function simpleImageText(block: ImageBlock, vars: Vars, links: TextLinks): strin
   return link ? `${label} (${link})` : label;
 }
 
-function nodeToParts(
-  block: Block | SectionChild,
-  vars: Vars,
-  links: TextLinks = true,
-): string[] {
+function nodeToParts(block: Block | SectionChild, vars: Vars, links: TextLinks = true): string[] {
   if (block.type === "section") {
     return block.children.flatMap((child) => nodeToParts(child, vars, links));
   }
@@ -270,10 +245,7 @@ function nodeToParts(
   return text ? [text] : [];
 }
 
-function fragmentToText(
-  fragment: ComponentFragment,
-  vars: Vars,
-): string[] {
+function fragmentToText(fragment: ComponentFragment, vars: Vars): string[] {
   return normalizeMarketingFooterFragment(fragment).blocks.flatMap((block) =>
     nodeToParts(block, vars),
   );
@@ -302,10 +274,18 @@ export function renderToText(
   if (simple) {
     // Simple: the footer is ONE line, mirroring the HTML fragment's single
     // muted line — a signature, not a footer block.
-    const fv: Vars = { company_name: "", company_address: "", ...variables, ...(options.footerVars ?? {}) };
+    const fv: Vars = {
+      company_name: "",
+      company_address: "",
+      ...variables,
+      ...(options.footerVars ?? {}),
+    };
     const pieces: string[] = [];
     if (doc.category === "marketing") {
-      const who = [interpolate("{{company_name}}", fv).trim(), interpolate("{{company_address}}", fv).trim()]
+      const who = [
+        interpolate("{{company_name}}", fv).trim(),
+        interpolate("{{company_address}}", fv).trim(),
+      ]
         .filter((x) => x && !/^\{\{/.test(x))
         .join(", ");
       if (who) pieces.push(`Sent by ${who}`);
@@ -329,9 +309,7 @@ export function renderToText(
       parts.push(...fragmentToText(options.marketingFooter, footerVars));
     } else {
       const address = interpolate("{{company_address}}", footerVars).trim();
-      const unsubscribe = safeUrl(
-        interpolate("{{unsubscribe_url}}", footerVars),
-      ).trim();
+      const unsubscribe = safeUrl(interpolate("{{unsubscribe_url}}", footerVars)).trim();
       parts.push("You are receiving this email because you opted in.");
       parts.push(
         unsubscribe && unsubscribe !== "{{unsubscribe_url}}"

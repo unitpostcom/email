@@ -66,7 +66,9 @@ export function initProject(options: InitOptions = {}): InitResult {
   const pm = packageManager(cwd);
   const missing = RUNTIME_DEPS.filter((name) => !(name in deps));
   // React ships no type declarations, so a TypeScript starter needs them.
-  const missingDev = [...DEV_DEPS, ...(typescript ? ["@types/react"] : [])].filter((name) => !(name in deps));
+  const missingDev = [...DEV_DEPS, ...(typescript ? ["@types/react"] : [])].filter(
+    (name) => !(name in deps),
+  );
   const install: string[] = [];
   if (missing.length) install.push(`${pm.add} ${missing.join(" ")}`);
   if (missingDev.length) install.push(`${pm.addDev} ${missingDev.join(" ")}`);
@@ -74,7 +76,8 @@ export function initProject(options: InitOptions = {}): InitResult {
   let jsxHint: string | null = null;
   const tsconfigPath = join(cwd, "tsconfig.json");
   if (existsSync(tsconfigPath) && !/"jsx"\s*:/.test(readFileSync(tsconfigPath, "utf8"))) {
-    jsxHint = 'Add "jsx": "react-jsx" to compilerOptions in tsconfig.json so your editor reads the email\'s JSX.';
+    jsxHint =
+      'Add "jsx": "react-jsx" to compilerOptions in tsconfig.json so your editor reads the email\'s JSX.';
   }
 
   return { dir, email: relative(cwd, emailPath), emailCreated, script, install, jsxHint };
@@ -92,7 +95,11 @@ export function formatInitResult(result: InitResult, run: string): string {
   if (result.jsxHint) lines.push("", result.jsxHint);
   lines.push("", "Next:");
   for (const command of result.install) lines.push(`  ${command}`);
-  lines.push(result.script === "no-package-json" ? `  ${devCommand("npx @unitpost/email dev", result.dir)}` : `  ${run} ${DEV_SCRIPT}`);
+  lines.push(
+    result.script === "no-package-json"
+      ? `  ${devCommand("npx @unitpost/email dev", result.dir)}`
+      : `  ${run} ${DEV_SCRIPT}`,
+  );
   return lines.join("\n") + "\n";
 }
 
@@ -121,7 +128,8 @@ export function packageManager(cwd: string): PackageManager {
     const pkgPath = join(dir, "package.json");
     if (existsSync(pkgPath)) {
       try {
-        const field = (JSON.parse(readFileSync(pkgPath, "utf8")) as { packageManager?: unknown }).packageManager;
+        const field = (JSON.parse(readFileSync(pkgPath, "utf8")) as { packageManager?: unknown })
+          .packageManager;
         const name = typeof field === "string" ? field.split("@")[0] : "";
         if (name in PACKAGE_MANAGERS) return PACKAGE_MANAGERS[name];
       } catch {
@@ -154,7 +162,9 @@ WelcomeEmail.PreviewProps = { name: "Ada" };
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
 // Keep package.json's own indentation (two spaces, four, or a tab).

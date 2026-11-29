@@ -3,7 +3,8 @@
 // message. A section holds leaf blocks and sections, a row holds columns, a
 // column holds leaf blocks; rows sit at the top level.
 
-export const COLUMN_OUTSIDE_ROW = "<Column> is only valid inside a <Row>. Wrap your columns in a <Row>…</Row>.";
+export const COLUMN_OUTSIDE_ROW =
+  "<Column> is only valid inside a <Row>. Wrap your columns in a <Row>…</Row>.";
 
 export const ROW_IN_SECTION =
   "<Section> may only contain leaf blocks or nested <Section>s — a <Row> cannot go inside a <Section>. Move the <Row> to the top level (rows are their own horizontal band), or use a nested <Section> instead.";

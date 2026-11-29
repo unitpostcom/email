@@ -38,7 +38,11 @@ import {
 // ===========================================================================
 
 const UNSUB = "https://u.example/unsub/abc";
-const footerVars = { unsubscribe_url: UNSUB, company_name: "Acme Inc", company_address: "1 Main St" };
+const footerVars = {
+  unsubscribe_url: UNSUB,
+  company_name: "Acme Inc",
+  company_address: "1 Main St",
+};
 const t = (id: string, text: string) => ({ type: "text", id, text });
 
 type Shape = "designed" | "code" | "simple";
@@ -55,7 +59,13 @@ function doc(shape: Shape, category: Category) {
   }
   const blocks =
     shape === "code"
-      ? [{ type: "html", id: "x", html: "<div><h2>Code</h2><p>BODY-MARKER: hand-written HTML.</p></div>" }]
+      ? [
+          {
+            type: "html",
+            id: "x",
+            html: "<div><h2>Code</h2><p>BODY-MARKER: hand-written HTML.</p></div>",
+          },
+        ]
       : [
           { type: "heading", id: "h", text: "Your order shipped", level: 1 },
           t("p", "BODY-MARKER: on its way."),
@@ -76,7 +86,12 @@ function engineRawSend(input: { html?: string; text?: string }, show: boolean) {
 }
 
 const marks = brandMarkCount;
-const lastLine = (s: string) => s.trim().split("\n").filter((l) => l.trim()).pop() ?? "";
+const lastLine = (s: string) =>
+  s
+    .trim()
+    .split("\n")
+    .filter((l) => l.trim())
+    .pop() ?? "";
 
 describe("branding contract: templates (designed / Code / Simple × category × branding)", () => {
   for (const shape of ["designed", "code", "simple"] as const) {
@@ -108,7 +123,10 @@ describe("branding contract: templates (designed / Code / Simple × category × 
             assert.ok(html.includes(UNSUB), `${name}: html has the unsubscribe link`);
             assert.ok(text.includes(UNSUB), `${name}: text has the unsubscribe URL`);
           } else {
-            assert.ok(!html.includes(UNSUB) && !text.includes(UNSUB), `${name}: no unsubscribe on transactional`);
+            assert.ok(
+              !html.includes(UNSUB) && !text.includes(UNSUB),
+              `${name}: no unsubscribe on transactional`,
+            );
           }
         });
       }
@@ -133,7 +151,10 @@ describe("branding contract: raw API / SMTP sends", () => {
       if (out.html) {
         assertPill(out.html, label);
         if (input.html === BODY_HTML) {
-          assert.ok(out.html.indexOf("Sent with") < out.html.indexOf("</body>"), `${label}: mark inside </body>`);
+          assert.ok(
+            out.html.indexOf("Sent with") < out.html.indexOf("</body>"),
+            `${label}: mark inside </body>`,
+          );
         }
       }
       assertTextMark(out.text!, label);
@@ -162,7 +183,8 @@ describe("branding contract: raw API / SMTP sends", () => {
   });
 
   test("text branded before 2026-10-09 (old URL line) is not branded again mid-deploy", () => {
-    const legacy = "Hi\n\nPowered by Unitpost\nhttps://www.unitpost.com?utm_source=email_footer&utm_medium=powered_by\n";
+    const legacy =
+      "Hi\n\nPowered by Unitpost\nhttps://www.unitpost.com?utm_source=email_footer&utm_medium=powered_by\n";
     assert.equal(engineRawSend({ text: legacy }, true).text, legacy);
   });
 });
@@ -172,7 +194,8 @@ describe("branding contract: raw API / SMTP sends", () => {
 // phrase anywhere. Only the last line counts now.
 describe("text mark: a mention in the body is not the mark", () => {
   test("raw text that quotes the phrase mid-body still ends with the mark", () => {
-    const body = 'Hi Mike,\n\nIt should end with the words "Sent with Unitpost" and no link.\n\nMike';
+    const body =
+      'Hi Mike,\n\nIt should end with the words "Sent with Unitpost" and no link.\n\nMike';
     const out = engineRawSend({ text: body }, true);
     assert.match(lastLine(out.text!), /^Sent with Unitpost$/);
     assert.equal(engineRawSend(out, true).text, out.text, "and stays idempotent");
@@ -197,14 +220,30 @@ describe("marketing footer company line never dangles a separator", async () => 
   ];
   for (const [label, vars, expected] of cases) {
     test(label, () => {
-      const html = renderToHtml(doc("designed", "marketing"), {}, {
-        showPoweredBy: true,
-        marketingFooter: fragment,
-        footerVars: { unsubscribe_url: UNSUB, ...vars },
-      });
-      assert.doesNotMatch(html, />\s*(?:·|&middot;)\s*</, `${label}: no line that is only a separator`);
-      assert.doesNotMatch(html, /[A-Za-z0-9]\s*·\s*<\/(?:p|span|a)>/, `${label}: no trailing separator`);
-      assert.doesNotMatch(html, /<(?:p|span)[^>]*>\s*·\s*[A-Za-z0-9]/, `${label}: no leading separator`);
+      const html = renderToHtml(
+        doc("designed", "marketing"),
+        {},
+        {
+          showPoweredBy: true,
+          marketingFooter: fragment,
+          footerVars: { unsubscribe_url: UNSUB, ...vars },
+        },
+      );
+      assert.doesNotMatch(
+        html,
+        />\s*(?:·|&middot;)\s*</,
+        `${label}: no line that is only a separator`,
+      );
+      assert.doesNotMatch(
+        html,
+        /[A-Za-z0-9]\s*·\s*<\/(?:p|span|a)>/,
+        `${label}: no trailing separator`,
+      );
+      assert.doesNotMatch(
+        html,
+        /<(?:p|span)[^>]*>\s*·\s*[A-Za-z0-9]/,
+        `${label}: no leading separator`,
+      );
       if (expected) assert.ok(html.includes(expected), `${label}: shows "${expected}"`);
     });
   }

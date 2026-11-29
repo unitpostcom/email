@@ -27,8 +27,7 @@ import { newBlockId } from "./blocks";
 export const SIMPLE_EMAIL_MAX_CHARS = 20_000;
 
 export const SIMPLE_EMAIL_THEME = ThemeSchema.parse({
-  fontFamily:
-    "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+  fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
   textColor: "#1f1f1f",
   backgroundColor: "#ffffff",
   bodyColor: "#ffffff",
@@ -186,16 +185,16 @@ function simpleImageBlock(block: ImageBlock): Block {
 function isSimpleImage(block: ImageBlock): boolean {
   return Boolean(
     block.src.trim() &&
-      !block.height &&
-      !block.borderRadius &&
-      !block.border &&
-      !block.objectFit &&
-      !block.backgroundColor &&
-      !block.margin &&
-      !block.padding &&
-      !block.customCss &&
-      !block.className &&
-      !block.componentRef,
+    !block.height &&
+    !block.borderRadius &&
+    !block.border &&
+    !block.objectFit &&
+    !block.backgroundColor &&
+    !block.margin &&
+    !block.padding &&
+    !block.customCss &&
+    !block.className &&
+    !block.componentRef,
   );
 }
 
@@ -256,13 +255,14 @@ export function simpleConversionNeedsConfirmation(doc: EmailDocument): boolean {
   if (doc.compositionMode === "simple" || !hasMeaningfulContent(doc.blocks)) {
     return false;
   }
-  return doc.blocks.some(
-    (block) =>
-      block.type !== "text" &&
-      block.type !== "heading" &&
-      block.type !== "list" &&
-      !(block.type === "image" && isSimpleImage(block)),
-  ) ||
+  return (
+    doc.blocks.some(
+      (block) =>
+        block.type !== "text" &&
+        block.type !== "heading" &&
+        block.type !== "list" &&
+        !(block.type === "image" && isSimpleImage(block)),
+    ) ||
     doc.className != null ||
     JSON.stringify(doc.theme) !== JSON.stringify(SIMPLE_EMAIL_THEME) ||
     doc.blocks.some((block) => {
@@ -274,16 +274,17 @@ export function simpleConversionNeedsConfirmation(doc: EmailDocument): boolean {
         (block.padding.top != null || block.padding.right != null || block.padding.bottom != null);
       return Boolean(
         block.className ||
-          block.customCss ||
-          otherPadding ||
-          block.margin ||
-          block.color ||
-          block.fontFamily ||
-          block.lineHeight ||
-          block.letterSpacing ||
-          block.fontWeight,
+        block.customCss ||
+        otherPadding ||
+        block.margin ||
+        block.color ||
+        block.fontFamily ||
+        block.lineHeight ||
+        block.letterSpacing ||
+        block.fontWeight,
       );
-    });
+    })
+  );
 }
 
 function hasMeaningfulContent(blocks: Block[]): boolean {
@@ -351,10 +352,17 @@ function hasMeaningfulLeaf(block: LeafBlock): boolean {
 // runs it when it opens one, and the Simple renderer expands what it cannot
 // draw (expandSimpleBlocks) instead of dropping it.
 
-const NATIVE_SIMPLE_BLOCKS: ReadonlySet<Block["type"]> = new Set(["text", "heading", "list", "image", "divider"]);
+const NATIVE_SIMPLE_BLOCKS: ReadonlySet<Block["type"]> = new Set([
+  "text",
+  "heading",
+  "list",
+  "image",
+  "divider",
+]);
 
 /** A colour a Simple email may carry: hex, rgb()/rgba(), or a CSS colour name. */
-const SIMPLE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+%?\s*(,\s*[\d.]+%?\s*){2,3}\)|[a-zA-Z]{3,20})$/;
+const SIMPLE_COLOR_RE =
+  /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+%?\s*(,\s*[\d.]+%?\s*){2,3}\)|[a-zA-Z]{3,20})$/;
 export function isSimpleColor(value: string | undefined): value is string {
   return typeof value === "string" && SIMPLE_COLOR_RE.test(value.trim());
 }
@@ -365,9 +373,9 @@ export const SIMPLE_TEXT_SIZES = { small: 13, large: 18, huge: 24 } as const;
 function isBlankLine(block: Block | undefined): boolean {
   return Boolean(
     block &&
-      block.type === "text" &&
-      !block.text.trim() &&
-      !block.content?.some((run) => run.text.trim()),
+    block.type === "text" &&
+    !block.text.trim() &&
+    !block.content?.some((run) => run.text.trim()),
   );
 }
 
@@ -466,18 +474,39 @@ const REPORT_LINES: Array<[key: string, line: (n: number) => string]> = [
   ["row", (n) => `Flattened ${plural(n, "column row")} into plain lines`],
   ["spacer", (n) => `Removed ${plural(n, "spacer")} (a Simple email is spaced with blank lines)`],
   ["button", (n) => `Turned ${plural(n, "button")} into ${n === 1 ? "a text link" : "text links"}`],
-  ["link", (n) => `Turned ${plural(n, "link block")} into ${n === 1 ? "a text link" : "text links"}`],
+  [
+    "link",
+    (n) => `Turned ${plural(n, "link block")} into ${n === 1 ? "a text link" : "text links"}`,
+  ],
   ["heading", (n) => `Turned ${plural(n, "heading")} into bold ${n === 1 ? "line" : "lines"}`],
   ["divider", (n) => `Turned ${plural(n, "divider")} into a "———" line`],
-  ["markdown", (n) => `Turned ${plural(n, "Markdown block")} into plain lines (Markdown isn't rendered)`],
+  [
+    "markdown",
+    (n) => `Turned ${plural(n, "Markdown block")} into plain lines (Markdown isn't rendered)`,
+  ],
   ["code", (n) => `Turned ${plural(n, "code block")} into plain lines`],
   ["html", (n) => `Turned ${plural(n, "raw HTML block")} into plain lines`],
-  ["imageFrame", (n) => `Removed designed frame styling from ${plural(n, "image")} (height, fit, radius, border, background)`],
+  [
+    "imageFrame",
+    (n) =>
+      `Removed designed frame styling from ${plural(n, "image")} (height, fit, radius, border, background)`,
+  ],
   ["size", (n) => `Snapped ${plural(n, "text size")} to Gmail's Small / Normal / Large / Huge`],
   ["font", (n) => `Removed ${plural(n, "font")} that isn't in the font menu`],
-  ["color", (n) => `Removed ${plural(n, "colour value")} that ${n === 1 ? "isn't a colour" : "aren't colours"}`],
-  ["blockStyle", (n) => `Removed per-line styling a Simple email can't carry from ${plural(n, "line")} (line height, letter spacing, margins, padding, custom CSS)`],
-  ["theme", () => "Reset the page style (Simple emails use the reader's own background, width and font)"],
+  [
+    "color",
+    (n) =>
+      `Removed ${plural(n, "colour value")} that ${n === 1 ? "isn't a colour" : "aren't colours"}`,
+  ],
+  [
+    "blockStyle",
+    (n) =>
+      `Removed per-line styling a Simple email can't carry from ${plural(n, "line")} (line height, letter spacing, margins, padding, custom CSS)`,
+  ],
+  [
+    "theme",
+    () => "Reset the page style (Simple emails use the reader's own background, width and font)",
+  ],
 ];
 
 // ----- inline runs ----------------------------------------------------------
@@ -492,7 +521,10 @@ export function snapSimpleTextSize(px: number | undefined): number | undefined {
 }
 
 function firstFamily(stack: string): string {
-  return (stack.split(",")[0] ?? "").trim().replace(/^['"]|['"]$/g, "").toLowerCase();
+  return (stack.split(",")[0] ?? "")
+    .trim()
+    .replace(/^['"]|['"]$/g, "")
+    .toLowerCase();
 }
 
 /** A font the composer's font menu offers (matched by its first family), or undefined. */
@@ -501,7 +533,9 @@ export function simpleFontStack(value: string | undefined): string | undefined {
   const exact = FONT_STACKS.find((font) => font.value === value);
   if (exact) return exact.value;
   const family = firstFamily(value);
-  return FONT_STACKS.find((font) => firstFamily(font.value) === family || font.label.toLowerCase() === family)?.value;
+  return FONT_STACKS.find(
+    (font) => firstFamily(font.value) === family || font.label.toLowerCase() === family,
+  )?.value;
 }
 
 type InheritedStyle = Pick<InlineMark, "bold" | "color" | "fontSize" | "fontFamily">;
@@ -547,7 +581,8 @@ function inheritedFrom(
   const style: InheritedStyle = {};
   if (block.color) style.color = block.color;
   const weight = block.fontWeight == null ? NaN : Number(block.fontWeight);
-  if (block.fontWeight === "bold" || block.fontWeight === "bolder" || weight >= 600) style.bold = true;
+  if (block.fontWeight === "bold" || block.fontWeight === "bolder" || weight >= 600)
+    style.bold = true;
   if (block.fontSize != null && block.fontSize !== defaultSize) {
     style.fontSize = block.fontSize;
     if (snapSimpleTextSize(block.fontSize) !== block.fontSize) bump(tally, "size");
@@ -559,7 +594,11 @@ function inheritedFrom(
   return style;
 }
 
-function runsOf(text: string, content: InlineRun[] | undefined, inherited: InheritedStyle): InlineRun[] | undefined {
+function runsOf(
+  text: string,
+  content: InlineRun[] | undefined,
+  inherited: InheritedStyle,
+): InlineRun[] | undefined {
   if (content?.length) return content;
   // Plain text only needs runs when there is block styling to carry.
   return Object.keys(inherited).length && text ? [{ text }] : undefined;
@@ -569,7 +608,9 @@ function plainOf(runs: InlineRun[] | undefined, fallback: string): string {
   return runs?.length ? runs.map((run) => run.text).join("") : fallback;
 }
 
-function indentOf(block: { padding?: { left?: number } }): { padding: { left: number } } | Record<string, never> {
+function indentOf(block: {
+  padding?: { left?: number };
+}): { padding: { left: number } } | Record<string, never> {
   const left = block.padding?.left;
   return left && left > 0 ? { padding: { left } } : {};
 }
@@ -578,12 +619,12 @@ function hasDroppedLineStyle(block: TextBlock | HeadingBlock | ListBlock): boole
   const padding = block.padding;
   return Boolean(
     ("lineHeight" in block && block.lineHeight != null) ||
-      ("letterSpacing" in block && block.letterSpacing != null) ||
-      block.margin ||
-      (padding && (padding.top != null || padding.right != null || padding.bottom != null)) ||
-      block.customCss ||
-      block.className ||
-      block.componentRef,
+    ("letterSpacing" in block && block.letterSpacing != null) ||
+    block.margin ||
+    (padding && (padding.top != null || padding.right != null || padding.bottom != null)) ||
+    block.customCss ||
+    block.className ||
+    block.componentRef,
   );
 }
 
@@ -605,7 +646,11 @@ function cleanLine(block: Block, tally: Tally): Block | null {
   switch (block.type) {
     case "text": {
       if (hasDroppedLineStyle(block)) bump(tally, "blockStyle");
-      const inherited = inheritedFrom(block, TextBlockSchema.shape.fontSize.parse(undefined), tally);
+      const inherited = inheritedFrom(
+        block,
+        TextBlockSchema.shape.fontSize.parse(undefined),
+        tally,
+      );
       const runs = cleanRuns(runsOf(block.text, block.content, inherited), inherited, tally);
       return TextBlockSchema.parse({
         type: "text",
@@ -625,8 +670,13 @@ function cleanLine(block: Block, tally: Tally): Block | null {
         ...inheritedFrom({ ...block, fontWeight: undefined }, undefined, tally),
         bold: true,
       };
-      if (inherited.fontSize == null && HEADING_SIZE[block.level] != null) inherited.fontSize = HEADING_SIZE[block.level];
-      const runs = cleanRuns(block.content?.length ? block.content : block.text ? [{ text: block.text }] : undefined, inherited, tally);
+      if (inherited.fontSize == null && HEADING_SIZE[block.level] != null)
+        inherited.fontSize = HEADING_SIZE[block.level];
+      const runs = cleanRuns(
+        block.content?.length ? block.content : block.text ? [{ text: block.text }] : undefined,
+        inherited,
+        tally,
+      );
       return TextBlockSchema.parse({
         type: "text",
         id: block.id,
@@ -639,14 +689,20 @@ function cleanLine(block: Block, tally: Tally): Block | null {
     }
     case "list": {
       if (hasDroppedLineStyle(block)) bump(tally, "blockStyle");
-      const inherited = inheritedFrom({ ...block, fontWeight: undefined }, ListBlockSchema.shape.fontSize.parse(undefined), tally);
+      const inherited = inheritedFrom(
+        { ...block, fontWeight: undefined },
+        ListBlockSchema.shape.fontSize.parse(undefined),
+        tally,
+      );
       return ListBlockSchema.parse({
         type: "list",
         id: block.id,
         ordered: block.ordered,
         items: block.items.map((item) => {
           const runs = cleanRuns(runsOf(item.text, item.content, inherited), inherited, tally);
-          return runs?.length ? { text: plainOf(runs, item.text), content: runs } : { text: item.text };
+          return runs?.length
+            ? { text: plainOf(runs, item.text), content: runs }
+            : { text: item.text };
         }),
         ...indentOf(block),
         marginBottom: 0,
@@ -669,7 +725,12 @@ function cleanLine(block: Block, tally: Tally): Block | null {
 function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => sameJson(v, b[i]));
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((v, i) => sameJson(v, b[i]))
+    );
   }
   if (a && b && typeof a === "object" && typeof b === "object") {
     const ra = a as Record<string, unknown>;
@@ -742,7 +803,9 @@ export function isNormalizedSimpleDocument(doc: EmailDocument): boolean {
  * Accepts the raw stored JSON; anything that isn't a Simple document is designed.
  */
 export function templateKind(design: unknown): "simple" | "designed" {
-  return design && typeof design === "object" && (design as { compositionMode?: unknown }).compositionMode === "simple"
+  return design &&
+    typeof design === "object" &&
+    (design as { compositionMode?: unknown }).compositionMode === "simple"
     ? "simple"
     : "designed";
 }

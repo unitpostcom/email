@@ -16,7 +16,12 @@ import {
 } from "./react";
 import { parseTsx } from "./codec";
 import { renderToHtml } from "./render";
-import { COLUMN_OUTSIDE_ROW, ROW_CHILD_NOT_COLUMN, ROW_IN_SECTION, containerInColumn } from "./nesting-errors";
+import {
+  COLUMN_OUTSIDE_ROW,
+  ROW_CHILD_NOT_COLUMN,
+  ROW_IN_SECTION,
+  containerInColumn,
+} from "./nesting-errors";
 
 test("fromJsx maps catalog components to a document", () => {
   const doc = fromJsx(
@@ -35,9 +40,7 @@ test("fromJsx maps catalog components to a document", () => {
   assert.equal(section.children.length, 3);
   assert.equal(section.children[0]?.type, "heading");
   assert.equal(
-    section.children[0] && "text" in section.children[0]
-      ? section.children[0].text
-      : "",
+    section.children[0] && "text" in section.children[0] ? section.children[0].text : "",
     "Hi {{first_name}}",
   );
   assert.equal(section.children[1]?.type, "text");
@@ -45,10 +48,7 @@ test("fromJsx maps catalog components to a document", () => {
 });
 
 test("render produces HTML through the existing renderer", () => {
-  const html = render(
-    h(Heading, { level: 1, className: "text-2xl" }, "Welcome"),
-    {},
-  );
+  const html = render(h(Heading, { level: 1, className: "text-2xl" }, "Welcome"), {});
   assert.match(html, /Welcome/);
   assert.match(html, /<table/i);
 });
@@ -62,9 +62,7 @@ test("user function components expand", () => {
 });
 
 test("fromJsx maps borderRadius onto nested border.radius", () => {
-  const doc = fromJsx(
-    h(Section, { borderRadius: 12, paddingY: 8 }, h(Text, null, "Card")),
-  );
+  const doc = fromJsx(h(Section, { borderRadius: 12, paddingY: 8 }, h(Text, null, "Card")));
   const section = doc.blocks[0];
   assert.equal(section?.type, "section");
   if (section?.type !== "section") return;
@@ -72,17 +70,12 @@ test("fromJsx maps borderRadius onto nested border.radius", () => {
 });
 
 test("Fragment flattens", () => {
-  const doc = fromJsx(
-    h(Fragment, null, h(Text, null, "A"), h(Text, null, "B")),
-  );
+  const doc = fromJsx(h(Fragment, null, h(Text, null, "A"), h(Text, null, "B")));
   assert.equal(doc.blocks.length, 2);
 });
 
 test("Row requires Column children", () => {
-  assert.throws(
-    () => fromJsx(h(Row, null, h(Text, null, "nope"))),
-    /Column/,
-  );
+  assert.throws(() => fromJsx(h(Row, null, h(Text, null, "nope"))), /Column/);
   const doc = fromJsx(
     h(
       Row,
@@ -102,7 +95,10 @@ test("List host reads <li> children as items", () => {
   assert.equal(block.type, "list");
   if (block.type !== "list") return;
   assert.equal(block.ordered, true);
-  assert.deepEqual(block.items.map((i) => i.text), ["first", "second {{name}}"]);
+  assert.deepEqual(
+    block.items.map((i) => i.text),
+    ["first", "second {{name}}"],
+  );
 });
 
 test("inline <a>, <strong> and <span style> become marked runs", () => {
@@ -139,7 +135,9 @@ test("inline formatting renders the same as the TSX dialect", () => {
     ),
   );
   const tsx = renderToHtml(
-    parseTsx(`<Section><Text><a href="https://example.com">Blog</a> · <em>Help</em></Text></Section>`),
+    parseTsx(
+      `<Section><Text><a href="https://example.com">Blog</a> · <em>Help</em></Text></Section>`,
+    ),
   );
   assert.equal(jsx, tsx);
   assert.match(jsx, /<a href="https:\/\/example\.com"/);
@@ -158,22 +156,33 @@ test("multi-line Markdown and Code keep their newlines and dedent", () => {
     h(
       Section,
       null,
-      h(Markdown, null, `
+      h(
+        Markdown,
+        null,
+        `
         **1. First step** — do this.
 
         **2. Second step** — then this.
-      `),
-      h(Code, null, `
+      `,
+      ),
+      h(
+        Code,
+        null,
+        `
         npm install @unitpost/email
         npm run build
-      `),
+      `,
+      ),
     ),
   );
   const section = doc.blocks[0]!;
   assert.equal(section.type, "section");
   if (section.type !== "section") return;
   const [md, code] = section.children;
-  assert.equal(md?.type === "markdown" && md.markdown, "**1. First step** — do this.\n\n**2. Second step** — then this.");
+  assert.equal(
+    md?.type === "markdown" && md.markdown,
+    "**1. First step** — do this.\n\n**2. Second step** — then this.",
+  );
   assert.equal(code?.type === "code" && code.code, "npm install @unitpost/email\nnpm run build");
 });
 
@@ -195,13 +204,48 @@ test("List items keep inline formatting", () => {
 test("nesting: React and TSX refuse the same markup with the same message", () => {
   const col = (...children: ReturnType<typeof h>[]) => h(Column, null, ...children);
   const cases: [string, string, ReturnType<typeof h>, string][] = [
-    ["Row in Section", `<Section><Row><Column><Text>a</Text></Column></Row></Section>`, h(Section, null, h(Row, null, col(h(Text, null, "a")))), ROW_IN_SECTION],
-    ["Column in Section", `<Section><Column><Text>a</Text></Column></Section>`, h(Section, null, col(h(Text, null, "a"))), COLUMN_OUTSIDE_ROW],
-    ["top-level Column", `<Column><Text>a</Text></Column>`, col(h(Text, null, "a")), COLUMN_OUTSIDE_ROW],
-    ["Text in Row", `<Row><Text>a</Text></Row>`, h(Row, null, h(Text, null, "a")), ROW_CHILD_NOT_COLUMN],
-    ["Section in Column", `<Row><Column><Section><Text>a</Text></Section></Column></Row>`, h(Row, null, col(h(Section, null, h(Text, null, "a")))), containerInColumn("Section")],
-    ["Row in Column", `<Row><Column><Row><Column><Text>a</Text></Column></Row></Column></Row>`, h(Row, null, col(h(Row, null, col(h(Text, null, "a"))))), containerInColumn("Row")],
-    ["Column in Column", `<Row><Column><Column><Text>a</Text></Column></Column></Row>`, h(Row, null, col(col(h(Text, null, "a")))), containerInColumn("Column")],
+    [
+      "Row in Section",
+      `<Section><Row><Column><Text>a</Text></Column></Row></Section>`,
+      h(Section, null, h(Row, null, col(h(Text, null, "a")))),
+      ROW_IN_SECTION,
+    ],
+    [
+      "Column in Section",
+      `<Section><Column><Text>a</Text></Column></Section>`,
+      h(Section, null, col(h(Text, null, "a"))),
+      COLUMN_OUTSIDE_ROW,
+    ],
+    [
+      "top-level Column",
+      `<Column><Text>a</Text></Column>`,
+      col(h(Text, null, "a")),
+      COLUMN_OUTSIDE_ROW,
+    ],
+    [
+      "Text in Row",
+      `<Row><Text>a</Text></Row>`,
+      h(Row, null, h(Text, null, "a")),
+      ROW_CHILD_NOT_COLUMN,
+    ],
+    [
+      "Section in Column",
+      `<Row><Column><Section><Text>a</Text></Section></Column></Row>`,
+      h(Row, null, col(h(Section, null, h(Text, null, "a")))),
+      containerInColumn("Section"),
+    ],
+    [
+      "Row in Column",
+      `<Row><Column><Row><Column><Text>a</Text></Column></Row></Column></Row>`,
+      h(Row, null, col(h(Row, null, col(h(Text, null, "a"))))),
+      containerInColumn("Row"),
+    ],
+    [
+      "Column in Column",
+      `<Row><Column><Column><Text>a</Text></Column></Column></Row>`,
+      h(Row, null, col(col(h(Text, null, "a")))),
+      containerInColumn("Column"),
+    ],
   ];
   for (const [name, tsx, element, message] of cases) {
     assert.throws(() => parseTsx(tsx), { message }, `TSX: ${name}`);
@@ -210,7 +254,16 @@ test("nesting: React and TSX refuse the same markup with the same message", () =
 });
 
 test("nesting: whitespace between Columns is formatting in React too", () => {
-  const doc = fromJsx(h(Row, null, " ", h(Column, null, h(Text, null, "a")), "\n  ", h(Column, null, h(Text, null, "b"))));
+  const doc = fromJsx(
+    h(
+      Row,
+      null,
+      " ",
+      h(Column, null, h(Text, null, "a")),
+      "\n  ",
+      h(Column, null, h(Text, null, "b")),
+    ),
+  );
   assert.equal(doc.blocks[0].type, "row");
   assert.equal((doc.blocks[0] as { columns: unknown[] }).columns.length, 2);
 });

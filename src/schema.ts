@@ -137,8 +137,7 @@ export const STYLE_TOKENS = {
   bodyLineHeight: "1.5",
   headingLineHeight: "1.3",
   // Monospace stack for code blocks.
-  codeFontFamily:
-    "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
+  codeFontFamily: "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
   codeFontSize: "13px",
   // Stroke color of a body border (theme.bodyBorder) that names no color.
   bodyBorderColor: "#e4e4e7",
@@ -305,8 +304,7 @@ export type InlineRun = z.infer<typeof InlineRunSchema>;
 export const FONT_STACKS = [
   {
     label: "System default",
-    value:
-      "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    value: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
   },
   { label: "Arial", value: "Arial, Helvetica, sans-serif" },
   { label: "Helvetica", value: "Helvetica, Arial, sans-serif" },
@@ -426,10 +424,7 @@ export const HeadingBlockSchema = z.object({
   text: z.string().default(""),
   content: z.array(InlineRunSchema).optional(),
   level: z
-    .preprocess(
-      coerceNumeric,
-      z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
-    )
+    .preprocess(coerceNumeric, z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]))
     .default(COMPONENT_DEFAULTS.heading.level),
   // Optional explicit pixel size. When set it OVERRIDES the level-derived size
   // (STYLE_TOKENS.headingSize[level]); when absent the level default applies, so
@@ -708,9 +703,7 @@ export const SectionBlockSchema: z.ZodType<SectionBlock> = z.lazy(() =>
     padding: BoxSpacingSchema.optional(),
     customCss: CustomCss.optional(),
     className: ClassName.optional(),
-    children: z
-      .array(z.union([LeafBlockSchema, SectionBlockSchema]))
-      .default([]),
+    children: z.array(z.union([LeafBlockSchema, SectionBlockSchema])).default([]),
   }),
 );
 export type SectionBlock = {
@@ -816,11 +809,7 @@ export const LEAF_BLOCK_TYPES = [
 ] as const;
 export type LeafBlockType = (typeof LEAF_BLOCK_TYPES)[number];
 
-export const BLOCK_TYPES = [
-  "section",
-  "row",
-  ...LEAF_BLOCK_TYPES,
-] as const;
+export const BLOCK_TYPES = ["section", "row", ...LEAF_BLOCK_TYPES] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 // ---------------------------------------------------------------------------
@@ -909,61 +898,63 @@ export const VariableStyleSchema = z.object({
 });
 export type VariableStyle = z.infer<typeof VariableStyleSchema>;
 
-export const VariableSchema = z.object({
-  // The token name, e.g. "first_name" (referenced as {{first_name}}).
-  name: z
-    .string()
-    .min(1)
-    .regex(/^[\w.]+$/, "Variable names may use letters, numbers, _ and ."),
-  type: z.enum(VARIABLE_TYPES).default("string"),
-  // Value source (see VARIABLE_SOURCES). Defaults to caller-supplied input so
-  // existing transactional templates are unaffected.
-  source: z.enum(VARIABLE_SOURCES).default("input"),
-  // For source === "contact": which contact field/property feeds the value.
-  contactField: z.string().optional(),
-  // Default styling applied to every insertion of this variable.
-  style: VariableStyleSchema.optional(),
-}).superRefine((v, ctx) => {
-  // Reserved-name policy (enforced at template create/update through
-  // EmailDocumentSchema, for both the dashboard and the public API).
-  // A template may reference {{first_name}} etc., but it may
-  // not REDECLARE a reserved name with conflicting semantics that would let it
-  // override an identity/contact value or the system unsubscribe link.
-  const lower = v.name.toLowerCase();
+export const VariableSchema = z
+  .object({
+    // The token name, e.g. "first_name" (referenced as {{first_name}}).
+    name: z
+      .string()
+      .min(1)
+      .regex(/^[\w.]+$/, "Variable names may use letters, numbers, _ and ."),
+    type: z.enum(VARIABLE_TYPES).default("string"),
+    // Value source (see VARIABLE_SOURCES). Defaults to caller-supplied input so
+    // existing transactional templates are unaffected.
+    source: z.enum(VARIABLE_SOURCES).default("input"),
+    // For source === "contact": which contact field/property feeds the value.
+    contactField: z.string().optional(),
+    // Default styling applied to every insertion of this variable.
+    style: VariableStyleSchema.optional(),
+  })
+  .superRefine((v, ctx) => {
+    // Reserved-name policy (enforced at template create/update through
+    // EmailDocumentSchema, for both the dashboard and the public API).
+    // A template may reference {{first_name}} etc., but it may
+    // not REDECLARE a reserved name with conflicting semantics that would let it
+    // override an identity/contact value or the system unsubscribe link.
+    const lower = v.name.toLowerCase();
 
-  // System tokens (unsubscribe_url) are minted per-recipient by the engine and
-  // can never be a user-declared variable — declaring one (any source) would
-  // let a template inject a spoofed or static unsubscribe link.
-  if (SYSTEM_VARIABLE_NAME_SET.has(lower)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["name"],
-      message: `"${v.name}" is a reserved system variable filled automatically per recipient and can't be declared.`,
-    });
-    return;
-  }
-
-  // Built-in contact fields (first_name/last_name/email) may be declared, but
-  // only with their built-in contact meaning — never as a caller-supplied
-  // "input" variable (which would let a transactional send spoof the value).
-  if (CONTACT_FIELD_SET.has(lower)) {
-    const source = v.source ?? "input";
-    if (source !== "contact") {
+    // System tokens (unsubscribe_url) are minted per-recipient by the engine and
+    // can never be a user-declared variable — declaring one (any source) would
+    // let a template inject a spoofed or static unsubscribe link.
+    if (SYSTEM_VARIABLE_NAME_SET.has(lower)) {
       ctx.addIssue({
         code: "custom",
-        path: ["source"],
-        message: `"${v.name}" is a reserved contact field and must use the "contact" value source (it's resolved per recipient, not supplied at send time).`,
+        path: ["name"],
+        message: `"${v.name}" is a reserved system variable filled automatically per recipient and can't be declared.`,
       });
+      return;
     }
-    if (v.contactField !== undefined && v.contactField.toLowerCase() !== lower) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["contactField"],
-        message: `"${v.name}" is a reserved contact field; it can't be remapped to "${v.contactField}".`,
-      });
+
+    // Built-in contact fields (first_name/last_name/email) may be declared, but
+    // only with their built-in contact meaning — never as a caller-supplied
+    // "input" variable (which would let a transactional send spoof the value).
+    if (CONTACT_FIELD_SET.has(lower)) {
+      const source = v.source ?? "input";
+      if (source !== "contact") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["source"],
+          message: `"${v.name}" is a reserved contact field and must use the "contact" value source (it's resolved per recipient, not supplied at send time).`,
+        });
+      }
+      if (v.contactField !== undefined && v.contactField.toLowerCase() !== lower) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["contactField"],
+          message: `"${v.name}" is a reserved contact field; it can't be remapped to "${v.contactField}".`,
+        });
+      }
     }
-  }
-});
+  });
 export type Variable = z.infer<typeof VariableSchema>;
 
 // ---------------------------------------------------------------------------
@@ -1114,10 +1105,9 @@ export function migrateDocument(input: unknown): unknown {
         }
         // Drop the legacy per-template `fallback` on every variable, regardless
         // of source. Never carry it forward.
-        const { fallback: _dropFallback, ...entry } = v as Record<
-          string,
-          unknown
-        > & { fallback?: unknown };
+        const { fallback: _dropFallback, ...entry } = v as Record<string, unknown> & {
+          fallback?: unknown;
+        };
         if (isBuiltInContactField(entry.name as string)) {
           return {
             ...entry,
@@ -1189,11 +1179,8 @@ export function safeParseFragment(
 // 0, we coerce `paddingY` up to MARKETING_FOOTER_BAND_PADDING_Y — same
 // "stale stored snapshot" rationale as the divider strip. `paddingX` is left
 // untouched (the footer intentionally has no side padding).
-export function normalizeMarketingFooterFragment(
-  fragment: ComponentFragment,
-): ComponentFragment {
-  const isDecorative = (b: { type: string }) =>
-    b.type === "spacer" || b.type === "divider";
+export function normalizeMarketingFooterFragment(fragment: ComponentFragment): ComponentFragment {
+  const isDecorative = (b: { type: string }) => b.type === "spacer" || b.type === "divider";
   const dropLeading = <T extends { type: string }>(blocks: T[]): T[] => {
     let i = 0;
     while (i < blocks.length && isDecorative(blocks[i])) i++;
@@ -1235,9 +1222,7 @@ function hasAnyPaddingSide(s: {
   bottom?: number;
   left?: number;
 }): boolean {
-  return (
-    s.top != null || s.right != null || s.bottom != null || s.left != null
-  );
+  return s.top != null || s.right != null || s.bottom != null || s.left != null;
 }
 
 // Recursively strip `componentRef` from a block subtree. Used when SAVING a
@@ -1251,8 +1236,7 @@ export function stripComponentRefs(block: unknown): unknown {
   const next: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(block as Record<string, unknown>)) {
     if (k === "componentRef") continue;
-    next[k] =
-      v && typeof v === "object" ? (stripComponentRefs(v) as unknown) : v;
+    next[k] = v && typeof v === "object" ? (stripComponentRefs(v) as unknown) : v;
   }
   return next;
 }

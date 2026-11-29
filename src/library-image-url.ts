@@ -80,7 +80,8 @@ export function resolveHtmlImageSrcs(html: string, assetBaseUrl: string | undefi
   if (!sanitizeAssetBase(assetBaseUrl)) return html;
   return html.replace(
     HTML_IMG_SRC_RE,
-    (_, head: string, quote: string, src: string) => `${head}${quote}${resolveImageSrc(src, assetBaseUrl)}${quote}`,
+    (_, head: string, quote: string, src: string) =>
+      `${head}${quote}${resolveImageSrc(src, assetBaseUrl)}${quote}`,
   );
 }
 
@@ -149,7 +150,5 @@ export function effectiveAssetBase(
 // True for a loopback/localhost origin — unreachable from a recipient's inbox,
 // so a real send must never freeze one into an image URL.
 function isLoopbackOrigin(url: string): boolean {
-  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$/i.test(
-    url,
-  );
+  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?$/i.test(url);
 }

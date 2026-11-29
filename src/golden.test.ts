@@ -75,7 +75,13 @@ const FIXTURES: Fixture[] = [
 </Email>`,
     react: h(
       Email,
-      { backgroundColor: "#f5f5f4", bodyColor: "#ffffff", contentWidth: 560, bodyRadius: 16, previewText: "Welcome aboard" },
+      {
+        backgroundColor: "#f5f5f4",
+        bodyColor: "#ffffff",
+        contentWidth: 560,
+        bodyRadius: 16,
+        previewText: "Welcome aboard",
+      },
       h(
         Section,
         { paddingY: 32 },
@@ -108,8 +114,16 @@ const FIXTURES: Fixture[] = [
     react: h(
       Row,
       { columnGap: 8 },
-      h(Column, { width: 50 }, h(Image, { src: "https://example.com/logo.png", alt: "Logo", width: 120 })),
-      h(Column, { width: 50 }, h(Link, { href: "https://example.com/reset?u={{user_id}}" }, "Reset password")),
+      h(
+        Column,
+        { width: 50 },
+        h(Image, { src: "https://example.com/logo.png", alt: "Logo", width: 120 }),
+      ),
+      h(
+        Column,
+        { width: 50 },
+        h(Link, { href: "https://example.com/reset?u={{user_id}}" }, "Reset password"),
+      ),
     ),
   },
   {
@@ -146,7 +160,11 @@ const FIXTURES: Fixture[] = [
     react: h(
       Section,
       null,
-      h(Markdown, null, "**Welcome!** Here's _what's new_ this week. [See all](https://example.com)"),
+      h(
+        Markdown,
+        null,
+        "**Welcome!** Here's _what's new_ this week. [See all](https://example.com)",
+      ),
       h(Code, null, "npm install @unitpost/email"),
       h(Link, { href: "https://example.com/docs" }, "Read the docs"),
       h(Html, { html: "<p>Raw <b>HTML</b></p>" }),
@@ -164,7 +182,11 @@ const FIXTURES: Fixture[] = [
       { className: "bg-stone-100 px-8 py-6" },
       h(Heading, { level: 2, className: "text-2xl font-semibold text-indigo-600" }, "Your receipt"),
       h(Text, { customCss: "letter-spacing: 0.01em;", align: "center" }, "Paid {{amount}}"),
-      h(Button, { className: "bg-black text-white rounded-full", href: "https://example.com/receipt" }, "View receipt"),
+      h(
+        Button,
+        { className: "bg-black text-white rounded-full", href: "https://example.com/receipt" },
+        "View receipt",
+      ),
     ),
   },
 ];
@@ -204,12 +226,19 @@ type Render = { name: string; html: string; text: string };
 function renderAll(): Render[] {
   const out: Render[] = [];
   const add = (name: string, doc: EmailDocument, options: RenderOptions = {}) => {
-    out.push({ name, html: renderToHtml(doc, VARS, options), text: renderToText(doc, VARS, options) });
+    out.push({
+      name,
+      html: renderToHtml(doc, VARS, options),
+      text: renderToText(doc, VARS, options),
+    });
   };
   for (const s of SAMPLE_TEMPLATES) add(`sample/${s.key}`, s.design);
   // Opt-in variants of one sample: dark mode, and the platform's brand mark.
   const welcome = SAMPLE_TEMPLATES.find((s) => s.key === "welcome") ?? SAMPLE_TEMPLATES[0];
-  add("variant/welcome-dark-mode", { ...welcome.design, theme: { ...welcome.design.theme, darkMode: "auto" } });
+  add("variant/welcome-dark-mode", {
+    ...welcome.design,
+    theme: { ...welcome.design.theme, darkMode: "auto" },
+  });
   add("variant/welcome-powered-by", welcome.design, { showPoweredBy: true });
   for (const l of SECTION_LAYOUTS) {
     add(`layout/${l.key}`, EmailDocumentSchema.parse({ blocks: l.build().blocks }));
@@ -232,7 +261,9 @@ test("golden: rendered HTML and text match golden.json", () => {
 
   const expected = JSON.parse(readFileSync(GOLDEN_FILE, "utf8")) as typeof actual;
   const changed = renders.filter(
-    (r) => expected[r.name]?.html !== actual[r.name].html || expected[r.name]?.text !== actual[r.name].text,
+    (r) =>
+      expected[r.name]?.html !== actual[r.name].html ||
+      expected[r.name]?.text !== actual[r.name].text,
   );
   const removed = Object.keys(expected).filter((name) => !(name in actual));
   if (changed.length) {

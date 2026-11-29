@@ -47,7 +47,8 @@ export const DARK_SHOW_CLASS = "ee-dm-show";
  * so such a block keeps its own (light-mode) text everywhere (render.ts
  * surfaceCtx) and the lint asks for a look (design-lint.ts).
  */
-export const CONDITIONAL_BG_RE = /(^|\s)[\w-]+:(?:[\w:-]*:)?bg-(?!(?:transparent|none|inherit|current)(?:\s|$))/;
+export const CONDITIONAL_BG_RE =
+  /(^|\s)[\w-]+:(?:[\w:-]*:)?bg-(?!(?:transparent|none|inherit|current)(?:\s|$))/;
 
 export type DarkPalette = {
   backgroundColor: string;
@@ -56,7 +57,11 @@ export type DarkPalette = {
   linkColor: string;
 };
 
-const DEFAULT_DARK = { backgroundColor: "#0f0f11", bodyColor: "#1c1c1f", textColor: "#ececee" } as const;
+const DEFAULT_DARK = {
+  backgroundColor: "#0f0f11",
+  bodyColor: "#1c1c1f",
+  textColor: "#ececee",
+} as const;
 
 export function darkModeEnabled(theme: Pick<Theme, "darkMode">): boolean {
   return theme.darkMode === "auto";
@@ -84,14 +89,27 @@ export function darkPalette(theme: Pick<Theme, "linkColor" | "darkColors">): Dar
   const bodyColor = o.bodyColor ?? DEFAULT_DARK.bodyColor;
   const textColor = o.textColor ?? DEFAULT_DARK.textColor;
   // The light link colour lifted until it reads on the dark card (AA, 4.5:1).
-  const linkColor = o.linkColor ?? (parseColor(theme.linkColor) ? shadeToContrast(theme.linkColor, bodyColor, 4.5) : "#8ab4ff");
-  return { backgroundColor: o.backgroundColor ?? DEFAULT_DARK.backgroundColor, bodyColor, textColor, linkColor };
+  const linkColor =
+    o.linkColor ??
+    (parseColor(theme.linkColor) ? shadeToContrast(theme.linkColor, bodyColor, 4.5) : "#8ab4ff");
+  return {
+    backgroundColor: o.backgroundColor ?? DEFAULT_DARK.backgroundColor,
+    bodyColor,
+    textColor,
+    linkColor,
+  };
 }
 
 /** Contrast of the dark palette's text and links on its card (null = unreadable colour). */
-export function darkContrast(theme: Pick<Theme, "linkColor" | "darkColors">): { text: number | null; link: number | null } {
+export function darkContrast(theme: Pick<Theme, "linkColor" | "darkColors">): {
+  text: number | null;
+  link: number | null;
+} {
   const p = darkPalette(theme);
-  return { text: contrastRatio(p.textColor, p.bodyColor), link: contrastRatio(p.linkColor, p.bodyColor) };
+  return {
+    text: contrastRatio(p.textColor, p.bodyColor),
+    link: contrastRatio(p.linkColor, p.bodyColor),
+  };
 }
 
 // Keeps colour syntax only. The slash stays: modern rgb()/hsl() put the alpha

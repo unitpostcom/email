@@ -191,10 +191,7 @@ function arbitraryLength(token: string): string | undefined {
 // Single-utility resolver: utility (no variant prefix) → CSS declarations.
 // Returns null for unrecognized utilities (collected as `unknown`).
 // ---------------------------------------------------------------------------
-function resolveUtility(
-  util: string,
-  theme?: Theme,
-): Record<string, string> | null {
+function resolveUtility(util: string, _theme?: Theme): Record<string, string> | null {
   // Split into a "prefix" and a value at the LAST dash that precedes a value,
   // but most utilities are `prefix-value`; handle by known prefixes.
   const dash = util.indexOf("-");
@@ -265,8 +262,7 @@ function resolveUtility(
     // Typography ------------------------------------------------------------
     case "text": {
       // text-{size} | text-{color} | text-left/center/right
-      if (tail === "left" || tail === "center" || tail === "right")
-        return { "text-align": tail };
+      if (tail === "left" || tail === "center" || tail === "right") return { "text-align": tail };
       if (FONT_SIZE[tail])
         return {
           "font-size": FONT_SIZE[tail].size,
@@ -282,8 +278,7 @@ function resolveUtility(
       if (FONT_WEIGHT[tail]) return { "font-weight": FONT_WEIGHT[tail] };
       if (tail === "sans" || tail === "serif" || tail === "mono") {
         const stacks: Record<string, string> = {
-          sans:
-            "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+          sans: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
           serif: "Georgia, 'Times New Roman', serif",
           mono: "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
         };
@@ -331,7 +326,7 @@ function resolveUtility(
     }
     case "border": {
       // border (1px solid currentish), border-{color}, border-{width}
-      if (util === "border") return { "border": "1px solid #e4e4e7" };
+      if (util === "border") return { border: "1px solid #e4e4e7" };
       const color = resolveColor(tail);
       if (color) return { "border-color": color };
       const w = sp(tail);
@@ -410,7 +405,6 @@ function fraction(t: string): string | null {
 // ---------------------------------------------------------------------------
 // Public: compileClasses
 // ---------------------------------------------------------------------------
-let __ruleCounter = 0;
 // Deterministic-ish short hash for a class string so identical className inputs
 // reuse the same generated selector within a render (keeps output stable).
 function hashClass(input: string): string {
@@ -422,10 +416,7 @@ function hashClass(input: string): string {
 // Compile a `className` string into inlinable declarations + hoisted rules.
 // Variant prefixes supported: `sm:` (≤600px), `hover:`. They can stack
 // (e.g. `sm:hover:underline`). Negative margins via leading `-`.
-export function compileClasses(
-  className: string | undefined,
-  theme?: Theme,
-): CompiledClasses {
+export function compileClasses(className: string | undefined, theme?: Theme): CompiledClasses {
   const result: CompiledClasses = {
     inline: {},
     className: "",
@@ -512,9 +503,7 @@ export function rulesToCss(rules: CssRule[]): string {
     .filter((r) => !UNSAFE_CSS_CHARS_RE.test(r.selector))
     .map((r) => {
       const body = `${r.selector}{${decl(r.declarations)}}`;
-      return r.media != null
-        ? `@media only screen and (max-width:${r.media}px){${body}}`
-        : body;
+      return r.media != null ? `@media only screen and (max-width:${r.media}px){${body}}` : body;
     })
     .join("");
 }

@@ -16,7 +16,13 @@
 import * as bands from "./bands";
 import { BAND_GUTTER, brandPalette, type BandBlock, type BrandPalette, type Cta } from "./bands";
 import { EMAIL_ICON_SIZE, emailIconUrl, type EmailIconName } from "./email-assets";
-import { EmailDocumentSchema, type Block, type EmailDocument, type InlineMark, type InlineRun } from "./schema";
+import {
+  EmailDocumentSchema,
+  type Block,
+  type EmailDocument,
+  type InlineMark,
+  type InlineRun,
+} from "./schema";
 
 // ---------------------------------------------------------------------------
 // Brand defaults shared by both sample generations
@@ -45,8 +51,7 @@ export const BRAND = {
 // CUSTOMER's email, so each one carries a text wordmark of a fictional brand
 // (or its {{product_name}} / {{company_name}}) instead of our logo. It stays
 // exported for the editor's logo layouts and the callers that look for it.
-export const DEFAULT_LOGO_URL =
-  "https://www.unitpost.com/web-app-manifest-192x192.png";
+export const DEFAULT_LOGO_URL = "https://www.unitpost.com/web-app-manifest-192x192.png";
 
 // Shared light-mode theme of the ORIGINAL samples: white paper centered on a
 // soft zinc backdrop, our system font stack, ink text, ink links.
@@ -234,7 +239,8 @@ export const stockThumb = (name: StockName) => stockUrl(STOCK_IDS[name], 304, 22
 /** A card or media-row picture (about 3:2). */
 export const stockCard = (name: StockName) => stockUrl(STOCK_IDS[name], 520, 348);
 /** Any exact crop, so the picture is cut to its frame at the source. */
-export const stockCrop = (name: StockName, width: number, height: number) => stockUrl(STOCK_IDS[name], width, height);
+export const stockCrop = (name: StockName, width: number, height: number) =>
+  stockUrl(STOCK_IDS[name], width, height);
 /**
  * A crop darkened at the source (an ink blend baked into the picture), for
  * live text set over it with Section backgroundImage. The scrim is in the
@@ -338,9 +344,14 @@ export type SampleVariable = {
 };
 
 /** `{{first_name}}` from the contact row — every personalised sample declares it. */
-export const FIRST_NAME: SampleVariable = { name: "first_name", source: "contact", contactField: "first_name" };
+export const FIRST_NAME: SampleVariable = {
+  name: "first_name",
+  source: "contact",
+  contactField: "first_name",
+};
 /** Caller-supplied string variables, in one line. */
-export const inputs = (...names: string[]): SampleVariable[] => names.map((name) => ({ name, source: "input" }));
+export const inputs = (...names: string[]): SampleVariable[] =>
+  names.map((name) => ({ name, source: "input" }));
 // Marketing samples declare the footer tokens so the managed compliance footer
 // resolves them; {{unsubscribe_url}} is a reserved system token and must NOT be
 // declared (VariableSchema rejects it).
@@ -374,15 +385,55 @@ let seq = 0;
 const id = () => `k-${++seq}`; // renumbered by withStableIds
 const INNER = 600 - 2 * BAND_GUTTER;
 
-export const text = (t: string, extra: B = {}): B => ({ type: "text", id: id(), text: t, ...extra });
-export const heading = (t: string, extra: B = {}): B => ({ type: "heading", id: id(), text: t, ...extra });
-export const image = (src: string, alt: string, extra: B = {}): B => ({ type: "image", id: id(), src, alt, align: "left", marginBottom: 0, ...extra });
+export const text = (t: string, extra: B = {}): B => ({
+  type: "text",
+  id: id(),
+  text: t,
+  ...extra,
+});
+export const heading = (t: string, extra: B = {}): B => ({
+  type: "heading",
+  id: id(),
+  text: t,
+  ...extra,
+});
+export const image = (src: string, alt: string, extra: B = {}): B => ({
+  type: "image",
+  id: id(),
+  src,
+  alt,
+  align: "left",
+  marginBottom: 0,
+  ...extra,
+});
 export const spacer = (height: number): B => ({ type: "spacer", id: id(), height });
-export const divider = (color: string): B => ({ type: "divider", id: id(), color, marginBottom: 0 });
-export const section = (children: B[], extra: B = {}): B => ({ type: "section", id: id(), children, ...extra });
-export const row = (columns: B[], extra: B = {}): B => ({ type: "row", id: id(), columns, ...extra });
-export const column = (children: B[], width: number, extra: B = {}): B => ({ type: "column", id: id(), width, children, ...extra });
-export const band = (children: B[], extra: B = {}): B => section(children, { paddingX: BAND_GUTTER, paddingY: 28, ...extra });
+export const divider = (color: string): B => ({
+  type: "divider",
+  id: id(),
+  color,
+  marginBottom: 0,
+});
+export const section = (children: B[], extra: B = {}): B => ({
+  type: "section",
+  id: id(),
+  children,
+  ...extra,
+});
+export const row = (columns: B[], extra: B = {}): B => ({
+  type: "row",
+  id: id(),
+  columns,
+  ...extra,
+});
+export const column = (children: B[], width: number, extra: B = {}): B => ({
+  type: "column",
+  id: id(),
+  width,
+  children,
+  ...extra,
+});
+export const band = (children: B[], extra: B = {}): B =>
+  section(children, { paddingX: BAND_GUTTER, paddingY: 28, ...extra });
 export const button = (label: string, href: string, bg: string, fg: string, extra: B = {}): B => ({
   type: "button",
   id: id(),
@@ -421,24 +472,65 @@ export const list = (items: string[], color: string, extra: B = {}): B => ({
   ...extra,
 });
 export const overline = (label: string, color: string, extra: B = {}): B =>
-  text(bands.upperLabel(label), { fontSize: 12, fontWeight: "600", letterSpacing: 0.72, color, marginBottom: 8, ...extra });
+  text(bands.upperLabel(label), {
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.72,
+    color,
+    marginBottom: 8,
+    ...extra,
+  });
 export const h1 = (t: string, color: string, extra: B = {}): B =>
-  heading(t, { level: 1, fontSize: 28, lineHeight: "1.2", letterSpacing: -0.56, color, marginBottom: 12, ...extra });
+  heading(t, {
+    level: 1,
+    fontSize: 28,
+    lineHeight: "1.2",
+    letterSpacing: -0.56,
+    color,
+    marginBottom: 12,
+    ...extra,
+  });
 export const h2 = (t: string, color: string, extra: B = {}): B =>
-  heading(t, { level: 2, fontSize: 22, lineHeight: "1.3", letterSpacing: -0.44, color, marginBottom: 12, ...extra });
+  heading(t, {
+    level: 2,
+    fontSize: 22,
+    lineHeight: "1.3",
+    letterSpacing: -0.44,
+    color,
+    marginBottom: 12,
+    ...extra,
+  });
 export const h3 = (t: string, color: string, extra: B = {}): B =>
   heading(t, { level: 3, fontSize: 17, lineHeight: "1.35", color, marginBottom: 6, ...extra });
-export const copy = (t: string, color: string, extra: B = {}): B => text(t, { fontSize: 15, lineHeight: "1.6", color, marginBottom: 16, ...extra });
-export const small = (t: string, color: string, extra: B = {}): B => text(t, { fontSize: 13, lineHeight: "1.55", color, marginBottom: 0, ...extra });
-export const icon = (name: EmailIconName, variant: "ink" | "white" | "soft" | "solid", extra: B = {}): B =>
-  image(emailIconUrl(name, variant), "", { width: EMAIL_ICON_SIZE[variant], ...extra });
+export const copy = (t: string, color: string, extra: B = {}): B =>
+  text(t, { fontSize: 15, lineHeight: "1.6", color, marginBottom: 16, ...extra });
+export const small = (t: string, color: string, extra: B = {}): B =>
+  text(t, { fontSize: 13, lineHeight: "1.55", color, marginBottom: 0, ...extra });
+export const icon = (
+  name: EmailIconName,
+  variant: "ink" | "white" | "soft" | "solid",
+  extra: B = {},
+): B => image(emailIconUrl(name, variant), "", { width: EMAIL_ICON_SIZE[variant], ...extra });
 
 /** A full-width photo with the band's gutter, rounded, with space above. */
-export function photoBand(src: string, alt: string, opts: { top?: number; bottom?: number; href?: string } = {}): B[] {
+export function photoBand(
+  src: string,
+  alt: string,
+  opts: { top?: number; bottom?: number; href?: string } = {},
+): B[] {
   const top = opts.top ?? 24;
   return [
     ...(top > 0 ? [spacer(top)] : []),
-    band([image(src, alt, { width: INNER, borderRadius: 12, ...(opts.href ? { href: opts.href } : {}) })], { paddingY: 0 }),
+    band(
+      [
+        image(src, alt, {
+          width: INNER,
+          borderRadius: 12,
+          ...(opts.href ? { href: opts.href } : {}),
+        }),
+      ],
+      { paddingY: 0 },
+    ),
     ...(opts.bottom ? [spacer(opts.bottom)] : []),
   ];
 }
@@ -449,12 +541,24 @@ export function photoBleed(src: string, alt: string): B[] {
 }
 
 /** A thin progress bar: `pct` of the width in the accent, the rest in the tint. Reads in every client (two coloured cells). */
-export function progressBar(p: BrandPalette, pct: number, opts: { label?: string; value?: string } = {}): B[] {
+export function progressBar(
+  p: BrandPalette,
+  pct: number,
+  opts: { label?: string; value?: string } = {},
+): B[] {
   const used = Math.min(100, Math.max(1, Math.round(pct)));
   const bar = row(
     [
-      column([spacer(10)], used, { paddingX: 0, backgroundColor: p.accent, border: { radius: 999 } }),
-      column([spacer(10)], 100 - used, { paddingX: 0, backgroundColor: p.border, border: { radius: 999 } }),
+      column([spacer(10)], used, {
+        paddingX: 0,
+        backgroundColor: p.accent,
+        border: { radius: 999 },
+      }),
+      column([spacer(10)], 100 - used, {
+        paddingX: 0,
+        backgroundColor: p.border,
+        border: { radius: 999 },
+      }),
     ],
     { paddingX: BAND_GUTTER, paddingY: 0, columnGap: 0, stackOnMobile: false },
   );
@@ -462,8 +566,23 @@ export function progressBar(p: BrandPalette, pct: number, opts: { label?: string
   return [
     row(
       [
-        column([text(opts.label, { fontSize: 14, fontWeight: "600", color: p.ink, marginBottom: 0 })], 60, { paddingX: 0 }),
-        column([text(opts.value ?? "", { align: "right", fontSize: 14, color: p.muted, marginBottom: 0 })], 40, { paddingX: 0 }),
+        column(
+          [text(opts.label, { fontSize: 14, fontWeight: "600", color: p.ink, marginBottom: 0 })],
+          60,
+          { paddingX: 0 },
+        ),
+        column(
+          [
+            text(opts.value ?? "", {
+              align: "right",
+              fontSize: 14,
+              color: p.muted,
+              marginBottom: 0,
+            }),
+          ],
+          40,
+          { paddingX: 0 },
+        ),
       ],
       { paddingX: BAND_GUTTER, paddingY: 0, columnGap: 0, stackOnMobile: false },
     ),
@@ -479,14 +598,34 @@ export function timeline(p: BrandPalette, steps: TimelineStep[]): B[] {
   return steps.map((s) =>
     row(
       [
-        column([icon(s.state === "done" ? "circle-check" : s.state === "current" ? "truck" : "package", s.state === "current" ? "solid" : "soft")], 12, {
-          paddingX: 0,
-          customCss: "width: 56px; vertical-align: top",
-        }),
         column(
           [
-            text(s.title, { fontSize: 16, fontWeight: "600", color: s.state === "todo" ? p.muted : p.ink, marginBottom: 4 }),
-            text(s.line, { fontSize: 14, lineHeight: "1.5", color: s.state === "current" ? p.accentText : p.muted, marginBottom: 0, ...(s.state === "current" ? { fontWeight: "600" } : {}) }),
+            icon(
+              s.state === "done" ? "circle-check" : s.state === "current" ? "truck" : "package",
+              s.state === "current" ? "solid" : "soft",
+            ),
+          ],
+          12,
+          {
+            paddingX: 0,
+            customCss: "width: 56px; vertical-align: top",
+          },
+        ),
+        column(
+          [
+            text(s.title, {
+              fontSize: 16,
+              fontWeight: "600",
+              color: s.state === "todo" ? p.muted : p.ink,
+              marginBottom: 4,
+            }),
+            text(s.line, {
+              fontSize: 14,
+              lineHeight: "1.5",
+              color: s.state === "current" ? p.accentText : p.muted,
+              marginBottom: 0,
+              ...(s.state === "current" ? { fontWeight: "600" } : {}),
+            }),
           ],
           88,
           { paddingX: 0 },
@@ -501,7 +640,11 @@ export function timeline(p: BrandPalette, steps: TimelineStep[]): B[] {
 export function personRow(p: BrandPalette, c: { image: string; name: string; meta: string }): B {
   return row(
     [
-      column([image(c.image, c.name, { width: 44, height: 44, borderRadius: 22, objectFit: "cover" })], 12, { paddingX: 0, customCss: "width: 56px; vertical-align: middle" }),
+      column(
+        [image(c.image, c.name, { width: 44, height: 44, borderRadius: 22, objectFit: "cover" })],
+        12,
+        { paddingX: 0, customCss: "width: 56px; vertical-align: middle" },
+      ),
       column(
         [
           text(c.name, { fontSize: 15, fontWeight: "600", color: p.ink, marginBottom: 2 }),
@@ -515,17 +658,41 @@ export function personRow(p: BrandPalette, c: { image: string; name: string; met
   );
 }
 
-export type ArticleCard = { image: string; title: string; excerpt: string; href: string; meta?: string };
+export type ArticleCard = {
+  image: string;
+  title: string;
+  excerpt: string;
+  href: string;
+  meta?: string;
+};
 
 /** Thumbnail left, title + excerpt + link right. For digests and reading lists. */
 export function articleRow(p: BrandPalette, a: ArticleCard): B {
   return row(
     [
-      column([image(a.image, a.title, { width: 168, height: 112, borderRadius: 10, objectFit: "cover", href: a.href })], 34, { paddingX: 0, customCss: "vertical-align: top" }),
+      column(
+        [
+          image(a.image, a.title, {
+            width: 168,
+            height: 112,
+            borderRadius: 10,
+            objectFit: "cover",
+            href: a.href,
+          }),
+        ],
+        34,
+        { paddingX: 0, customCss: "vertical-align: top" },
+      ),
       column(
         [
           ...(a.meta ? [overline(a.meta, p.accentText, { marginBottom: 4 })] : []),
-          text(a.title, { fontSize: 17, fontWeight: "600", lineHeight: "1.3", color: p.ink, marginBottom: 6 }),
+          text(a.title, {
+            fontSize: 17,
+            fontWeight: "600",
+            lineHeight: "1.3",
+            color: p.ink,
+            marginBottom: 6,
+          }),
           text(a.excerpt, { fontSize: 14, lineHeight: "1.55", color: p.body, marginBottom: 8 }),
           link("Read →", a.href, p.accentText, { fontSize: 14 }),
         ],
@@ -543,7 +710,11 @@ export type ProductLine = { image: string; name: string; meta: string; price: st
 export function productLine(p: BrandPalette, l: ProductLine): B {
   return row(
     [
-      column([image(l.image, l.name, { width: 64, height: 64, borderRadius: 10, objectFit: "cover" })], 15, { paddingX: 0, customCss: "width: 76px; vertical-align: middle" }),
+      column(
+        [image(l.image, l.name, { width: 64, height: 64, borderRadius: 10, objectFit: "cover" })],
+        15,
+        { paddingX: 0, customCss: "width: 76px; vertical-align: middle" },
+      ),
       column(
         [
           text(l.name, { fontSize: 15, fontWeight: "600", color: p.ink, marginBottom: 2 }),
@@ -552,20 +723,45 @@ export function productLine(p: BrandPalette, l: ProductLine): B {
         60,
         { paddingX: 0, customCss: "vertical-align: middle" },
       ),
-      column([text(l.price, { align: "right", fontSize: 15, fontWeight: "600", color: p.ink, marginBottom: 0 })], 25, { paddingX: 0, customCss: "vertical-align: middle" }),
+      column(
+        [
+          text(l.price, {
+            align: "right",
+            fontSize: 15,
+            fontWeight: "600",
+            color: p.ink,
+            marginBottom: 0,
+          }),
+        ],
+        25,
+        { paddingX: 0, customCss: "vertical-align: middle" },
+      ),
     ],
     { paddingX: BAND_GUTTER, paddingY: 10, columnGap: 0, stackOnMobile: false },
   );
 }
 
-export type ListingTile = { image: string; title: string; price: string; meta: string; href: string };
+export type ListingTile = {
+  image: string;
+  title: string;
+  price: string;
+  meta: string;
+  href: string;
+};
 
 /** Two listing / product tiles side by side: photo, price, title, one meta line. */
 export function tilePair(p: BrandPalette, items: [ListingTile, ListingTile]): B {
   const tile = (t: ListingTile) =>
     column(
       [
-        image(t.image, t.title, { width: (INNER - 16) / 2, height: 180, borderRadius: 10, objectFit: "cover", marginBottom: 12, href: t.href }),
+        image(t.image, t.title, {
+          width: (INNER - 16) / 2,
+          height: 180,
+          borderRadius: 10,
+          objectFit: "cover",
+          marginBottom: 12,
+          href: t.href,
+        }),
         text(t.price, { fontSize: 16, fontWeight: "700", color: p.ink, marginBottom: 2 }),
         text(t.title, { fontSize: 14, color: p.body, marginBottom: 2 }),
         text(t.meta, { fontSize: 13, color: p.muted, marginBottom: 0 }),
@@ -576,7 +772,14 @@ export function tilePair(p: BrandPalette, items: [ListingTile, ListingTile]): B 
   return row(items.map(tile), { paddingX: BAND_GUTTER, paddingY: 8, columnGap: 16 });
 }
 
-export type Plan = { name: string; price: string; period: string; bullets: string[]; href: string; featured?: boolean };
+export type Plan = {
+  name: string;
+  price: string;
+  period: string;
+  bullets: string[];
+  href: string;
+  featured?: boolean;
+};
 
 /** Three plan cards in a row; the featured one is filled with the accent wash. */
 export function planColumns(p: BrandPalette, plans: Plan[]): B {
@@ -585,18 +788,49 @@ export function planColumns(p: BrandPalette, plans: Plan[]): B {
     plans.map((pl, i) =>
       column(
         [
-          text(pl.name, { fontSize: 13, fontWeight: "600", letterSpacing: 0.4, color: pl.featured ? p.accentText : p.muted, marginBottom: 6 }),
-          heading(pl.price, { level: 3, fontSize: 26, lineHeight: "1.1", letterSpacing: -0.5, color: p.ink, marginBottom: 2 }),
+          text(pl.name, {
+            fontSize: 13,
+            fontWeight: "600",
+            letterSpacing: 0.4,
+            color: pl.featured ? p.accentText : p.muted,
+            marginBottom: 6,
+          }),
+          heading(pl.price, {
+            level: 3,
+            fontSize: 26,
+            lineHeight: "1.1",
+            letterSpacing: -0.5,
+            color: p.ink,
+            marginBottom: 2,
+          }),
           text(pl.period, { fontSize: 12, color: p.muted, marginBottom: 12 }),
-          ...pl.bullets.map((b, j) => text(b, { fontSize: 13, lineHeight: "1.5", color: p.body, marginBottom: j === pl.bullets.length - 1 ? 14 : 4 })),
-          button("Choose", pl.href, pl.featured ? p.accent : p.border, pl.featured ? p.onAccent : p.ink, { innerPaddingX: 18, innerPaddingY: 9 }),
+          ...pl.bullets.map((b, j) =>
+            text(b, {
+              fontSize: 13,
+              lineHeight: "1.5",
+              color: p.body,
+              marginBottom: j === pl.bullets.length - 1 ? 14 : 4,
+            }),
+          ),
+          button(
+            "Choose",
+            pl.href,
+            pl.featured ? p.accent : p.border,
+            pl.featured ? p.onAccent : p.ink,
+            { innerPaddingX: 18, innerPaddingY: 9 },
+          ),
         ],
         i === plans.length - 1 ? 100 - w * (plans.length - 1) : w,
         {
           paddingX: 16,
           paddingY: 18,
           backgroundColor: pl.featured ? p.accentTint : p.surface,
-          border: { width: 1, style: "solid", color: pl.featured ? p.accentBorder : p.border, radius: 12 },
+          border: {
+            width: 1,
+            style: "solid",
+            color: pl.featured ? p.accentBorder : p.border,
+            radius: 12,
+          },
           customCss: "vertical-align: top",
         },
       ),
@@ -614,7 +848,17 @@ export function planColumns(p: BrandPalette, plans: Plan[]): B {
 export function starRow(hrefBase: string): B {
   return row(
     [1, 2, 3, 4, 5].map((n) =>
-      column([image(emailIconUrl("star", "soft"), `${n} star${n > 1 ? "s" : ""}`, { width: 40, align: "center", href: `${hrefBase}/${n}` })], 20, { paddingX: 0 }),
+      column(
+        [
+          image(emailIconUrl("star", "soft"), `${n} star${n > 1 ? "s" : ""}`, {
+            width: 40,
+            align: "center",
+            href: `${hrefBase}/${n}`,
+          }),
+        ],
+        20,
+        { paddingX: 0 },
+      ),
     ),
     { paddingX: 120, paddingY: 0, columnGap: 8, stackOnMobile: false },
   );
@@ -625,7 +869,16 @@ export function numberedStep(p: BrandPalette, n: number, title: string, line: st
   return row(
     [
       column(
-        [text(String(n), { align: "center", fontSize: 14, fontWeight: "700", color: p.accentText, marginBottom: 0, customCss: `display: inline-block; width: 28px; line-height: 28px; border-radius: 14px; background-color: ${p.accentTint}` })],
+        [
+          text(String(n), {
+            align: "center",
+            fontSize: 14,
+            fontWeight: "700",
+            color: p.accentText,
+            marginBottom: 0,
+            customCss: `display: inline-block; width: 28px; line-height: 28px; border-radius: 14px; background-color: ${p.accentTint}`,
+          }),
+        ],
         10,
         { paddingX: 0, customCss: "width: 44px; vertical-align: top; text-align: center" },
       ),
@@ -643,14 +896,30 @@ export function numberedStep(p: BrandPalette, n: number, title: string, line: st
 }
 
 /** Speakers / people side by side: round photo, name, role. */
-export function peopleColumns(p: BrandPalette, people: { image: string; name: string; role: string }[]): B {
+export function peopleColumns(
+  p: BrandPalette,
+  people: { image: string; name: string; role: string }[],
+): B {
   const w = Math.floor(100 / people.length);
   return row(
     people.map((s, i) =>
       column(
         [
-          image(s.image, s.name, { width: 72, height: 72, borderRadius: 36, objectFit: "cover", align: "center", marginBottom: 10 }),
-          text(s.name, { align: "center", fontSize: 15, fontWeight: "600", color: p.ink, marginBottom: 2 }),
+          image(s.image, s.name, {
+            width: 72,
+            height: 72,
+            borderRadius: 36,
+            objectFit: "cover",
+            align: "center",
+            marginBottom: 10,
+          }),
+          text(s.name, {
+            align: "center",
+            fontSize: 15,
+            fontWeight: "600",
+            color: p.ink,
+            marginBottom: 2,
+          }),
           text(s.role, { align: "center", fontSize: 13, color: p.muted, marginBottom: 0 }),
         ],
         i === people.length - 1 ? 100 - w * (people.length - 1) : w,
@@ -689,7 +958,10 @@ export const richText = (parts: RichPart[], extra: B = {}): B => {
   const r = runs(parts);
   return text(r.text, { ...(r.content ? { content: r.content } : {}), ...extra });
 };
-export const richList = (items: RichPart[][], color: string, extra: B = {}): B => ({ ...list([], color, extra), items: items.map(runs) });
+export const richList = (items: RichPart[][], color: string, extra: B = {}): B => ({
+  ...list([], color, extra),
+  items: items.map(runs),
+});
 
 /** "In this issue": a tinted card with a numbered list of what's inside. */
 export function issueIndex(p: BrandPalette, c: { title?: string; items: RichPart[][] }): B[] {
@@ -697,8 +969,16 @@ export function issueIndex(p: BrandPalette, c: { title?: string; items: RichPart
     band(
       [
         section(
-          [overline(c.title ?? "In this issue", p.accentText, { marginBottom: 10 }), richList(c.items, p.body, { ordered: true, lineHeight: "1.7", marginBottom: 0 })],
-          { backgroundColor: p.tint, paddingX: 24, paddingY: 20, border: { width: 1, style: "solid", color: p.border, radius: 12 } },
+          [
+            overline(c.title ?? "In this issue", p.accentText, { marginBottom: 10 }),
+            richList(c.items, p.body, { ordered: true, lineHeight: "1.7", marginBottom: 0 }),
+          ],
+          {
+            backgroundColor: p.tint,
+            paddingX: 24,
+            paddingY: 20,
+            border: { width: 1, style: "solid", color: p.border, radius: 12 },
+          },
         ),
       ],
       { paddingY: 16 },
@@ -708,13 +988,32 @@ export function issueIndex(p: BrandPalette, c: { title?: string; items: RichPart
 
 /** A full-width tinted bar naming a newsletter section, with an optional ink icon. */
 export function sectionBar(p: BrandPalette, label: string, iconName?: EmailIconName): B {
-  const name = text(bands.upperLabel(label), { fontSize: 13, fontWeight: "700", letterSpacing: 0.9, color: p.ink, marginBottom: 0 });
+  const name = text(bands.upperLabel(label), {
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.9,
+    color: p.ink,
+    marginBottom: 0,
+  });
   return row(
     [
-      ...(iconName ? [column([icon(iconName, "ink")], 8, { paddingX: 0, customCss: "width: 36px; vertical-align: middle" })] : []),
+      ...(iconName
+        ? [
+            column([icon(iconName, "ink")], 8, {
+              paddingX: 0,
+              customCss: "width: 36px; vertical-align: middle",
+            }),
+          ]
+        : []),
       column([name], iconName ? 92 : 100, { paddingX: 0, customCss: "vertical-align: middle" }),
     ],
-    { paddingX: BAND_GUTTER, paddingY: 12, columnGap: 0, backgroundColor: p.tint, stackOnMobile: false },
+    {
+      paddingX: BAND_GUTTER,
+      paddingY: 12,
+      columnGap: 0,
+      backgroundColor: p.tint,
+      stackOnMobile: false,
+    },
   );
 }
 
@@ -724,9 +1023,18 @@ export type BriefItem = { title: string; href: string; meta: string; summary: st
 export function briefItems(p: BrandPalette, items: BriefItem[]): B {
   return band(
     items.flatMap((it, i) => [
-      link(it.title, it.href, p.ink, { fontSize: 17, customCss: "font-weight: 700; line-height: 1.35", marginBottom: 4 }),
+      link(it.title, it.href, p.ink, {
+        fontSize: 17,
+        customCss: "font-weight: 700; line-height: 1.35",
+        marginBottom: 4,
+      }),
       text(it.meta, { fontSize: 13, color: p.muted, marginBottom: 6 }),
-      text(it.summary, { fontSize: 15, lineHeight: "1.6", color: p.body, marginBottom: i === items.length - 1 ? 0 : 24 }),
+      text(it.summary, {
+        fontSize: 15,
+        lineHeight: "1.6",
+        color: p.body,
+        marginBottom: i === items.length - 1 ? 0 : 24,
+      }),
     ]),
     { paddingY: 24 },
   );
@@ -738,13 +1046,30 @@ export type NumberedLink = { title: string; href: string; summary: string; sourc
 export function numberedLink(p: BrandPalette, n: number, l: NumberedLink): B {
   return row(
     [
-      column([text(String(n).padStart(2, "0"), { fontSize: 20, fontWeight: "700", lineHeight: "1.3", letterSpacing: -0.4, color: p.accentText, marginBottom: 0 })], 10, {
-        paddingX: 0,
-        customCss: "width: 52px; vertical-align: top",
-      }),
       column(
         [
-          link(l.title, l.href, p.ink, { fontSize: 17, customCss: "font-weight: 600; line-height: 1.35", marginBottom: 4 }),
+          text(String(n).padStart(2, "0"), {
+            fontSize: 20,
+            fontWeight: "700",
+            lineHeight: "1.3",
+            letterSpacing: -0.4,
+            color: p.accentText,
+            marginBottom: 0,
+          }),
+        ],
+        10,
+        {
+          paddingX: 0,
+          customCss: "width: 52px; vertical-align: top",
+        },
+      ),
+      column(
+        [
+          link(l.title, l.href, p.ink, {
+            fontSize: 17,
+            customCss: "font-weight: 600; line-height: 1.35",
+            marginBottom: 4,
+          }),
           text(l.summary, { fontSize: 15, lineHeight: "1.55", color: p.body, marginBottom: 4 }),
           text(l.source, { fontSize: 13, color: p.muted, marginBottom: 0 }),
         ],
@@ -757,13 +1082,22 @@ export function numberedLink(p: BrandPalette, n: number, l: NumberedLink): B {
 }
 
 /** A pull quote: large type beside a rule in the accent, with an optional attribution. */
-export function pullQuote(p: BrandPalette, c: { quote: string; cite?: string; serif?: boolean; paddingY?: number }): B[] {
+export function pullQuote(
+  p: BrandPalette,
+  c: { quote: string; cite?: string; serif?: boolean; paddingY?: number },
+): B[] {
   return [
     band(
       [
         section(
           [
-            text(c.quote, { fontSize: 20, lineHeight: "1.45", color: p.ink, marginBottom: c.cite ? 10 : 0, ...(c.serif ? { fontFamily: SERIF } : {}) }),
+            text(c.quote, {
+              fontSize: 20,
+              lineHeight: "1.45",
+              color: p.ink,
+              marginBottom: c.cite ? 10 : 0,
+              ...(c.serif ? { fontFamily: SERIF } : {}),
+            }),
             ...(c.cite ? [text(c.cite, { fontSize: 13, color: p.muted, marginBottom: 0 })] : []),
           ],
           { paddingX: 20, paddingY: 4, customCss: `border-left: 3px solid ${p.accent}` },
@@ -775,18 +1109,32 @@ export function pullQuote(p: BrandPalette, c: { quote: string; cite?: string; se
 }
 
 /** A paid placement, labelled as one: "Sponsored by …", a title, two lines and a link, in a bordered card. */
-export function sponsorCard(p: BrandPalette, c: { sponsor: string; title: string; body: string; link: Cta }): B[] {
+export function sponsorCard(
+  p: BrandPalette,
+  c: { sponsor: string; title: string; body: string; link: Cta },
+): B[] {
   return [
     band(
       [
         section(
           [
             overline(`Sponsored by ${c.sponsor}`, p.muted),
-            text(c.title, { fontSize: 17, fontWeight: "600", lineHeight: "1.35", color: p.ink, marginBottom: 6 }),
+            text(c.title, {
+              fontSize: 17,
+              fontWeight: "600",
+              lineHeight: "1.35",
+              color: p.ink,
+              marginBottom: 6,
+            }),
             copy(c.body, p.body, { marginBottom: 12 }),
             link(c.link.label, c.link.href, p.accentText),
           ],
-          { backgroundColor: p.surface, paddingX: 24, paddingY: 20, border: { width: 1, style: "dashed", color: p.border, radius: 12 } },
+          {
+            backgroundColor: p.surface,
+            paddingX: 24,
+            paddingY: 20,
+            border: { width: 1, style: "dashed", color: p.border, radius: 12 },
+          },
         ),
       ],
       { paddingY: 16 },

@@ -25,7 +25,11 @@ before(async () => {
   project = realpathSync(mkdtempSync(join(tmpdir(), "unitpost-email-dev-")));
   writeFileSync(join(project, "package.json"), JSON.stringify({ name: "demo", type: "module" }));
   mkdirSync(join(project, "node_modules", "@unitpost"), { recursive: true });
-  symlinkSync(dirname(require.resolve("react/package.json")), join(project, "node_modules", "react"), "dir");
+  symlinkSync(
+    dirname(require.resolve("react/package.json")),
+    join(project, "node_modules", "react"),
+    "dir",
+  );
   symlinkSync(PACKAGE_DIR, join(project, "node_modules", "@unitpost", "email"), "dir");
   const emails = join(project, "emails");
   mkdirSync(join(emails, "_parts"), { recursive: true });
@@ -50,13 +54,22 @@ Welcome.PreviewProps = { name: "Ada" };
 `,
   );
   // A CommonJS helper whose require() of a package stays a runtime call.
-  writeFileSync(join(emails, "_parts", "greeting.cjs"), `module.exports = (name) => require("react").version ? "Hi " + name : "";\n`);
+  writeFileSync(
+    join(emails, "_parts", "greeting.cjs"),
+    `module.exports = (name) => require("react").version ? "Hi " + name : "";\n`,
+  );
   writeFileSync(
     join(emails, "plain.js"),
     `import { createElement as h } from "react";\nimport { Text } from "@unitpost/email/react";\nimport greeting from "./_parts/greeting.cjs";\nexport default function Plain() { return h(Text, null, greeting("Grace")); }\n`,
   );
-  writeFileSync(join(emails, "broken.tsx"), `export default function Broken() { return <Section>; }\n`);
-  writeFileSync(join(emails, "receipt.json"), JSON.stringify(parseTsx(`<Section><Text>Paid $42</Text></Section>`)));
+  writeFileSync(
+    join(emails, "broken.tsx"),
+    `export default function Broken() { return <Section>; }\n`,
+  );
+  writeFileSync(
+    join(emails, "receipt.json"),
+    JSON.stringify(parseTsx(`<Section><Text>Paid $42</Text></Section>`)),
+  );
   writeFileSync(join(emails, "welcome.test.tsx"), `export {};\n`);
   writeFileSync(join(emails, "notes.md"), "# not an email\n");
 
@@ -126,15 +139,24 @@ test("dev server: Send test only from its own page, through the Unitpost send en
   const post = (headers: Record<string, string>, body: unknown) =>
     fetch(server.url + "/api/send", { method: "POST", headers, body: JSON.stringify(body) });
 
-  const crossSite = await post({ "Content-Type": "application/json", Origin: "https://evil.example" }, { id: "welcome.tsx", to: "a@b.co" });
+  const crossSite = await post(
+    { "Content-Type": "application/json", Origin: "https://evil.example" },
+    { id: "welcome.tsx", to: "a@b.co" },
+  );
   assert.equal(crossSite.status, 403);
   assert.equal(sent.length, 0);
 
   const origin = server.url;
-  const badTo = await post({ "Content-Type": "application/json", Origin: origin }, { id: "welcome.tsx", to: "not an address" });
+  const badTo = await post(
+    { "Content-Type": "application/json", Origin: origin },
+    { id: "welcome.tsx", to: "not an address" },
+  );
   assert.equal(badTo.status, 400);
 
-  const ok = await post({ "Content-Type": "application/json", Origin: origin }, { id: "welcome.tsx", to: "ada@example.com" });
+  const ok = await post(
+    { "Content-Type": "application/json", Origin: origin },
+    { id: "welcome.tsx", to: "ada@example.com" },
+  );
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), { ok: true, id: "em_123" });
   assert.equal(sent.length, 1);
@@ -159,7 +181,10 @@ test("dev server: an edit to an email tells the page to reload", { timeout: 10_0
   const res = await fetch(server.url + "/events");
   const reader = res.body!.getReader();
   await reader.read(); // ": connected"
-  writeFileSync(join(project, "emails", "receipt.json"), JSON.stringify(parseTsx(`<Section><Text>Paid $43</Text></Section>`)));
+  writeFileSync(
+    join(project, "emails", "receipt.json"),
+    JSON.stringify(parseTsx(`<Section><Text>Paid $43</Text></Section>`)),
+  );
   // File events can arrive late (macOS batches them), so an event from the
   // setup writes may come first: wait until one shows the edit.
   for (;;) {
@@ -178,7 +203,12 @@ test("dev server: a CommonJS helper's require() works inside an email", async ()
 });
 
 // fetch() won't set Host, so these go through node:http.
-function raw(path: string, headers: Record<string, string>, method = "GET", body?: string): Promise<number> {
+function raw(
+  path: string,
+  headers: Record<string, string>,
+  method = "GET",
+  body?: string,
+): Promise<number> {
   const { port } = new URL(server.url);
   return new Promise((done, fail) => {
     const req = request({ host: "127.0.0.1", port, path, method, headers }, (res) => {
@@ -198,7 +228,11 @@ test("dev server: DNS rebinding — a request naming another host is refused", a
   const before = sent.length;
   const status = await raw(
     "/api/send",
-    { Host: `attacker.example:${port}`, Origin: `http://attacker.example:${port}`, "Content-Type": "application/json" },
+    {
+      Host: `attacker.example:${port}`,
+      Origin: `http://attacker.example:${port}`,
+      "Content-Type": "application/json",
+    },
     "POST",
     JSON.stringify({ id: "welcome.tsx", to: "victim@example.com" }),
   );
@@ -207,7 +241,11 @@ test("dev server: DNS rebinding — a request naming another host is refused", a
   assert.equal(
     await raw(
       "/api/send",
-      { Host: `127.0.0.1:${port}`, Origin: `http://attacker.example:${port}`, "Content-Type": "application/json" },
+      {
+        Host: `127.0.0.1:${port}`,
+        Origin: `http://attacker.example:${port}`,
+        "Content-Type": "application/json",
+      },
       "POST",
       JSON.stringify({ id: "welcome.tsx", to: "victim@example.com" }),
     ),
@@ -226,7 +264,10 @@ test(
     const dir = join(project, "no-react");
     mkdirSync(join(dir, "emails"), { recursive: true });
     writeFileSync(join(dir, "package.json"), "{}");
-    writeFileSync(join(dir, "emails", "r.json"), JSON.stringify(parseTsx(`<Section><Text>No React here</Text></Section>`)));
+    writeFileSync(
+      join(dir, "emails", "r.json"),
+      JSON.stringify(parseTsx(`<Section><Text>No React here</Text></Section>`)),
+    );
     const script = `
       import { registerHooks } from "node:module";
       registerHooks({
@@ -241,7 +282,11 @@ test(
       await server.close();
       console.log(JSON.stringify({ error: body.error, ok: body.html.includes("No React here") }));
     `;
-    const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { encoding: "utf8" });
+    const run = spawnSync(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", script],
+      { encoding: "utf8" },
+    );
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(JSON.parse(run.stdout.trim().split("\n").pop()!), { error: null, ok: true });
   },

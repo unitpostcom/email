@@ -30,11 +30,20 @@ import type { Theme } from "./schema";
  * Responsiveness comes from width:100% + max-width (no media-query class).
  */
 function escapeStyleAttr(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 export function poweredByHtml(theme: Pick<Theme, "fontFamily">): string {
-  const imp = (css: string) => css.split(";").filter(Boolean).map((d) => `${d.trim()} !important`).join(";");
+  const imp = (css: string) =>
+    css
+      .split(";")
+      .filter(Boolean)
+      .map((d) => `${d.trim()} !important`)
+      .join(";");
   // `fontFamily` is a free-text theme value (ThemeSchema: any string) and this
   // markup is also rendered into the dashboard's own document (the editor's
   // brand-mark preview uses innerHTML, not the sandboxed preview iframe), so
@@ -47,14 +56,19 @@ export function poweredByHtml(theme: Pick<Theme, "fontFamily">): string {
   // the client's (or editor's) text line box — a 16px/1.5 strut put ~2x the
   // space above the 12px mark as below it, varying by client. With them the
   // row is exactly padding + 12px everywhere, so the padding is symmetric.
-  const td = imp("padding:12px 24px 12px;font-size:11px;line-height:12px;text-align:center;font-family:__FONT__;display:table-cell;visibility:visible;opacity:1;height:auto;overflow:visible").replace(
-    "__FONT__",
-    () => escapeStyleAttr(theme.fontFamily),
+  const td = imp(
+    "padding:12px 24px 12px;font-size:11px;line-height:12px;text-align:center;font-family:__FONT__;display:table-cell;visibility:visible;opacity:1;height:auto;overflow:visible",
+  ).replace("__FONT__", () => escapeStyleAttr(theme.fontFamily));
+  const a = imp(
+    "display:inline-block;visibility:visible;opacity:1;text-decoration:none;color:#8a8a8a;font-size:11px;line-height:1;background:transparent;border:0;padding:0",
   );
-  const a = imp("display:inline-block;visibility:visible;opacity:1;text-decoration:none;color:#8a8a8a;font-size:11px;line-height:1;background:transparent;border:0;padding:0");
   const muted = imp("color:#8a8a8a;font-size:11px;vertical-align:middle;display:inline");
-  const mark = imp("color:#8a8a8a;font-size:11px;font-weight:700;letter-spacing:0.02em;vertical-align:middle;display:inline");
-  const img = imp("width:12px;height:12px;border-radius:2px;vertical-align:middle;margin-right:4px;display:inline;opacity:0.9");
+  const mark = imp(
+    "color:#8a8a8a;font-size:11px;font-weight:700;letter-spacing:0.02em;vertical-align:middle;display:inline",
+  );
+  const img = imp(
+    "width:12px;height:12px;border-radius:2px;vertical-align:middle;margin-right:4px;display:inline;opacity:0.9",
+  );
   return [
     `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="${imp("width:100%;display:table;visibility:visible;opacity:1;height:auto;background:transparent")}"><tr><td style="${td}">`,
     `<a href="https://www.unitpost.com?utm_source=email_footer&utm_medium=powered_by" target="_blank" style="${a}">`,

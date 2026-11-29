@@ -48,7 +48,9 @@ function layoutWidths(html: string): (number | null)[] {
     const widths: number[] = [];
     const attr = t.match(/\swidth\s*=\s*["']?(\d{3,4})(?:px)?["']?(?=[\s>/])/i);
     if (attr) widths.push(Number(attr[1]));
-    for (const m of styleOf(t).matchAll(/(?:^|[;\s])(?:max-)?width\s*:\s*(\d+(?:\.\d+)?)(px|r?em)\b/gi)) {
+    for (const m of styleOf(t).matchAll(
+      /(?:^|[;\s])(?:max-)?width\s*:\s*(\d+(?:\.\d+)?)(px|r?em)\b/gi,
+    )) {
       const n = Number(m[1]);
       widths.push(Math.round(m[2]!.toLowerCase() === "px" ? n : n * 16));
     }
@@ -71,7 +73,9 @@ export function detectHtmlLayoutWidth(html: string): number | null {
 function toHex(value: string): string | null {
   const v = value.trim();
   if (HEX.test(v)) return v.toLowerCase();
-  const rgb = v.match(/^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/i);
+  const rgb = v.match(
+    /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/i,
+  );
   if (!rgb) return null;
   if (rgb[4] !== undefined && rgb[4] !== "1" && rgb[4] !== "100%") return null;
   const parts = [rgb[1], rgb[2], rgb[3]].map(Number);
@@ -88,7 +92,9 @@ export function detectHtmlBackground(html: string): string | null {
   const body = stripNonLayout(html);
   const pick = (tag: string | undefined): string | null => {
     if (!tag) return null;
-    const fromCss = styleOf(tag).match(/(?:^|[;\s])background(?:-color)?\s*:\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]*\))/i)?.[1];
+    const fromCss = styleOf(tag).match(
+      /(?:^|[;\s])background(?:-color)?\s*:\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]*\))/i,
+    )?.[1];
     const fromAttr = tag.match(/\sbgcolor\s*=\s*["']?(#[0-9a-f]{3,8})\b/i)?.[1];
     return (fromCss && toHex(fromCss)) || (fromAttr && toHex(fromAttr)) || null;
   };
@@ -127,7 +133,9 @@ export function importedHtmlThemeOverrides(html: string): Partial<Theme> | null 
     bodyPadding: 0,
     bodyPaddingSides: undefined,
     bodyRadius: 0,
-    ...(width ? { contentWidth: Math.min(MAX_IMPORTED_WIDTH, width + (wrapped ? GUTTER : 0)) } : {}),
+    ...(width
+      ? { contentWidth: Math.min(MAX_IMPORTED_WIDTH, width + (wrapped ? GUTTER : 0)) }
+      : {}),
     // Paper and backdrop both take the email's backdrop, so the shell is
     // invisible around it.
     ...(background ? { backgroundColor: background, bodyColor: background } : {}),
@@ -141,16 +149,28 @@ export function isImportedWholeEmail(doc: Pick<EmailDocument, "blocks">): boolea
 
 function wholeEmailHtml(doc: Pick<EmailDocument, "blocks">): string | null {
   const [only, ...rest] = doc.blocks;
-  return rest.length === 0 && only?.type === "html" && isWholeEmailHtml(only.html) ? only.html : null;
+  return rest.length === 0 && only?.type === "html" && isWholeEmailHtml(only.html)
+    ? only.html
+    : null;
 }
 
-const FIT_KEYS = ["contentWidth", "bodyPadding", "bodyRadius", "backgroundColor", "bodyColor"] as const;
+const FIT_KEYS = [
+  "contentWidth",
+  "bodyPadding",
+  "bodyRadius",
+  "backgroundColor",
+  "bodyColor",
+] as const;
 const SHAPE_KEYS = ["contentWidth", "bodyPadding", "bodyRadius"] as const;
 
 // A body border is never part of the fit, so a shell that has one doesn't
 // carry it (border-less documents: unchanged).
 function carries(theme: Theme, fit: Partial<Theme>, keys: readonly (keyof Theme)[]): boolean {
-  return !theme.bodyPaddingSides && !theme.bodyBorder && keys.every((k) => !(k in fit) || theme[k] === fit[k]);
+  return (
+    !theme.bodyPaddingSides &&
+    !theme.bodyBorder &&
+    keys.every((k) => !(k in fit) || theme[k] === fit[k])
+  );
 }
 
 type Fittable = Pick<EmailDocument, "blocks" | "theme">;
@@ -186,7 +206,9 @@ export function fitImportedHtml<T extends Fittable>(next: T, previous?: Fittable
     // Untouched auto-fit, colors included (same session as the paste): a
     // different email pasted over it is a new import — fit it fully.
     if (carries(previous.theme, prevFit, FIT_KEYS)) {
-      return carries(next.theme, fit, FIT_KEYS) ? next : { ...next, theme: { ...next.theme, ...fit } };
+      return carries(next.theme, fit, FIT_KEYS)
+        ? next
+        : { ...next, theme: { ...next.theme, ...fit } };
     }
     if (!carries(previous.theme, prevFit, SHAPE_KEYS)) return next;
     if (fit.contentWidth === undefined || fit.contentWidth === next.theme.contentWidth) return next;
@@ -205,7 +227,8 @@ export function fitImportedHtml<T extends Fittable>(next: T, previous?: Fittable
  */
 export function widenThemeToFit(doc: Fittable, needed: number): Theme {
   const theme = doc.theme;
-  const clamp = (n: number) => Math.min(MAX_IMPORTED_WIDTH, Math.max(MIN_LAYOUT_WIDTH, Math.round(n)));
+  const clamp = (n: number) =>
+    Math.min(MAX_IMPORTED_WIDTH, Math.max(MIN_LAYOUT_WIDTH, Math.round(n)));
   const html = wholeEmailHtml(doc);
   const fit = html === null ? null : importedHtmlThemeOverrides(html);
   const steppedAside = theme.bodyRadius === 0 && theme.bodyPadding === 0 && !theme.bodyPaddingSides;

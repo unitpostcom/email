@@ -27,7 +27,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..", "..");
 const out = join(repo, "apps", "web", "public", "email-assets");
 const require = createRequire(import.meta.url);
-const lucideDir = join(dirname(require.resolve("lucide-react/package.json")), "dist", "esm", "icons");
+const lucideDir = join(
+  dirname(require.resolve("lucide-react/package.json")),
+  "dist",
+  "esm",
+  "icons",
+);
 
 type IconNode = [string, Record<string, string>][];
 async function iconNode(name: string): Promise<IconNode> {
@@ -36,14 +41,22 @@ async function iconNode(name: string): Promise<IconNode> {
   if (mod.__iconData) return mod.__iconData.node;
   // An alias (circle-help → circle-question-mark) re-exports only the
   // component; read the icon it points at.
-  const target = /export \{ default \} from '\.\/([\w-]+)\.mjs'/.exec(readFileSync(file, "utf8"))?.[1];
+  const target = /export \{ default \} from '\.\/([\w-]+)\.mjs'/.exec(
+    readFileSync(file, "utf8"),
+  )?.[1];
   if (!target) throw new Error(`lucide-react has no icon data for "${name}"`);
   return iconNode(target);
 }
 
 function svg(node: IconNode, color: string, px: number): string {
   const kids = node
-    .map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).filter(([k]) => k !== "key").map(([k, v]) => `${k}="${v}"`).join(" ")}/>`)
+    .map(
+      ([tag, attrs]) =>
+        `<${tag} ${Object.entries(attrs)
+          .filter(([k]) => k !== "key")
+          .map(([k, v]) => `${k}="${v}"`)
+          .join(" ")}/>`,
+    )
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${kids}</svg>`;
 }
@@ -54,13 +67,18 @@ const PLACEHOLDER_ICON = "#a1a1aa";
 
 function iconHtml(node: IconNode, variant: EmailIconVariant): string {
   const size = EMAIL_ICON_SIZE[variant];
-  if (variant === "ink" || variant === "white") return svg(node, variant === "ink" ? INK : "#ffffff", size);
+  if (variant === "ink" || variant === "white")
+    return svg(node, variant === "ink" ? INK : "#ffffff", size);
   const bg = variant === "soft" ? CHIP_LIGHT : INK;
   const fg = variant === "soft" ? INK : "#ffffff";
   return `<div style="width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.3)}px;background:${bg};display:flex;align-items:center;justify-content:center">${svg(node, fg, Math.round(size * 0.5))}</div>`;
 }
 
-function placeholderHtml(name: keyof typeof EMAIL_PLACEHOLDERS, node: IconNode, person: IconNode): string {
+function placeholderHtml(
+  name: keyof typeof EMAIL_PLACEHOLDERS,
+  node: IconNode,
+  person: IconNode,
+): string {
   const { width, height } = EMAIL_PLACEHOLDERS[name];
   const w = width / 2;
   const h = height / 2;
@@ -71,9 +89,13 @@ function placeholderHtml(name: keyof typeof EMAIL_PLACEHOLDERS, node: IconNode, 
 
 // CHROMIUM_PATH: a Chromium other than the one the repo's playwright
 // expects (e.g. a cloud session's preinstalled browser).
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const browser = await chromium.launch(
+  process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
+);
 const page = await browser.newPage({ deviceScaleFactor: 2 });
-await page.setContent(`<body style="margin:0;background:transparent"><div id="s" style="display:inline-block"></div></body>`);
+await page.setContent(
+  `<body style="margin:0;background:transparent"><div id="s" style="display:inline-block"></div></body>`,
+);
 const stage = page.locator("#s");
 
 const force = process.argv.includes("--force");
@@ -100,7 +122,10 @@ for (const name of Object.keys(EMAIL_ICONS)) {
 const imageGlyph = await iconNode("image");
 const userGlyph = await iconNode("user");
 for (const name of Object.keys(EMAIL_PLACEHOLDERS) as (keyof typeof EMAIL_PLACEHOLDERS)[]) {
-  await shoot(placeholderHtml(name, imageGlyph, userGlyph), join(out, "placeholders", `${name}.png`));
+  await shoot(
+    placeholderHtml(name, imageGlyph, userGlyph),
+    join(out, "placeholders", `${name}.png`),
+  );
   n++;
 }
 await browser.close();

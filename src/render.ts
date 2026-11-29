@@ -22,7 +22,15 @@ import type {
   Theme,
 } from "./schema";
 import { STYLE_TOKENS, isBuiltInContactField } from "./schema";
-import { cssValue, escapeHtml, inlineStyle, interpolate, isNullBackground, renderText, renderInlineRuns } from "./util";
+import {
+  cssValue,
+  escapeHtml,
+  inlineStyle,
+  interpolate,
+  isNullBackground,
+  renderText,
+  renderInlineRuns,
+} from "./util";
 import { sanitizeEmailHtml, safeUrl, safeImageUrl } from "./sanitize";
 import { compileClasses, rulesToCss, type CssRule } from "./tw-compile";
 import { resolveHtmlImageSrcs, resolveImageSrc } from "./library-image-url";
@@ -151,11 +159,32 @@ const CUSTOM_BG_DECL_RE = /^\s*(background(?:-color|-image)?)\s*:\s*(.*?)\s*(!im
 // Image: a url()/gradient()/image-set() layer, or none. Colour: the one token
 // that is neither an image, a repeat/position/size/attachment/box keyword nor
 // a length. Unset parts are the shorthand's initial values: transparent, none.
-const BG_IMAGE_FN_RE = /^(?:url|(?:repeating-)?(?:linear|radial|conic)-gradient|image-set|-webkit-[a-z-]+)\(/i;
+const BG_IMAGE_FN_RE =
+  /^(?:url|(?:repeating-)?(?:linear|radial|conic)-gradient|image-set|-webkit-[a-z-]+)\(/i;
 const BG_KEYWORDS = new Set([
-  "none", "repeat", "no-repeat", "repeat-x", "repeat-y", "space", "round", "scroll", "fixed", "local",
-  "top", "bottom", "left", "right", "center", "auto", "cover", "contain",
-  "border-box", "padding-box", "content-box", "text", "/",
+  "none",
+  "repeat",
+  "no-repeat",
+  "repeat-x",
+  "repeat-y",
+  "space",
+  "round",
+  "scroll",
+  "fixed",
+  "local",
+  "top",
+  "bottom",
+  "left",
+  "right",
+  "center",
+  "auto",
+  "cover",
+  "contain",
+  "border-box",
+  "padding-box",
+  "content-box",
+  "text",
+  "/",
 ]);
 function splitBackgroundShorthand(value: string): { color?: string; image?: string } {
   const tokens: string[] = [];
@@ -174,7 +203,12 @@ function splitBackgroundShorthand(value: string): { color?: string; image?: stri
   for (const t of tokens) {
     const lower = t.toLowerCase();
     if (BG_IMAGE_FN_RE.test(t)) out.image = t;
-    else if (BG_KEYWORDS.has(lower) || /^-?[\d.]+(?:[a-z%]+)?$/.test(lower) || lower.startsWith("/")) continue;
+    else if (
+      BG_KEYWORDS.has(lower) ||
+      /^-?[\d.]+(?:[a-z%]+)?$/.test(lower) ||
+      lower.startsWith("/")
+    )
+      continue;
     else out.color = t;
   }
   return out;
@@ -192,8 +226,14 @@ function paintsOwnBackground(
 ): boolean {
   const inline = block.className ? compileClasses(block.className, ctx.theme).inline : {};
   type Layer = { value: string | undefined; important: boolean };
-  const color: Layer = { value: inline["background-color"] == null ? undefined : String(inline["background-color"]), important: false };
-  const image: Layer = { value: inline["background-image"] == null ? undefined : String(inline["background-image"]), important: false };
+  const color: Layer = {
+    value: inline["background-color"] == null ? undefined : String(inline["background-color"]),
+    important: false,
+  };
+  const image: Layer = {
+    value: inline["background-image"] == null ? undefined : String(inline["background-image"]),
+    important: false,
+  };
   if (block.backgroundColor) color.value = block.backgroundColor;
   const set = (layer: Layer, value: string | undefined, important: boolean) => {
     if (layer.important && !important) return;
@@ -220,10 +260,18 @@ function paintsOwnBackground(
 // Children of a container with its own background render "off surface".
 function surfaceCtx(
   ctx: RenderCtx,
-  block: { backgroundColor?: string | null; className?: string; customCss?: string | null; backgroundImage?: unknown },
+  block: {
+    backgroundColor?: string | null;
+    className?: string;
+    customCss?: string | null;
+    backgroundImage?: unknown;
+  },
 ): RenderCtx {
   if (!ctx.dark || ctx.offSurface) return ctx;
-  const ownBg = paintsOwnBackground(ctx, block) || CONDITIONAL_BG_RE.test(block.className ?? "") || Boolean(block.backgroundImage);
+  const ownBg =
+    paintsOwnBackground(ctx, block) ||
+    CONDITIONAL_BG_RE.test(block.className ?? "") ||
+    Boolean(block.backgroundImage);
   return ownBg ? { ...ctx, offSurface: true } : ctx;
 }
 
@@ -248,7 +296,7 @@ function isEffectivelyEmpty(html: string): boolean {
 // 2026-10-09). Tags around the text are kept.
 const SEP = String.raw`(?:\s|&nbsp;)*[·|•](?:\s|&nbsp;)*`;
 const LEADING_SEP = new RegExp(`^((?:<[^>]+>)*)${SEP}`);
-const TRAILING_SEP = new RegExp(`${SEP}((?:<\/[^>]+>)*)$`);
+const TRAILING_SEP = new RegExp(`${SEP}((?:</[^>]+>)*)$`);
 export function trimDanglingSeparators(html: string): string {
   return html.trim().replace(LEADING_SEP, "$1").replace(TRAILING_SEP, "$1");
 }
@@ -306,7 +354,9 @@ function composeStyle(
     themeTextColor != null &&
     merged.color === themeTextColor &&
     !/(^|;)\s*color\s*:/i.test(customCss ?? "");
-  const classes = [extraClass, compiled.className, themeText ? darkTextClass(ctx) : undefined].filter(Boolean).join(" ");
+  const classes = [extraClass, compiled.className, themeText ? darkTextClass(ctx) : undefined]
+    .filter(Boolean)
+    .join(" ");
   const classAttr = classes ? ` class="${classes}"` : "";
   return { style, classAttr, themeText };
 }
@@ -318,7 +368,10 @@ function composeStyle(
 // `color:red" onmouseover="…` used to add an event handler (2026-10-13).
 function withCustom(base: string, customCss?: string): string {
   if (!customCss || !customCss.trim()) return base;
-  const extra = customCss.replace(/["<>{}\\]/g, "").trim().replace(/;?\s*$/, "");
+  const extra = customCss
+    .replace(/["<>{}\\]/g, "")
+    .trim()
+    .replace(/;?\s*$/, "");
   if (!extra) return base;
   return base ? `${base};${extra}` : extra;
 }
@@ -338,13 +391,9 @@ function sidesToCss(s: Side): string {
 // Effective margin CSS value for a block. Uses `margin` per-side if set, else
 // the legacy `marginBottom` (bottom-only). Returns undefined when there's no
 // spacing to emit (so inlineStyle drops it).
-function resolveMargin(block: {
-  margin?: Side;
-  marginBottom?: number;
-}): string | undefined {
+function resolveMargin(block: { margin?: Side; marginBottom?: number }): string | undefined {
   if (block.margin && hasAnySide(block.margin)) return sidesToCss(block.margin);
-  if (typeof block.marginBottom === "number")
-    return `0 0 ${block.marginBottom}px 0`;
+  if (typeof block.marginBottom === "number") return `0 0 ${block.marginBottom}px 0`;
   return undefined;
 }
 
@@ -355,8 +404,7 @@ function resolvePadding(block: {
   paddingX?: number;
   paddingY?: number;
 }): string | undefined {
-  if (block.padding && hasAnySide(block.padding))
-    return sidesToCss(block.padding);
+  if (block.padding && hasAnySide(block.padding)) return sidesToCss(block.padding);
   if (typeof block.paddingX === "number" || typeof block.paddingY === "number")
     return `${block.paddingY ?? 0}px ${block.paddingX ?? 0}px`;
   return undefined;
@@ -375,9 +423,7 @@ export function resolveBodyPadding(theme: {
 }
 
 function hasAnySide(s: Side): boolean {
-  return (
-    s.top != null || s.right != null || s.bottom != null || s.left != null
-  );
+  return s.top != null || s.right != null || s.bottom != null || s.left != null;
 }
 
 // Border object → CSS declarations, emitted ONLY when a positive width is set
@@ -386,12 +432,14 @@ function hasAnySide(s: Side): boolean {
 // own element while images map it onto the existing `borderRadius` field. All
 // returned values are `undefined` when not set, so existing blocks (no `border`)
 // render byte-identically.
-type BorderLike = {
-  width?: number;
-  style?: "solid" | "dashed" | "dotted";
-  color?: string;
-  radius?: number;
-} | undefined;
+type BorderLike =
+  | {
+      width?: number;
+      style?: "solid" | "dashed" | "dotted";
+      color?: string;
+      radius?: number;
+    }
+  | undefined;
 
 function resolveBorder(border: BorderLike): {
   border?: string;
@@ -400,9 +448,7 @@ function resolveBorder(border: BorderLike): {
   if (!border) return {};
   const out: { border?: string; "border-radius"?: string } = {};
   if (border.width && border.width > 0) {
-    out.border = `${border.width}px ${border.style ?? "solid"} ${
-      border.color ?? "#e4e4e7"
-    }`;
+    out.border = `${border.width}px ${border.style ?? "solid"} ${border.color ?? "#e4e4e7"}`;
   }
   if (border.radius && border.radius > 0) {
     out["border-radius"] = `${border.radius}px`;
@@ -415,7 +461,10 @@ function renderLeaf(block: LeafBlock, outer: RenderCtx): string {
   // is its own surface, like a section: its copy and links keep their colours
   // in dark mode (verifier on #1056: a white Text block's default text was
   // recoloured near-white).
-  const ctx = surfaceCtx(outer, block as { backgroundColor?: string | null; className?: string; customCss?: string | null });
+  const ctx = surfaceCtx(
+    outer,
+    block as { backgroundColor?: string | null; className?: string; customCss?: string | null },
+  );
   switch (block.type) {
     case "text":
       return renderTextBlock(block, ctx);
@@ -452,8 +501,7 @@ function renderTextBlock(block: TextBlock, ctx: RenderCtx): string {
       color: block.color,
       "font-size": `${block.fontSize}px`,
       "line-height": block.lineHeight ?? STYLE_TOKENS.bodyLineHeight,
-      "letter-spacing":
-        block.letterSpacing != null ? `${block.letterSpacing}px` : undefined,
+      "letter-spacing": block.letterSpacing != null ? `${block.letterSpacing}px` : undefined,
       "font-weight": block.fontWeight,
       "text-align": block.align,
       "font-family": block.fontFamily,
@@ -467,7 +515,13 @@ function renderTextBlock(block: TextBlock, ctx: RenderCtx): string {
   );
   const resolved =
     block.content && block.content.length
-      ? renderInlineRuns(block.content, ctx.vars, ctx.theme.linkColor, darkLinkClass(ctx), onBackground(ctx, themeText))
+      ? renderInlineRuns(
+          block.content,
+          ctx.vars,
+          ctx.theme.linkColor,
+          darkLinkClass(ctx),
+          onBackground(ctx, themeText),
+        )
       : renderText(block.text, ctx.vars).replace(/\n/g, "<br />");
   // Footer band only: a company line with one side empty ("Acme · " when no
   // postal address is set) loses its dangling separator.
@@ -489,8 +543,7 @@ function renderHeadingBlock(block: HeadingBlock, ctx: RenderCtx): string {
       color: block.color,
       "font-size": `${block.fontSize ?? STYLE_TOKENS.headingSize[block.level]}px`,
       "line-height": block.lineHeight ?? STYLE_TOKENS.headingLineHeight,
-      "letter-spacing":
-        block.letterSpacing != null ? `${block.letterSpacing}px` : undefined,
+      "letter-spacing": block.letterSpacing != null ? `${block.letterSpacing}px` : undefined,
       "font-weight": block.fontWeight,
       "text-align": block.align,
       "font-family": block.fontFamily,
@@ -506,7 +559,13 @@ function renderHeadingBlock(block: HeadingBlock, ctx: RenderCtx): string {
   const tag = `h${block.level}`;
   const inner =
     block.content && block.content.length
-      ? renderInlineRuns(block.content, ctx.vars, ctx.theme.linkColor, darkLinkClass(ctx), onBackground(ctx, themeText))
+      ? renderInlineRuns(
+          block.content,
+          ctx.vars,
+          ctx.theme.linkColor,
+          darkLinkClass(ctx),
+          onBackground(ctx, themeText),
+        )
       : renderText(block.text, ctx.vars).replace(/\n/g, "<br />");
   return `<${tag}${idAttr(block.id, ctx)}${classAttr} style="${style}">${inner}</${tag}>`;
 }
@@ -538,7 +597,13 @@ function renderListBlock(block: ListBlock, ctx: RenderCtx): string {
     .map((item) => {
       const inner =
         item.content && item.content.length
-          ? renderInlineRuns(item.content, ctx.vars, ctx.theme.linkColor, darkLinkClass(ctx), onBackground(ctx, themeText))
+          ? renderInlineRuns(
+              item.content,
+              ctx.vars,
+              ctx.theme.linkColor,
+              darkLinkClass(ctx),
+              onBackground(ctx, themeText),
+            )
           : renderText(item.text, ctx.vars).replace(/\n/g, "<br />");
       return `<li style="margin:0 0 4px 0;">${inner.trim() === "" ? "&nbsp;" : inner}</li>`;
     })
@@ -583,7 +648,9 @@ function renderButtonBlock(block: ButtonBlock, ctx: RenderCtx): string {
     `<tr><td style="${cellStyle}" align="center">`,
     `<a href="${href}" target="_blank" style="${linkStyle}">${renderText(block.text, ctx.vars)}</a>`,
     `</td></tr></table>`,
-    ctx.buttonLinkFallback && href && href !== "#" ? buttonLinkFallback(href, block.align, ctx) : "",
+    ctx.buttonLinkFallback && href && href !== "#"
+      ? buttonLinkFallback(href, block.align, ctx)
+      : "",
     `</div>`,
   ].join("");
 }
@@ -641,7 +708,9 @@ function renderImageBlock(block: ImageBlock, ctx: RenderCtx): string {
     ...(hasHeight ? { height: `${block.height}px` } : {}),
     ...(block.backgroundColor ? { "background-color": block.backgroundColor } : {}),
     ...(borderCss.border ? { border: borderCss.border } : {}),
-    ...(block.borderRadius ? { "border-radius": `${block.borderRadius}px`, overflow: "hidden" } : {}),
+    ...(block.borderRadius
+      ? { "border-radius": `${block.borderRadius}px`, overflow: "hidden" }
+      : {}),
     "line-height": "0",
   });
   const imgStyle = inlineStyle({
@@ -661,10 +730,7 @@ function renderImageBlock(block: ImageBlock, ctx: RenderCtx): string {
   // base before sanitizing. Absolute URLs, `{{variables}}`, and external CDNs
   // pass through unchanged. Variable interpolation runs first so a `{{var}}`
   // that expands to a relative path is still resolved.
-  const resolvedSrc = resolveImageSrc(
-    interpolate(block.src, ctx.vars),
-    ctx.assetBaseUrl,
-  );
+  const resolvedSrc = resolveImageSrc(interpolate(block.src, ctx.vars), ctx.assetBaseUrl);
   const imgTag = (src: string) =>
     `<img src="${escapeHtml(safeImageUrl(src))}" alt="${renderText(block.alt, ctx.vars)}"${widthAttr}${heightAttr} style="${imgStyle}" />`;
   let frame = `<span style="${frameStyle}">${imgTag(resolvedSrc)}</span>`;
@@ -798,8 +864,7 @@ function renderHtmlBlock(block: HtmlBlock, ctx: RenderCtx): string {
     block.className,
     {
       margin: marginCss && marginCss !== "0 0 0px 0" ? marginCss : undefined,
-      padding:
-        paddingCss && paddingCss !== "0px 0px 0px 0px" ? paddingCss : undefined,
+      padding: paddingCss && paddingCss !== "0px 0px 0px 0px" ? paddingCss : undefined,
     },
     block.customCss,
   );
@@ -814,7 +879,11 @@ function renderMarkdownBlock(block: MarkdownBlock, ctx: RenderCtx): string {
   // template's HTML is unchanged without dark mode; `themeColor` tells dark
   // mode it's the theme's, so Markdown no longer keeps near-black text on the
   // dark card (verifier on #1056).
-  const { style: wrapStyle, classAttr, themeText } = composeStyle(
+  const {
+    style: wrapStyle,
+    classAttr,
+    themeText,
+  } = composeStyle(
     ctx,
     block.className,
     {
@@ -833,7 +902,12 @@ function renderMarkdownBlock(block: MarkdownBlock, ctx: RenderCtx): string {
   );
   // Interpolate variables BEFORE markdown compilation so values participate in
   // formatting; the compiler escapes all literal text internally.
-  const html = compileMarkdown(interpolate(block.markdown, ctx.vars), ctx.theme, darkLinkClass(ctx), onBackground(ctx, themeText));
+  const html = compileMarkdown(
+    interpolate(block.markdown, ctx.vars),
+    ctx.theme,
+    darkLinkClass(ctx),
+    onBackground(ctx, themeText),
+  );
   return `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}">${html}</div>`;
 }
 
@@ -846,7 +920,12 @@ function renderMarkdownBlock(block: MarkdownBlock, ctx: RenderCtx): string {
 // self-contained and Outlook-tolerant. This is NOT a general Markdown engine —
 // it's a predictable subset whose output we fully control.
 // ---------------------------------------------------------------------------
-function compileInline(escaped: string, theme: Theme, linkClass?: string, onBackgroundColor?: string): string {
+function compileInline(
+  escaped: string,
+  theme: Theme,
+  linkClass?: string,
+  onBackgroundColor?: string,
+): string {
   const cls = linkClass ? ` class="${linkClass}"` : "";
   // Inline code keeps its light chip in dark mode, so it keeps light-mode
   // text too, like a highlight (verifier on #1056: near-white on #f4f4f5).
@@ -872,7 +951,12 @@ function compileInline(escaped: string, theme: Theme, linkClass?: string, onBack
   );
 }
 
-function compileMarkdown(src: string, theme: Theme, linkClass?: string, onBackgroundColor?: string): string {
+function compileMarkdown(
+  src: string,
+  theme: Theme,
+  linkClass?: string,
+  onBackgroundColor?: string,
+): string {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
   let listType: "ul" | "ol" | null = null;
@@ -880,7 +964,12 @@ function compileMarkdown(src: string, theme: Theme, linkClass?: string, onBackgr
 
   const flushParagraph = () => {
     if (paragraph.length === 0) return;
-    const text = compileInline(escapeHtml(paragraph.join(" ")), theme, linkClass, onBackgroundColor);
+    const text = compileInline(
+      escapeHtml(paragraph.join(" ")),
+      theme,
+      linkClass,
+      onBackgroundColor,
+    );
     out.push(`<p style="margin:0 0 12px 0;">${text}</p>`);
     paragraph = [];
   };
@@ -920,7 +1009,9 @@ function compileMarkdown(src: string, theme: Theme, linkClass?: string, onBackgr
         out.push(`<${want} style="margin:0 0 12px 0;padding-left:24px;">`);
       }
       const item = (ul ?? ol)![1];
-      out.push(`<li style="margin:0 0 4px 0;">${compileInline(escapeHtml(item), theme, linkClass, onBackgroundColor)}</li>`);
+      out.push(
+        `<li style="margin:0 0 4px 0;">${compileInline(escapeHtml(item), theme, linkClass, onBackgroundColor)}</li>`,
+      );
       continue;
     }
     paragraph.push(line);
@@ -931,14 +1022,13 @@ function compileMarkdown(src: string, theme: Theme, linkClass?: string, onBackgr
 }
 
 function renderSectionChild(child: SectionChild, ctx: RenderCtx): string {
-  return child.type === "section"
-    ? renderSection(child, ctx)
-    : renderLeaf(child, ctx);
+  return child.type === "section" ? renderSection(child, ctx) : renderLeaf(child, ctx);
 }
 
 /** Left + right padding of a container, in px (the per-side box wins, as in resolvePadding). */
 function horizontalPadding(block: { padding?: Side; paddingX?: number }): number {
-  if (block.padding && hasAnySide(block.padding)) return (block.padding.left ?? 0) + (block.padding.right ?? 0);
+  if (block.padding && hasAnySide(block.padding))
+    return (block.padding.left ?? 0) + (block.padding.right ?? 0);
   return 2 * (block.paddingX ?? 0);
 }
 
@@ -1012,7 +1102,9 @@ function renderImageSection(block: SectionBlock, ctx: RenderCtx, url: string): s
       ? `type="tile"`
       : `type="frame"${img.size === "cover" ? ` aspect="atleast"` : img.size === "contain" ? ` aspect="atmost"` : ""} origin="${VML_POSITION[img.position]}" position="${VML_POSITION[img.position]}"`;
   const color = block.backgroundColor ?? ctx.theme.bodyColor;
-  const bgcolorAttr = block.backgroundColor ? ` bgcolor="${escapeHtml(block.backgroundColor)}"` : "";
+  const bgcolorAttr = block.backgroundColor
+    ? ` bgcolor="${escapeHtml(block.backgroundColor)}"`
+    : "";
   return [
     `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">`,
     `<tr><td${idAttr(block.id, ctx)}${classAttr} background="${escapeHtml(url)}"${bgcolorAttr} style="${cellStyle}">`,
@@ -1028,7 +1120,9 @@ function renderImageSection(block: SectionBlock, ctx: RenderCtx, url: string): s
 /** The background picture's resolved, sanitized URL; null when there's none (or it isn't a safe image URL). */
 function sectionBackgroundUrl(block: SectionBlock, ctx: RenderCtx): string | null {
   if (!block.backgroundImage?.src) return null;
-  const url = safeImageUrl(resolveImageSrc(interpolate(block.backgroundImage.src, ctx.vars), ctx.assetBaseUrl));
+  const url = safeImageUrl(
+    resolveImageSrc(interpolate(block.backgroundImage.src, ctx.vars), ctx.assetBaseUrl),
+  );
   return url && url !== "#" && url !== "about:blank" ? url : null;
 }
 
@@ -1059,9 +1153,7 @@ function renderSection(block: SectionBlock, ctx: RenderCtx): string {
       .map((c) => renderSectionChild(c, childCtx))
       .filter((html) => html.trim().length > 0);
     const inner = rendered
-      .map((html, i) =>
-        i === rendered.length - 1 ? stripTrailingBottomMargin(html) : html,
-      )
+      .map((html, i) => (i === rendered.length - 1 ? stripTrailingBottomMargin(html) : html))
       .join("\n");
     return [
       `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">`,
@@ -1070,9 +1162,7 @@ function renderSection(block: SectionBlock, ctx: RenderCtx): string {
       `</td></tr></table>`,
     ].join("");
   }
-  const inner = block.children
-    .map((c) => renderSectionChild(c, childCtx))
-    .join("\n");
+  const inner = block.children.map((c) => renderSectionChild(c, childCtx)).join("\n");
   return [
     `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">`,
     `<tr><td${idAttr(block.id, ctx)}${classAttr} style="${cellStyle}">`,
@@ -1128,7 +1218,9 @@ function renderColumn(block: ColumnBlock, ctx: RenderCtx): string {
     block.customCss,
     "ee-col",
   );
-  const inner = block.children.map((c) => renderLeaf(c, narrowed(surfaceCtx(ctx, block), horizontalPadding(block)))).join("\n");
+  const inner = block.children
+    .map((c) => renderLeaf(c, narrowed(surfaceCtx(ctx, block), horizontalPadding(block))))
+    .join("\n");
   // Empty columns still render their <td> so the row keeps its shape.
   return `<td${classAttr} width="${block.width}%" valign="top"${idAttr(block.id, ctx)} style="${cellStyle}">${inner || "&nbsp;"}</td>`;
 }
@@ -1165,7 +1257,13 @@ function renderRow(block: RowBlock, ctx: RenderCtx): string {
   // Columns share what's left after the inset, the row's padding and the gaps (for VML sizing only).
   const inset = block.insetX ?? 0;
   const rowCtx = surfaceCtx(ctx, block);
-  const inner = Math.max(0, (ctx.width ?? ctx.theme.contentWidth) - 2 * inset - horizontalPadding(block) - gap * Math.max(0, block.columns.length - 1));
+  const inner = Math.max(
+    0,
+    (ctx.width ?? ctx.theme.contentWidth) -
+      2 * inset -
+      horizontalPadding(block) -
+      gap * Math.max(0, block.columns.length - 1),
+  );
   const cols =
     block.columns
       .map((c) => renderColumn(c, { ...rowCtx, width: Math.round((inner * c.width) / 100) }))
@@ -1231,8 +1329,7 @@ function dedupeRules(rules: CssRule[]): CssRule[] {
 function previewSpan(previewText: string, vars: Vars): string {
   if (!previewText.trim()) return "";
   const text = renderText(previewText, vars);
-  const style =
-    "display:none;overflow:hidden;line-height:1px;opacity:0;max-height:0;max-width:0;";
+  const style = "display:none;overflow:hidden;line-height:1px;opacity:0;max-height:0;max-width:0;";
   const filler = "&#847;&zwnj;&nbsp;".repeat(60);
   return `<div data-unitpost-preheader="true" style="${style}">${text}${filler}</div>`;
 }
@@ -1254,8 +1351,7 @@ function needsUnsubscribeFooter(doc: EmailDocument): boolean {
 // so this fallback ships a working link + a company line only when set.
 function defaultFooterHtml(theme: Theme, vars: Vars): string {
   const address = interpolate("{{company_address}}", vars).trim();
-  const addressLine =
-    address && !/^\{\{/.test(address) ? `<br />${escapeHtml(address)}` : "";
+  const addressLine = address && !/^\{\{/.test(address) ? `<br />${escapeHtml(address)}` : "";
   const unsubUrl = safeUrl(interpolate("{{unsubscribe_url}}", vars));
   return [
     `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0"><tr><td style="padding:24px;text-align:center;font-family:${cssValue(theme.fontFamily)};font-size:12px;color:#9ca3af;line-height:1.5;">`,
@@ -1308,8 +1404,7 @@ export function fragmentHasUnsubscribeLink(fragment: ComponentFragment): boolean
   };
   const scanNode = (b: Block | SectionChild) => {
     if (b.type === "section") b.children.forEach(scanNode);
-    else if (b.type === "row")
-      b.columns.forEach((col) => col.children.forEach(scanLeaf));
+    else if (b.type === "row") b.columns.forEach((col) => col.children.forEach(scanLeaf));
     else scanLeaf(b);
   };
   fragment.blocks.forEach(scanNode);
@@ -1356,7 +1451,11 @@ export function renderToHtml(
     // frame would follow the author's OS theme mid-edit).
     dark: !options.editor && darkModeEnabled(theme),
     // The card's inner width (for VML sizing only).
-    width: theme.contentWidth - (theme.bodyPaddingSides && hasAnySide(theme.bodyPaddingSides) ? (theme.bodyPaddingSides.left ?? 0) + (theme.bodyPaddingSides.right ?? 0) : 2 * (theme.bodyPadding ?? 0)),
+    width:
+      theme.contentWidth -
+      (theme.bodyPaddingSides && hasAnySide(theme.bodyPaddingSides)
+        ? (theme.bodyPaddingSides.left ?? 0) + (theme.bodyPaddingSides.right ?? 0)
+        : 2 * (theme.bodyPadding ?? 0)),
   };
   const body = doc.blocks.map((b) => renderBlock(b, ctx)).join("\n");
 
@@ -1408,9 +1507,7 @@ export function renderToHtml(
             border: `${bodyBorder!.width}px ${bodyBorder!.style ?? "solid"} ${bodyBorder!.color ?? STYLE_TOKENS.bodyBorderColor}`,
           }
         : {}),
-      ...(hasRadius
-        ? { "border-radius": `${theme.bodyRadius}px`, overflow: "hidden" }
-        : {}),
+      ...(hasRadius ? { "border-radius": `${theme.bodyRadius}px`, overflow: "hidden" } : {}),
     }),
     undefined,
   );
@@ -1450,9 +1547,7 @@ export function renderToHtml(
   };
   const footer = needsUnsubscribeFooter(doc)
     ? options.marketingFooter && options.marketingFooter.blocks.length > 0
-      ? options.marketingFooter.blocks
-          .map((b) => renderBlock(b, footerCtx))
-          .join("\n")
+      ? options.marketingFooter.blocks.map((b) => renderBlock(b, footerCtx)).join("\n")
       : defaultFooterHtml(theme, footerCtx.vars)
     : "";
 
@@ -1461,8 +1556,7 @@ export function renderToHtml(
   // plan entitlement + stored preference) asked for it. On marketing emails it sits
   // just below the compliance footer; on transactional it's the only appended
   // band, so it reads as a clean, bare pill under the body.
-  const poweredBy =
-    (options.showPoweredBy ?? false) ? poweredByHtml(theme) : "";
+  const poweredBy = (options.showPoweredBy ?? false) ? poweredByHtml(theme) : "";
 
   // Mobile stacking for columns: only applied where supported (ignored by
   // Outlook, which keeps the table layout — acceptable degradation). In editor
@@ -1670,8 +1764,7 @@ export function collectVariables(
       // (renderImageSection), so its tokens are referenced too.
       scan(b.backgroundImage?.src);
       b.children.forEach(scanNode);
-    }
-    else if (b.type === "row") {
+    } else if (b.type === "row") {
       b.columns.forEach((col) => col.children.forEach(scanLeaf));
     } else scanLeaf(b);
   };
@@ -1790,7 +1883,9 @@ export function resolveVariablesWithContact(
     // their "Hi {{first_name}}" failed every live send (2026-10-13 audit).
     const decl =
       declared.get(name) ??
-      (isBuiltInContactField(name) ? { source: "contact" as const, contactField: name } : undefined);
+      (isBuiltInContactField(name)
+        ? { source: "contact" as const, contactField: name }
+        : undefined);
     // 2. Contact source → pull from the recipient's flattened contact data
     //    (custom-field workspace defaults are already merged in upstream).
     if (decl?.source === "contact") {
@@ -1821,9 +1916,7 @@ export function resolveVariablesWithContact(
 // per-recipient {{unsubscribe_url}} is itself contact-scoped.
 export function documentHasPerRecipientVariables(doc: EmailDocument): boolean {
   const referenced = new Set(collectVariables(doc));
-  const contactScoped = doc.variables.some(
-    (v) => v.source === "contact" && referenced.has(v.name),
-  );
+  const contactScoped = doc.variables.some((v) => v.source === "contact" && referenced.has(v.name));
   if (contactScoped) return true;
   // An undeclared built-in contact field resolves from the contact too
   // (resolveVariablesWithContact), so it personalizes per recipient.
@@ -1831,4 +1924,3 @@ export function documentHasPerRecipientVariables(doc: EmailDocument): boolean {
   // Marketing footer injects a per-recipient {{unsubscribe_url}}.
   return needsUnsubscribeFooter(doc);
 }
-

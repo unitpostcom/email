@@ -15,17 +15,11 @@ import { interpolate, renderText } from "./util";
 // ===========================================================================
 
 test("substitutes a known token with its provided value", () => {
-  assert.equal(
-    interpolate("Hi {{first_name}}", { first_name: "Marie" }),
-    "Hi Marie",
-  );
+  assert.equal(interpolate("Hi {{first_name}}", { first_name: "Marie" }), "Hi Marie");
 });
 
 test("tolerates whitespace inside the braces", () => {
-  assert.equal(
-    interpolate("Hi {{ first_name }}", { first_name: "Marie" }),
-    "Hi Marie",
-  );
+  assert.equal(interpolate("Hi {{ first_name }}", { first_name: "Marie" }), "Hi Marie");
 });
 
 test("leaves an unknown token verbatim (visible, not blank)", () => {
@@ -35,10 +29,7 @@ test("leaves an unknown token verbatim (visible, not blank)", () => {
 test("a provided value overrides — input wins over an empty map default", () => {
   // The map is the resolved set (provided > contact > fallback computed upstream);
   // whatever lands here is what renders.
-  assert.equal(
-    interpolate("{{cta}}", { cta: "Buy now" }),
-    "Buy now",
-  );
+  assert.equal(interpolate("{{cta}}", { cta: "Buy now" }), "Buy now");
 });
 
 test("substitutes multiple distinct tokens in one pass", () => {
@@ -52,10 +43,7 @@ test("substitutes multiple distinct tokens in one pass", () => {
 });
 
 test("dotted token keys resolve (e.g. nested-style names)", () => {
-  assert.equal(
-    interpolate("{{user.name}}", { "user.name": "Ada" }),
-    "Ada",
-  );
+  assert.equal(interpolate("{{user.name}}", { "user.name": "Ada" }), "Ada");
 });
 
 test("renderText interpolates THEN escapes — no HTML injection via a value", () => {

@@ -77,9 +77,7 @@ export function resolvePropDefault(
 ): string | undefined {
   if (prop.default !== undefined) return prop.default;
   if (!prop.defaultKey) return undefined;
-  const defs = (COMPONENT_DEFAULTS as Record<string, Record<string, unknown>>)[
-    doc.blockType
-  ];
+  const defs = (COMPONENT_DEFAULTS as Record<string, Record<string, unknown>>)[doc.blockType];
   const value = defs?.[prop.defaultKey];
   return value === undefined ? undefined : String(value);
 }
@@ -97,13 +95,13 @@ export const COMMON_PROPS: readonly ComponentProp[] = [
     name: "className",
     type: "string",
     description:
-      "Tailwind-style utility classes compiled to inline CSS at render (e.g. \"mt-4 text-zinc-500 sm:hidden\"). Responsive/pseudo variants are hoisted into a <style> block. `class` and `tw` are accepted as aliases in code.",
+      'Tailwind-style utility classes compiled to inline CSS at render (e.g. "mt-4 text-zinc-500 sm:hidden"). Responsive/pseudo variants are hoisted into a <style> block. `class` and `tw` are accepted as aliases in code.',
   },
   {
     name: "custom-css",
     type: "css",
     description:
-      "Extra inline CSS declarations merged onto the block's root element (e.g. \"letter-spacing: 1px; opacity: 0.9\"). Inlined so it survives every client.",
+      'Extra inline CSS declarations merged onto the block\'s root element (e.g. "letter-spacing: 1px; opacity: 0.9"). Inlined so it survives every client.',
   },
 ];
 
@@ -157,7 +155,7 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
         name: "background-image",
         type: "object",
         description:
-          "Optional picture behind the section's content: { src, size: \"cover\" | \"contain\" | \"auto\", position: \"center\" | \"top\" | …, repeat: \"no-repeat\" | \"repeat\" }. Rendered for every client, Outlook included (VML). Always set background-color too: it shows with images off, and text contrast is checked against it.",
+          'Optional picture behind the section\'s content: { src, size: "cover" | "contain" | "auto", position: "center" | "top" | …, repeat: "no-repeat" | "repeat" }. Rendered for every client, Outlook included (VML). Always set background-color too: it shows with images off, and text contrast is checked against it.',
       },
       {
         name: "padding-x",
@@ -296,8 +294,7 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
       {
         name: "font-size",
         type: "number",
-        description:
-          "Font size (px). Overrides the level's default size (28/22/18/16 for H1–H4).",
+        description: "Font size (px). Overrides the level's default size (28/22/18/16 for H1–H4).",
       },
       {
         name: "font-family",
@@ -307,8 +304,7 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
       {
         name: "font-weight",
         type: "string",
-        description:
-          "Font weight (e.g. 400, 600, 700). Overrides the default bold heading weight.",
+        description: "Font weight (e.g. 400, 600, 700). Overrides the default bold heading weight.",
       },
       {
         name: "line-height",
@@ -363,7 +359,7 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
     group: "Content",
     snippet: `<Text>Hi {{first_name}}, thanks for signing up.</Text>`,
     details:
-      "Inner content may include inline HTML for formatting: <strong>, <em>, <u>, <a href>, and <span style> (color / background-color). These round-trip through the visual editor. A pill label (a badge such as \"NEW\" or a date) is a short Text with custom-css=\"display:inline-block; padding:4px 10px; border-radius:999px; background-color:#f5f5f4\"; set text-align on its Column or Section to place it.",
+      'Inner content may include inline HTML for formatting: <strong>, <em>, <u>, <a href>, and <span style> (color / background-color). These round-trip through the visual editor. A pill label (a badge such as "NEW" or a date) is a short Text with custom-css="display:inline-block; padding:4px 10px; border-radius:999px; background-color:#f5f5f4"; set text-align on its Column or Section to place it.',
     props: [
       {
         name: "align",
@@ -544,8 +540,7 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
       {
         name: "backgroundColor",
         type: "color",
-        description:
-          "Frame background shown around the image when “contain” leaves gaps.",
+        description: "Frame background shown around the image when “contain” leaves gaps.",
       },
       {
         name: "borderRadius",
@@ -668,8 +663,7 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
     tag: "Html",
     blockType: "html",
     slug: "html",
-    summary:
-      "A raw HTML escape hatch — pasted markup is preserved verbatim (sanitized).",
+    summary: "A raw HTML escape hatch — pasted markup is preserved verbatim (sanitized).",
     group: "Advanced",
     snippet: `<table role="presentation" width="100%"><tr><td>Custom markup</td></tr></table>`,
     details:
@@ -692,7 +686,8 @@ export const EMAIL_ELEMENT_DOC: DocumentElementDoc = {
   tag: "Email",
   blockType: "document",
   slug: "email",
-  summary: "The document element: wraps the whole email and sets its theme, preview text and category.",
+  summary:
+    "The document element: wraps the whole email and sets its theme, preview text and category.",
   group: "Layout",
   container: true,
   snippet: `<Email background-color="#f5f5f4" body-color="#ffffff" content-width={560} body-radius={16} body-padding={0} category="marketing" preview-text="What we shipped this month">
@@ -703,21 +698,97 @@ export const EMAIL_ELEMENT_DOC: DocumentElementDoc = {
   details:
     "Optional, at most one, and always the outermost element. Its attributes are the page-level settings the Design tab's Page & body panel edits: one parse sets the look along with the blocks, so a branded email is a single write. Without it, the blocks keep the template's current theme.",
   props: [
-    { name: "background-color", type: "color", default: THEME_DEFAULTS.backgroundColor, description: "Page backdrop around the email card." },
-    { name: "body-color", type: "color", default: THEME_DEFAULTS.bodyColor, description: "The email card's background." },
-    { name: "content-width", type: "number", default: String(THEME_DEFAULTS.contentWidth), description: "Card width (px). 560–640 reads best." },
-    { name: "body-padding", type: "number", default: String(THEME_DEFAULTS.bodyPadding), description: "Padding inside the card (px). 0 lets full-width sections reach the edges (they bring their own padding)." },
-    { name: "body-radius", type: "number", default: String(THEME_DEFAULTS.bodyRadius), description: "Card corner radius (px)." },
-    { name: "body-border-width", type: "number", description: "Stroke around the card (px); its corners follow body-radius." },
-    { name: "body-border-style", type: "enum", values: ["solid", "dashed", "dotted"], description: "Stroke style." },
-    { name: "body-border-color", type: "color", default: STYLE_TOKENS.bodyBorderColor, description: "Stroke color." },
-    { name: "font-family", type: "string", default: THEME_DEFAULTS.fontFamily, description: "Default font stack (email-safe fonts, with fallbacks)." },
-    { name: "text-color", type: "color", default: THEME_DEFAULTS.textColor, description: "Default text color." },
-    { name: "link-color", type: "color", default: THEME_DEFAULTS.linkColor, description: "Inline link color." },
-    { name: "dark-mode", type: "enum", values: ["auto", "off"], description: "\"auto\" opts in to dark mode: in mail apps set to dark, the card, its text and its links switch to a dark palette (copy on its own background keeps its colours). \"off\" declares the email light-only. Unset, the email renders as it always has." },
-    { name: "dark-colors", type: "string", description: "The dark palette as an object, e.g. {{ bodyColor: \"#111111\", textColor: \"#f5f5f5\" }} (backgroundColor, bodyColor, textColor, linkColor). Unset colours are derived." },
-    { name: "preview-text", type: "string", description: "Inbox preview text: the snippet shown after the subject." },
-    { name: "category", type: "enum", values: ["transactional", "marketing"], description: "Marketing emails get the managed unsubscribe / postal footer at send — never write it yourself." },
+    {
+      name: "background-color",
+      type: "color",
+      default: THEME_DEFAULTS.backgroundColor,
+      description: "Page backdrop around the email card.",
+    },
+    {
+      name: "body-color",
+      type: "color",
+      default: THEME_DEFAULTS.bodyColor,
+      description: "The email card's background.",
+    },
+    {
+      name: "content-width",
+      type: "number",
+      default: String(THEME_DEFAULTS.contentWidth),
+      description: "Card width (px). 560–640 reads best.",
+    },
+    {
+      name: "body-padding",
+      type: "number",
+      default: String(THEME_DEFAULTS.bodyPadding),
+      description:
+        "Padding inside the card (px). 0 lets full-width sections reach the edges (they bring their own padding).",
+    },
+    {
+      name: "body-radius",
+      type: "number",
+      default: String(THEME_DEFAULTS.bodyRadius),
+      description: "Card corner radius (px).",
+    },
+    {
+      name: "body-border-width",
+      type: "number",
+      description: "Stroke around the card (px); its corners follow body-radius.",
+    },
+    {
+      name: "body-border-style",
+      type: "enum",
+      values: ["solid", "dashed", "dotted"],
+      description: "Stroke style.",
+    },
+    {
+      name: "body-border-color",
+      type: "color",
+      default: STYLE_TOKENS.bodyBorderColor,
+      description: "Stroke color.",
+    },
+    {
+      name: "font-family",
+      type: "string",
+      default: THEME_DEFAULTS.fontFamily,
+      description: "Default font stack (email-safe fonts, with fallbacks).",
+    },
+    {
+      name: "text-color",
+      type: "color",
+      default: THEME_DEFAULTS.textColor,
+      description: "Default text color.",
+    },
+    {
+      name: "link-color",
+      type: "color",
+      default: THEME_DEFAULTS.linkColor,
+      description: "Inline link color.",
+    },
+    {
+      name: "dark-mode",
+      type: "enum",
+      values: ["auto", "off"],
+      description:
+        '"auto" opts in to dark mode: in mail apps set to dark, the card, its text and its links switch to a dark palette (copy on its own background keeps its colours). "off" declares the email light-only. Unset, the email renders as it always has.',
+    },
+    {
+      name: "dark-colors",
+      type: "string",
+      description:
+        'The dark palette as an object, e.g. {{ bodyColor: "#111111", textColor: "#f5f5f5" }} (backgroundColor, bodyColor, textColor, linkColor). Unset colours are derived.',
+    },
+    {
+      name: "preview-text",
+      type: "string",
+      description: "Inbox preview text: the snippet shown after the subject.",
+    },
+    {
+      name: "category",
+      type: "enum",
+      values: ["transactional", "marketing"],
+      description:
+        "Marketing emails get the managed unsubscribe / postal footer at send — never write it yourself.",
+    },
   ],
 };
 
@@ -726,7 +797,10 @@ export const EMAIL_ELEMENT_DOC: DocumentElementDoc = {
  * first, then every block component. The editor's insert pills keep using
  * COMPONENT_CATALOG (there's nothing to insert for <Email>).
  */
-export const DOCUMENTED_COMPONENTS: readonly DocumentedComponent[] = [EMAIL_ELEMENT_DOC, ...COMPONENT_CATALOG];
+export const DOCUMENTED_COMPONENTS: readonly DocumentedComponent[] = [
+  EMAIL_ELEMENT_DOC,
+  ...COMPONENT_CATALOG,
+];
 
 export function getComponentDoc(tag: string): ComponentDoc | undefined {
   const lower = tag.toLowerCase();
@@ -741,13 +815,7 @@ export function getDocumentedComponent(tag: string): DocumentedComponent | undef
 // Stable group order for rendering nav / pill rails.
 // Content (Heading/Text) sits next to Interactive (Button) — those are the
 // blocks almost every send uses. Media and Advanced trail.
-export const COMPONENT_GROUPS = [
-  "Layout",
-  "Content",
-  "Interactive",
-  "Media",
-  "Advanced",
-] as const;
+export const COMPONENT_GROUPS = ["Layout", "Content", "Interactive", "Media", "Advanced"] as const;
 
 // ---------------------------------------------------------------------------
 // Drift guard. The catalog is editorial metadata layered over the schema; this
@@ -768,9 +836,7 @@ export function checkCatalogIntegrity(): string[] {
       );
       continue;
     }
-    const defs = (COMPONENT_DEFAULTS as Record<string, Record<string, unknown>>)[
-      doc.blockType
-    ];
+    const defs = (COMPONENT_DEFAULTS as Record<string, Record<string, unknown>>)[doc.blockType];
     for (const prop of doc.props) {
       if (prop.defaultKey && defs[prop.defaultKey] === undefined) {
         problems.push(

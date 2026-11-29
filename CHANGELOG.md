@@ -2,6 +2,19 @@
 
 Notable changes to `@unitpost/email`. A change to the HTML a published document renders to is a breaking change.
 
+## 0.6.3
+
+Security update of a dependency. **Not breaking:** every document renders byte-for-byte as in 0.6.2 (`golden.json` is unchanged).
+
+- `sanitize-html` is now `^2.18.2` (was `^2.17.5`), which clears the advisories reported against the older range.
+- The source is formatted with oxfmt. No change in behaviour.
+
+## 0.6.2
+
+No change in behaviour. **Not breaking:** every document renders byte-for-byte as in 0.6.1 (`golden.json` is unchanged).
+
+- Internal cleanup from moving the repository's lint to oxlint: unused imports and helpers removed, one regular expression written without a redundant escape (it matches the same text).
+
 ## 0.6.1
 
 Security fixes. **Not breaking:** every document that isn't an attack renders byte-for-byte as in 0.6.0 (`golden.json` is unchanged).

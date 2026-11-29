@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseDocument, normalizeMarketingFooterFragment, MARKETING_FOOTER_BAND_PADDING_Y, type ComponentFragment } from "./schema";
+import {
+  parseDocument,
+  normalizeMarketingFooterFragment,
+  MARKETING_FOOTER_BAND_PADDING_Y,
+  type ComponentFragment,
+} from "./schema";
 import { renderToHtml } from "./render";
 
 // A minimal marketing document with a single text block. The renderer appends
@@ -191,20 +196,18 @@ test("normalizeMarketingFooterFragment heals a padding-less band to the canonica
   const healed = normalizeMarketingFooterFragment(stale);
   const band = healed.blocks[0];
   assert.equal(band.type, "section");
-  assert.equal(
-    band.type === "section" ? band.paddingY : -1,
-    MARKETING_FOOTER_BAND_PADDING_Y,
-  );
+  assert.equal(band.type === "section" ? band.paddingY : -1, MARKETING_FOOTER_BAND_PADDING_Y);
 
   // And the rendered send emits the repaired vertical padding on the band <td>.
   const doc = marketingDoc();
   const staleHtml = renderToHtml(doc, { unsubscribe_url: "https://x" }, { marketingFooter: stale });
   assert.match(staleHtml, /padding:0px 0px/);
-  const healedHtml = renderToHtml(doc, { unsubscribe_url: "https://x" }, { marketingFooter: healed });
-  assert.match(
-    healedHtml,
-    new RegExp(`padding:${MARKETING_FOOTER_BAND_PADDING_Y}px 0px`),
+  const healedHtml = renderToHtml(
+    doc,
+    { unsubscribe_url: "https://x" },
+    { marketingFooter: healed },
   );
+  assert.match(healedHtml, new RegExp(`padding:${MARKETING_FOOTER_BAND_PADDING_Y}px 0px`));
   assert.doesNotMatch(healedHtml, /padding:0px 0px/);
 });
 
@@ -313,8 +316,14 @@ test("stacking media query targets the whole ee-cols table, not bare td.ee-col",
   // anonymous table row — they stay side-by-side. The table + tr must become
   // block-level too, and the gap spacer must be hidden.
   const html = renderToHtml(rowDoc(), {}, {});
-  assert.match(html, /table\.ee-cols, table\.ee-cols > tbody, table\.ee-cols > tbody > tr, table\.ee-cols > tr\{display:block !important;width:100% !important;\}/);
-  assert.match(html, /table\.ee-cols \.ee-col\{display:block !important;width:100% !important;box-sizing:border-box !important;\}/);
+  assert.match(
+    html,
+    /table\.ee-cols, table\.ee-cols > tbody, table\.ee-cols > tbody > tr, table\.ee-cols > tr\{display:block !important;width:100% !important;\}/,
+  );
+  assert.match(
+    html,
+    /table\.ee-cols \.ee-col\{display:block !important;width:100% !important;box-sizing:border-box !important;\}/,
+  );
   assert.match(html, /table\.ee-cols \.ee-gap\{display:none !important;\}/);
 });
 
@@ -336,7 +345,10 @@ test("preview text renders a hidden preheader marked with data-unitpost-preheade
     blocks: [{ type: "text", id: "t1", text: "Hello" }],
   });
   const html = renderToHtml(doc, {}, {});
-  assert.match(html, /<div data-unitpost-preheader="true" style="display:none[^"]*">Get 20% off your next order/);
+  assert.match(
+    html,
+    /<div data-unitpost-preheader="true" style="display:none[^"]*">Get 20% off your next order/,
+  );
 });
 
 test("no preview text emits no preheader element at all", () => {
@@ -348,7 +360,14 @@ test("buttonLinkFallback: a small grey copy-the-link line under each button, off
   const doc = parseDocument({
     version: 5,
     category: "transactional",
-    blocks: [{ type: "button", id: "b", text: "Accept invitation", href: "https://app.example.com/invite/{{token}}" }],
+    blocks: [
+      {
+        type: "button",
+        id: "b",
+        text: "Accept invitation",
+        href: "https://app.example.com/invite/{{token}}",
+      },
+    ],
   });
   const plain = renderToHtml(doc, { token: "t1" });
   assert.doesNotMatch(plain, /Button not working\?/);

@@ -9,8 +9,7 @@ export function normalizeBorderAttrs(
   type: string,
   attrs: Record<string, unknown>,
 ): Record<string, unknown> {
-  const { borderWidth, borderStyle, borderColor, borderRadius, ...rest } =
-    attrs;
+  const { borderWidth, borderStyle, borderColor, borderRadius, ...rest } = attrs;
   if (
     borderWidth === undefined &&
     borderStyle === undefined &&

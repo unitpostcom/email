@@ -17,7 +17,13 @@ export function parseColor(input: string | undefined | null): Rgb | null {
   if (c in NAMED) c = NAMED[c]!;
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c);
   if (hex) {
-    const h = hex[1]!.length === 3 ? hex[1]!.split("").map((x) => x + x).join("") : hex[1]!;
+    const h =
+      hex[1]!.length === 3
+        ? hex[1]!
+            .split("")
+            .map((x) => x + x)
+            .join("")
+        : hex[1]!;
     return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
   }
   const rgb = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/.exec(c);
@@ -26,7 +32,13 @@ export function parseColor(input: string | undefined | null): Rgb | null {
 }
 
 export function toHex(rgb: readonly number[]): string {
-  return `#${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("")}`;
+  return `#${rgb
+    .map((v) =>
+      Math.max(0, Math.min(255, Math.round(v)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
 }
 
 /** Normalise any readable colour to 6-digit hex; unreadable input comes back unchanged. */
@@ -44,11 +56,17 @@ export function relativeLuminance([r, g, b]: Rgb): number {
 }
 
 /** WCAG 2.x contrast ratio (1–21), or null when either colour can't be read. */
-export function contrastRatio(a: string | undefined | null, b: string | undefined | null): number | null {
+export function contrastRatio(
+  a: string | undefined | null,
+  b: string | undefined | null,
+): number | null {
   const ca = parseColor(a);
   const cb = parseColor(b);
   if (!ca || !cb) return null;
-  const [hi, lo] = [relativeLuminance(ca), relativeLuminance(cb)].sort((x, y) => y - x) as [number, number];
+  const [hi, lo] = [relativeLuminance(ca), relativeLuminance(cb)].sort((x, y) => y - x) as [
+    number,
+    number,
+  ];
   return (hi + 0.05) / (lo + 0.05);
 }
 
@@ -110,6 +128,17 @@ export function rotateHue(color: string, degrees: number): string {
   const c = (1 - Math.abs(2 * l - 1)) * s;
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
   const m = l - c / 2;
-  const [r1, g1, b1] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  const [r1, g1, b1] =
+    h < 60
+      ? [c, x, 0]
+      : h < 120
+        ? [x, c, 0]
+        : h < 180
+          ? [0, c, x]
+          : h < 240
+            ? [0, x, c]
+            : h < 300
+              ? [x, 0, c]
+              : [c, 0, x];
   return toHex([(r1 + m) * 255, (g1 + m) * 255, (b1 + m) * 255]);
 }

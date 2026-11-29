@@ -10,12 +10,20 @@ test("poweredByHtml: the theme font cannot break out of the style attribute", ()
   // The payload survives only as inert text inside the quoted attribute.
   assert.ok(!html.includes("<img src=x"), html);
   assert.ok(!/<[^>]*onerror=/.test(html.replace(/style="[^"]*"/g, "")), html);
-  assert.ok(html.includes("font-family:Arial&quot;&gt;&lt;img src=x onerror=alert(1)&gt; !important"), html);
+  assert.ok(
+    html.includes("font-family:Arial&quot;&gt;&lt;img src=x onerror=alert(1)&gt; !important"),
+    html,
+  );
 });
 
 test("poweredByHtml: an ordinary quoted font stack is left as valid CSS", () => {
   const html = poweredByHtml({ fontFamily: "'Segoe UI', Roboto, \"Helvetica Neue\", sans-serif" });
-  assert.ok(html.includes("font-family:'Segoe UI', Roboto, &quot;Helvetica Neue&quot;, sans-serif !important"), html);
+  assert.ok(
+    html.includes(
+      "font-family:'Segoe UI', Roboto, &quot;Helvetica Neue&quot;, sans-serif !important",
+    ),
+    html,
+  );
 });
 
 // The library renders other people's email with any provider, so the mark is

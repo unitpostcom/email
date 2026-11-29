@@ -37,7 +37,7 @@ describe("<Email> document element (TSX)", () => {
   });
 
   // Verifier on #1036: a read's tsx sent back must parse to the same email.
-  test("preview text with < > & \" prints and parses back unchanged", () => {
+  test('preview text with < > & " prints and parses back unchanged', () => {
     const doc = parseTsx(BODY);
     const previewText = `Save > spend, "now" & <later>`;
     const printed = printTsx({ ...doc, previewText }, { document: true });
@@ -49,7 +49,10 @@ describe("<Email> document element (TSX)", () => {
   });
 
   test("overrides only what it names; the rest of the base theme stays", () => {
-    const base = EmailDocumentSchema.parse({ theme: { linkColor: "#ff0000", contentWidth: 640 }, category: "transactional" });
+    const base = EmailDocumentSchema.parse({
+      theme: { linkColor: "#ff0000", contentWidth: 640 },
+      category: "transactional",
+    });
     const doc = parseTsx(`<Email content-width={480}>${BODY}</Email>`, base);
     assert.equal(doc.theme.contentWidth, 480);
     assert.equal(doc.theme.linkColor, "#ff0000");
@@ -62,7 +65,9 @@ describe("<Email> document element (TSX)", () => {
   });
 
   test("unknown attributes and invalid values are dropped and reported, never fatal", () => {
-    const { doc, warnings } = parseTsxDocument(`<Email bg="#000" content-width="wide" category="promo">${BODY}</Email>`);
+    const { doc, warnings } = parseTsxDocument(
+      `<Email bg="#000" content-width="wide" category="promo">${BODY}</Email>`,
+    );
     assert.equal(doc.theme.contentWidth, 600);
     assert.equal(doc.category, "transactional");
     assert.equal(warnings.length, 3);
@@ -100,7 +105,10 @@ describe("<Email> document element (TSX)", () => {
 
   test("printTsx({ document: true }) round-trips the whole design", () => {
     for (const sample of SAMPLE_TEMPLATES) {
-      const doc = EmailDocumentSchema.parse({ ...sample.design, previewText: `Quote " and & in "${sample.key}"` });
+      const doc = EmailDocumentSchema.parse({
+        ...sample.design,
+        previewText: `Quote " and & in "${sample.key}"`,
+      });
       const printed = printTsx(doc, { document: true });
       assert.match(printed, /^<Email /);
       const again = parseTsx(printed);
@@ -122,8 +130,19 @@ describe("<Email> document element (React)", () => {
     const doc = fromJsx(
       createElement(
         Email,
-        { backgroundColor: "#f5f5f4", bodyRadius: 16, bodyBorderWidth: 1, category: "marketing", previewText: "Hi" },
-        createElement(Section, null, createElement(Heading, { level: 1 }, "Hello"), createElement(Text, null, "Body")),
+        {
+          backgroundColor: "#f5f5f4",
+          bodyRadius: 16,
+          bodyBorderWidth: 1,
+          category: "marketing",
+          previewText: "Hi",
+        },
+        createElement(
+          Section,
+          null,
+          createElement(Heading, { level: 1 }, "Hello"),
+          createElement(Text, null, "Body"),
+        ),
       ),
     );
     assert.equal(doc.theme.backgroundColor, "#f5f5f4");
@@ -133,7 +152,9 @@ describe("<Email> document element (React)", () => {
     assert.equal(doc.previewText, "Hi");
     assert.equal(doc.blocks[0].type, "section");
     // Same document as the TSX dialect.
-    const tsx = parseTsx(`<Email background-color="#f5f5f4" body-radius={16} body-border-width={1} category="marketing" preview-text="Hi"><Section><Heading level={1}>Hello</Heading><Text>Body</Text></Section></Email>`);
+    const tsx = parseTsx(
+      `<Email background-color="#f5f5f4" body-radius={16} body-border-width={1} category="marketing" preview-text="Hi"><Section><Heading level={1}>Hello</Heading><Text>Body</Text></Section></Email>`,
+    );
     assert.deepEqual(doc.theme, tsx.theme);
   });
 });
@@ -155,14 +176,22 @@ describe("body border", () => {
   });
 
   test("a document className border renders exactly as before (only bodyBorder switches models)", () => {
-    const html = renderToHtml(parseTsx(`<Email className="border rounded-2xl">${BODY}</Email>`), {}, { showPoweredBy: false });
+    const html = renderToHtml(
+      parseTsx(`<Email className="border rounded-2xl">${BODY}</Email>`),
+      {},
+      { showPoweredBy: false },
+    );
     const card = /<table[^>]*class="ee-body[^"]*"[^>]*style="([^"]*)"/.exec(html)?.[1] ?? "";
     assert.match(card, /border-collapse:collapse/);
   });
 
   test("every sample renders byte-identically to its pre-ADR-0099 shape (no bodyBorder → unchanged card)", () => {
     for (const sample of SAMPLE_TEMPLATES) {
-      const html = renderToHtml(EmailDocumentSchema.parse(sample.design), {}, { showPoweredBy: false });
+      const html = renderToHtml(
+        EmailDocumentSchema.parse(sample.design),
+        {},
+        { showPoweredBy: false },
+      );
       assert.doesNotMatch(html, /border-collapse:separate/, sample.key);
     }
   });
@@ -170,7 +199,9 @@ describe("body border", () => {
 
 describe("sanitizer", () => {
   test("a whole email's <title> never becomes body text", () => {
-    const { html } = sanitizeEmailHtml("<html><head><title>October Wrapped</title></head><body><p>Hi</p></body></html>");
+    const { html } = sanitizeEmailHtml(
+      "<html><head><title>October Wrapped</title></head><body><p>Hi</p></body></html>",
+    );
     assert.doesNotMatch(html, /October Wrapped/);
     assert.match(html, /<p>Hi<\/p>/);
   });
@@ -178,8 +209,15 @@ describe("sanitizer", () => {
 
 describe("template editors", () => {
   const design = parseTsx(BRANDED);
-  const code = EmailDocumentSchema.parse({ blocks: [{ type: "html", id: "h", html: "<table width=\"600\"><tr><td><h1>Hi</h1></td></tr></table>" }] });
-  const simple = EmailDocumentSchema.parse({ compositionMode: "simple", blocks: [{ type: "text", id: "t", text: "Hi there" }] });
+  const code = EmailDocumentSchema.parse({
+    blocks: [
+      { type: "html", id: "h", html: '<table width="600"><tr><td><h1>Hi</h1></td></tr></table>' },
+    ],
+  });
+  const simple = EmailDocumentSchema.parse({
+    compositionMode: "simple",
+    blocks: [{ type: "text", id: "t", text: "Hi there" }],
+  });
 
   test("templateEditor tells simple, design and code apart", () => {
     assert.equal(templateEditor(simple), "simple");
@@ -232,7 +270,10 @@ describe("template editors", () => {
   });
 
   test("Code -> Design rebuilds what maps and says what didn't", () => {
-    const { doc, warnings } = convertTemplateDocument(convertTemplateDocument(design, "code").doc, "design");
+    const { doc, warnings } = convertTemplateDocument(
+      convertTemplateDocument(design, "code").doc,
+      "design",
+    );
     assert.equal(templateEditor(doc), "design");
     const types = doc.blocks.map((b) => b.type);
     assert.ok(types.includes("heading"));
@@ -241,7 +282,9 @@ describe("template editors", () => {
   });
 
   test("Code that maps to nothing stays Code, with a warning", () => {
-    const opaque = EmailDocumentSchema.parse({ blocks: [{ type: "html", id: "h", html: "<video src=x></video>" }] });
+    const opaque = EmailDocumentSchema.parse({
+      blocks: [{ type: "html", id: "h", html: "<video src=x></video>" }],
+    });
     const { doc, warnings } = convertTemplateDocument(opaque, "design");
     assert.equal(doc, opaque);
     assert.match(warnings[0], /stays in Code/);
@@ -264,7 +307,10 @@ describe("template editors", () => {
 describe("htmlToBlocks", () => {
   test("a paragraph's <br> stays a line break (it was a space)", () => {
     const r = htmlToBlocks(`<p>Ann Smith<br>Acme Support<br/>Berlin</p>`);
-    const text = r.blocks.find((b) => b.type === "text") as { text?: string; runs?: { text: string }[] };
+    const text = r.blocks.find((b) => b.type === "text") as {
+      text?: string;
+      runs?: { text: string }[];
+    };
     const plain = text.text ?? (text.runs ?? []).map((x) => x.text).join("");
     assert.equal(plain, "Ann Smith\nAcme Support\nBerlin");
   });
@@ -294,20 +340,38 @@ describe("htmlToBlocks", () => {
     const kept = JSON.stringify(r.blocks);
     assert.ok(kept.includes("a.png") && kept.includes("b.png"), "both images survive");
     // An image beside copy is kept too: a Text block can't hold it.
-    const mixed = htmlToBlocks(`<p>Hello <img src="https://x.test/logo.png" alt="Logo"></p><h2>Title <img src="https://x.test/i.png"></h2>`);
+    const mixed = htmlToBlocks(
+      `<p>Hello <img src="https://x.test/logo.png" alt="Logo"></p><h2>Title <img src="https://x.test/i.png"></h2>`,
+    );
     // (Adjacent kept elements share one Html block.)
-    assert.deepEqual(mixed.blocks.map((b) => b.type), ["html"]);
+    assert.deepEqual(
+      mixed.blocks.map((b) => b.type),
+      ["html"],
+    );
     assert.equal(mixed.kept, 2);
-    assert.ok(JSON.stringify(mixed.blocks).includes("logo.png") && JSON.stringify(mixed.blocks).includes("Hello"));
+    assert.ok(
+      JSON.stringify(mixed.blocks).includes("logo.png") &&
+        JSON.stringify(mixed.blocks).includes("Hello"),
+    );
     // One image in a paragraph or a link still becomes an Image block.
-    const one = htmlToBlocks(`<p><a href="https://x.test/a"><img src="https://x.test/a.png" alt="A"></a></p>`);
-    assert.deepEqual(one.blocks.map((b) => b.type), ["image"]);
+    const one = htmlToBlocks(
+      `<p><a href="https://x.test/a"><img src="https://x.test/a.png" alt="A"></a></p>`,
+    );
+    assert.deepEqual(
+      one.blocks.map((b) => b.type),
+      ["image"],
+    );
     assert.equal((one.blocks[0] as { href?: string }).href, "https://x.test/a");
   });
 
   test("a whole email's head never becomes copy", () => {
-    const r = htmlToBlocks("<!doctype html><html><head><title>T</title><style>p{}</style></head><body><p>Body</p></body></html>");
-    assert.deepEqual(r.blocks.map((b) => (b as { text?: string }).text), ["Body"]);
+    const r = htmlToBlocks(
+      "<!doctype html><html><head><title>T</title><style>p{}</style></head><body><p>Body</p></body></html>",
+    );
+    assert.deepEqual(
+      r.blocks.map((b) => (b as { text?: string }).text),
+      ["Body"],
+    );
   });
 });
 
@@ -317,5 +381,8 @@ test("read-back TSX re-renders identically", () => {
   const doc: EmailDocument = parseTsx(BRANDED);
   const again = parseTsx(printTsx(doc, { document: true }));
   const strip = (h: string) => h.replace(/data-block-id="[^"]*"/g, "");
-  assert.equal(strip(renderToHtml(again, {}, { showPoweredBy: false })), strip(renderToHtml(doc, {}, { showPoweredBy: false })));
+  assert.equal(
+    strip(renderToHtml(again, {}, { showPoweredBy: false })),
+    strip(renderToHtml(doc, {}, { showPoweredBy: false })),
+  );
 });

@@ -51,4 +51,10 @@ export {
   type SimpleTextResult,
 } from "./simple-text";
 export { SIMPLE_EMAIL_MAX_CHARS } from "./simple";
-export { hasPoweredByMark, hasPoweredByText, appendPoweredByText, POWERED_BY_SENTINEL, POWERED_BY_TEXT } from "./render";
+export {
+  hasPoweredByMark,
+  hasPoweredByText,
+  appendPoweredByText,
+  POWERED_BY_SENTINEL,
+  POWERED_BY_TEXT,
+} from "./render";

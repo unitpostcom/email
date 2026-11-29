@@ -59,7 +59,7 @@ const cards = rendered
     const frames = PREVIEW_WIDTHS.map((w) => {
       const belowBreakpoint = w < r.contentWidth;
       return `        <figure class="frame">
-          <figcaption>${w}px${belowBreakpoint ? " <span class=\"fluid\">&lt; contentWidth → fluid</span>" : ""}</figcaption>
+          <figcaption>${w}px${belowBreakpoint ? ' <span class="fluid">&lt; contentWidth → fluid</span>' : ""}</figcaption>
           <iframe
             title="${htmlEscapeAttr(r.name)} at ${w}px"
             src="./${r.fileName}"

@@ -32,10 +32,7 @@ export function appendBlock(doc: EmailDocument, block: Block): EmailDocument {
 
 // Find a block by id anywhere in the tree (top-level, nested section child,
 // or row > column > child). Returns the node (a copy is NOT made).
-export function findBlock(
-  doc: EmailDocument,
-  id: string,
-): Block | ColumnBlock | null {
+export function findBlock(doc: EmailDocument, id: string): Block | ColumnBlock | null {
   return findInList(doc.blocks, id);
 }
 
@@ -112,19 +109,11 @@ export function removeBlock(doc: EmailDocument, id: string): EmailDocument {
   return { ...doc, blocks: removeFromList(doc.blocks, id) as Block[] };
 }
 
-function removeFromList<T extends { id: string; type: string }>(
-  list: T[],
-  id: string,
-): T[] {
-  return list
-    .filter((b) => b.id !== id)
-    .map((b) => removeWithin(b, id));
+function removeFromList<T extends { id: string; type: string }>(list: T[], id: string): T[] {
+  return list.filter((b) => b.id !== id).map((b) => removeWithin(b, id));
 }
 
-function removeWithin<T extends { id: string; type: string }>(
-  node: T,
-  id: string,
-): T {
+function removeWithin<T extends { id: string; type: string }>(node: T, id: string): T {
   if (node.type === "section") {
     const s = node as unknown as SectionBlock;
     return {
@@ -173,9 +162,7 @@ function appendToSectionNode<T extends { id: string; type: string }>(
     }
     return {
       ...s,
-      children: s.children.map((c) =>
-        appendToSectionNode(c, sectionId, child),
-      ),
+      children: s.children.map((c) => appendToSectionNode(c, sectionId, child)),
     } as unknown as T;
   }
   return node;
@@ -192,9 +179,7 @@ export function appendToColumn(
     return {
       ...b,
       columns: b.columns.map((col) =>
-        col.id === columnId
-          ? { ...col, children: [...col.children, child] }
-          : col,
+        col.id === columnId ? { ...col, children: [...col.children, child] } : col,
       ),
     } satisfies RowBlock;
   });
@@ -215,11 +200,7 @@ export type MoveTarget = {
 
 // Move a top-level block from one index to another (reorder). Thin wrapper over
 // moveNode for back-compat with existing callers.
-export function moveBlock(
-  doc: EmailDocument,
-  from: number,
-  to: number,
-): EmailDocument {
+export function moveBlock(doc: EmailDocument, from: number, to: number): EmailDocument {
   if (from === to || from < 0 || to < 0) return doc;
   const blocks = [...doc.blocks];
   if (from >= blocks.length || to >= blocks.length) return doc;
@@ -244,19 +225,14 @@ function containerKind(
 
 // Is `maybeAncestorId` an ancestor of (or equal to) `nodeId`? Used to reject
 // dropping a container into its own descendant (which would orphan the tree).
-function isSelfOrDescendant(
-  node: Block | ColumnBlock,
-  targetId: string,
-): boolean {
+function isSelfOrDescendant(node: Block | ColumnBlock, targetId: string): boolean {
   if (node.id === targetId) return true;
   if (node.type === "section") {
     return node.children.some((c) => isSelfOrDescendant(c, targetId));
   }
   if (node.type === "row") {
     return node.columns.some(
-      (col) =>
-        col.id === targetId ||
-        col.children.some((c) => isSelfOrDescendant(c, targetId)),
+      (col) => col.id === targetId || col.children.some((c) => isSelfOrDescendant(c, targetId)),
     );
   }
   return false;
@@ -266,10 +242,7 @@ function isSelfOrDescendant(
 //   - root:    any top-level block (section, row, or leaf)
 //   - section: leaf blocks OR sections (no rows; keep rows top-level)
 //   - column:  leaf blocks only (no containers inside a column)
-function canDrop(
-  node: Block | ColumnBlock,
-  kind: "root" | "section" | "column",
-): boolean {
+function canDrop(node: Block | ColumnBlock, kind: "root" | "section" | "column"): boolean {
   if (node.type === "column") return false; // columns never move independently
   if (kind === "root") return true;
   if (kind === "section") return node.type === "section" || isLeafType(node.type);
@@ -279,11 +252,7 @@ function canDrop(
 
 // Move a node (by id) to a target container + index. Returns the doc unchanged
 // if the move is invalid (wrong container kind, or dropping into own subtree).
-export function moveNode(
-  doc: EmailDocument,
-  sourceId: string,
-  target: MoveTarget,
-): EmailDocument {
+export function moveNode(doc: EmailDocument, sourceId: string, target: MoveTarget): EmailDocument {
   const node = findBlock(doc, sourceId);
   if (!node || node.type === "column") return doc;
 
@@ -292,10 +261,7 @@ export function moveNode(
   if (!canDrop(node, kind)) return doc;
 
   // Reject dropping a container into itself or a descendant.
-  if (
-    target.containerId !== "root" &&
-    isSelfOrDescendant(node, target.containerId)
-  ) {
+  if (target.containerId !== "root" && isSelfOrDescendant(node, target.containerId)) {
     return doc;
   }
 
@@ -305,11 +271,7 @@ export function moveNode(
   return insertInto(without, target, detached);
 }
 
-function insertInto(
-  doc: EmailDocument,
-  target: MoveTarget,
-  node: Block,
-): EmailDocument {
+function insertInto(doc: EmailDocument, target: MoveTarget, node: Block): EmailDocument {
   if (target.containerId === "root") {
     const blocks = [...doc.blocks];
     const idx = clampIndex(target.index, blocks.length);

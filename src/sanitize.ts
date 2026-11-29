@@ -281,7 +281,8 @@ const STYLE_BLOCK_RE = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi;
 // can't type a value they can't know), and re-injection skips anything inside
 // a tag (see reinjectStyleBlocks).
 function newStyleNonce(): string {
-  const c = (globalThis as { crypto?: { getRandomValues?: (a: Uint32Array) => Uint32Array } }).crypto;
+  const c = (globalThis as { crypto?: { getRandomValues?: (a: Uint32Array) => Uint32Array } })
+    .crypto;
   const words = new Uint32Array(3);
   if (c?.getRandomValues) c.getRandomValues(words);
   else for (let i = 0; i < words.length; i++) words[i] = Math.floor(Math.random() * 2 ** 32);
@@ -289,8 +290,7 @@ function newStyleNonce(): string {
   // run one placeholder into the next one (adjacent <style> blocks).
   return Array.from(words, (w) => w.toString(36).padStart(7, "0")).join("x");
 }
-const stylePlaceholder = (nonce: string, i: number) =>
-  `unitpoststyle${nonce}q${i}qend`;
+const stylePlaceholder = (nonce: string, i: number) => `unitpoststyle${nonce}q${i}qend`;
 // A literal pattern (no RegExp built from a string): the nonce is captured and
 // compared, so a look-alike carrying another nonce is left as typed.
 const STYLE_PLACEHOLDER_RE = /unitpoststyle([0-9a-z]{7}x[0-9a-z]{7}x[0-9a-z]{7})q(\d+)qend/g;
@@ -376,9 +376,7 @@ const URL_ATTR_RE =
 const UNSAFE_URL_RE = /^\s*(?:javascript|vbscript|file|blob)\s*:/i;
 const DATA_HTML_RE = /^\s*data\s*:\s*text\/html/i;
 
-const ALLOWED_TAG_SET = new Set<string>(
-  EMAIL_ALLOWED_TAGS.map((t) => t.toLowerCase()),
-);
+const ALLOWED_TAG_SET = new Set<string>(EMAIL_ALLOWED_TAGS.map((t) => t.toLowerCase()));
 
 function scanForRemovals(html: string, report: SanitizeReport): void {
   let m: RegExpExecArray | null;
@@ -464,6 +462,7 @@ const SAFE_URL_SCHEMES = new Set(EMAIL_ALLOWED_SCHEMES);
 // that form, and that form is what we return (verifier on #1090: `&#9;` in a
 // TSX href decodes to a tab).
 function browserUrl(url: string): string {
+  // oxlint-disable-next-line no-control-regex -- strips C0 controls the way browsers do around a URL
   return url.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "");
 }
 
@@ -514,10 +513,7 @@ export function safeImageUrl(url: string): string {
 
 type AnyBlock = Record<string, unknown> & { type?: string };
 
-function sanitizeBlockTree(
-  node: unknown,
-  report: SanitizeReport,
-): unknown {
+function sanitizeBlockTree(node: unknown, report: SanitizeReport): unknown {
   if (Array.isArray(node)) {
     return node.map((child) => sanitizeBlockTree(child, report));
   }
@@ -563,9 +559,7 @@ export function sanitizeDesignHtml(design: unknown): DesignSanitizeResult {
   }
   const doc = { ...(design as Record<string, unknown>) };
   if (Array.isArray(doc.blocks)) {
-    doc.blocks = (doc.blocks as unknown[]).map((b) =>
-      sanitizeBlockTree(b, report),
-    );
+    doc.blocks = (doc.blocks as unknown[]).map((b) => sanitizeBlockTree(b, report));
   }
   const changed =
     report.tags.size > 0 ||
@@ -578,10 +572,8 @@ export function sanitizeDesignHtml(design: unknown): DesignSanitizeResult {
 // Flatten a report into a short, human-readable summary for warnings/toasts.
 export function summarizeReport(report: SanitizeReport): string | null {
   const parts: string[] = [];
-  if (report.tags.size)
-    parts.push(`removed ${[...report.tags].map((t) => `<${t}>`).join(", ")}`);
-  if (report.attributes.size)
-    parts.push(`stripped ${[...report.attributes].join(", ")}`);
+  if (report.tags.size) parts.push(`removed ${[...report.tags].map((t) => `<${t}>`).join(", ")}`);
+  if (report.attributes.size) parts.push(`stripped ${[...report.attributes].join(", ")}`);
   if (report.urls.size) parts.push(`blocked unsafe link(s)`);
   if (report.styles.size) parts.push(`cleaned unsafe inline CSS`);
   return parts.length ? parts.join("; ") : null;

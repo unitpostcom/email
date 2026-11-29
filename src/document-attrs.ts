@@ -42,7 +42,16 @@ const BORDER_KEYS = {
   bodyBorderColor: "color",
 } as const;
 
-const OTHER_KEYS = new Set(["previewText", "category", "className", "class", "tw", "theme", "bodyPaddingSides", "children"]);
+const OTHER_KEYS = new Set([
+  "previewText",
+  "category",
+  "className",
+  "class",
+  "tw",
+  "theme",
+  "bodyPaddingSides",
+  "children",
+]);
 
 /** Every attribute name the <Email> element accepts, kebab-case, for docs and errors. */
 export const EMAIL_ELEMENT_ATTRIBUTES = [
@@ -76,7 +85,8 @@ function kebab(s: string): string {
 }
 
 function numberish(v: unknown): unknown {
-  if (typeof v === "string" && /^\s*-?\d+(\.\d+)?(px)?\s*$/i.test(v)) return Number(v.replace(/px/i, ""));
+  if (typeof v === "string" && /^\s*-?\d+(\.\d+)?(px)?\s*$/i.test(v))
+    return Number(v.replace(/px/i, ""));
   return v;
 }
 
@@ -93,7 +103,8 @@ export function applyDocumentAttrs(
   const theme: Record<string, unknown> = { ...doc.theme };
 
   // `theme={{ … }}` (an object literal) is accepted too; flat attributes win.
-  const nested = attrs.theme && typeof attrs.theme === "object" ? (attrs.theme as Record<string, unknown>) : {};
+  const nested =
+    attrs.theme && typeof attrs.theme === "object" ? (attrs.theme as Record<string, unknown>) : {};
   const flat: Record<string, unknown> = { ...nested, ...attrs };
   delete flat.theme;
 
@@ -103,7 +114,8 @@ export function applyDocumentAttrs(
     if ((THEME_KEYS as readonly string[]).includes(key)) {
       theme[key] = numberish(raw);
     } else if (key in BORDER_KEYS) {
-      border[BORDER_KEYS[key as keyof typeof BORDER_KEYS]] = key === "bodyBorderWidth" ? numberish(raw) : raw;
+      border[BORDER_KEYS[key as keyof typeof BORDER_KEYS]] =
+        key === "bodyBorderWidth" ? numberish(raw) : raw;
       borderTouched = true;
     } else if (key === "bodyBorder" && raw && typeof raw === "object") {
       Object.assign(border, raw);
@@ -117,7 +129,8 @@ export function applyDocumentAttrs(
       warnings.push(`<Email> has no \`${kebab(key)}\` attribute; it was ignored.`);
     }
   }
-  if (flat.bodyPaddingSides && typeof flat.bodyPaddingSides === "object") theme.bodyPaddingSides = flat.bodyPaddingSides;
+  if (flat.bodyPaddingSides && typeof flat.bodyPaddingSides === "object")
+    theme.bodyPaddingSides = flat.bodyPaddingSides;
   if (borderTouched) theme.bodyBorder = border;
 
   // Drop each invalid theme value (keeping the base value) instead of failing.
@@ -127,7 +140,9 @@ export function applyDocumentAttrs(
     for (const key of bad) {
       if (!key) continue;
       const fallback = (doc.theme as Record<string, unknown>)[key];
-      warnings.push(`<Email> \`${kebab(key)}\` value isn't valid; ${fallback === undefined ? "it was ignored" : "the previous value was kept"}.`);
+      warnings.push(
+        `<Email> \`${kebab(key)}\` value isn't valid; ${fallback === undefined ? "it was ignored" : "the previous value was kept"}.`,
+      );
       if (fallback === undefined) delete theme[key];
       else theme[key] = fallback;
     }
@@ -137,8 +152,10 @@ export function applyDocumentAttrs(
   const next: Record<string, unknown> = { ...doc, theme: parsed.success ? parsed.data : doc.theme };
   if (typeof flat.previewText === "string") next.previewText = flat.previewText;
   if (flat.category !== undefined) {
-    if ((TEMPLATE_CATEGORIES as readonly unknown[]).includes(flat.category)) next.category = flat.category;
-    else warnings.push(`<Email> \`category\` must be "transactional" or "marketing"; it was ignored.`);
+    if ((TEMPLATE_CATEGORIES as readonly unknown[]).includes(flat.category))
+      next.category = flat.category;
+    else
+      warnings.push(`<Email> \`category\` must be "transactional" or "marketing"; it was ignored.`);
   }
   const className = flat.className ?? flat.class ?? flat.tw;
   if (typeof className === "string") next.className = className.trim() || undefined;
@@ -181,7 +198,8 @@ export function printDocumentOpenTag(doc: EmailDocument, options: { meta?: boole
   }
   parts.push(`body-radius={${t.bodyRadius}}`);
   if (t.bodyBorder) {
-    if (typeof t.bodyBorder.width === "number") parts.push(`body-border-width={${t.bodyBorder.width}}`);
+    if (typeof t.bodyBorder.width === "number")
+      parts.push(`body-border-width={${t.bodyBorder.width}}`);
     if (t.bodyBorder.style) parts.push(`body-border-style="${t.bodyBorder.style}"`);
     if (t.bodyBorder.color) parts.push(`body-border-color="${attrString(t.bodyBorder.color)}"`);
   }

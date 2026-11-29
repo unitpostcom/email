@@ -59,9 +59,7 @@ test("marketing email with no unsubscribe reference is NOT flagged (footer enfor
     { type: "text", id: "t1", content: [{ text: "Sale!" }] },
     { category: "marketing" },
   );
-  const w = collectDocumentWarnings(doc).find(
-    (x) => x.title === "No unsubscribe link",
-  );
+  const w = collectDocumentWarnings(doc).find((x) => x.title === "No unsubscribe link");
   assert.equal(w, undefined);
 });
 
@@ -92,10 +90,7 @@ test("walks into row > column > leaf children", () => {
 });
 
 test("flags unsupported classes on the document body className", () => {
-  const doc = docWith(
-    { type: "text", id: "t1", content: [{ text: "Hi" }] },
-    { className: "flex" },
-  );
+  const doc = docWith({ type: "text", id: "t1", content: [{ text: "Hi" }] }, { className: "flex" });
   const w = collectDocumentWarnings(doc).find(
     (x) => x.kind === "unknown-classes" && x.blockId === null,
   );

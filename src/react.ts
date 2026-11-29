@@ -35,7 +35,12 @@ import {
 import { createBlock, newBlockId } from "./blocks";
 import { normalizeBorderAttrs } from "./border-attrs";
 import { dedentText } from "./dedent";
-import { COLUMN_OUTSIDE_ROW, ROW_CHILD_NOT_COLUMN, ROW_IN_SECTION, containerInColumn } from "./nesting-errors";
+import {
+  COLUMN_OUTSIDE_ROW,
+  ROW_CHILD_NOT_COLUMN,
+  ROW_IN_SECTION,
+  containerInColumn,
+} from "./nesting-errors";
 import { renderToHtml, type RenderOptions } from "./render";
 import { applyDocumentAttrs } from "./document-attrs";
 
@@ -108,7 +113,9 @@ export type ColumnProps = WithChildren<Omit<AuthorProps<typeof ColumnBlockSchema
 export type HeadingProps = WithChildren<
   Omit<AuthorProps<typeof HeadingBlockSchema>, "text" | "content">
 > & { text?: string };
-export type TextProps = WithChildren<Omit<AuthorProps<typeof TextBlockSchema>, "text" | "content">> & {
+export type TextProps = WithChildren<
+  Omit<AuthorProps<typeof TextBlockSchema>, "text" | "content">
+> & {
   text?: string;
 };
 export type ListProps = WithChildren<Omit<AuthorProps<typeof ListBlockSchema>, "items">> & {
@@ -123,7 +130,9 @@ export type LinkProps = WithChildren<Omit<AuthorProps<typeof LinkBlockSchema>, "
 export type ImageProps = AuthorProps<typeof ImageBlockSchema> & BorderShorthandProps;
 export type DividerProps = AuthorProps<typeof DividerBlockSchema>;
 export type SpacerProps = AuthorProps<typeof SpacerBlockSchema>;
-export type MarkdownProps = WithChildren<Omit<AuthorProps<typeof MarkdownBlockSchema>, "markdown">> & {
+export type MarkdownProps = WithChildren<
+  Omit<AuthorProps<typeof MarkdownBlockSchema>, "markdown">
+> & {
   markdown?: string;
 };
 export type CodeProps = WithChildren<Omit<AuthorProps<typeof CodeBlockSchema>, "code">> & {
@@ -314,9 +323,7 @@ function expand(node: ReactNode): ReactNode[] {
     return expand((node.props as { children?: ReactNode }).children);
   }
   if (typeof type === "function" && !isHost(type) && !isEmailRoot(type)) {
-    const rendered = (type as (p: object) => ReactNode)(
-      node.props as object,
-    );
+    const rendered = (type as (p: object) => ReactNode)(node.props as object);
     return expand(rendered);
   }
   return [node];
@@ -333,7 +340,9 @@ function leafBlocks(children: ReactNode): LeafBlock[] {
     if (isValidElement(n) && isHost(n.type)) {
       const kind = n.type[HOST];
       if (kind === "section" || kind === "row" || kind === "column") {
-        throw new JsxRenderError(containerInColumn(kind === "section" ? "Section" : kind === "row" ? "Row" : "Column"));
+        throw new JsxRenderError(
+          containerInColumn(kind === "section" ? "Section" : kind === "row" ? "Row" : "Column"),
+        );
       }
     }
     out.push(toBlock(n) as LeafBlock);
@@ -344,10 +353,17 @@ function leafBlocks(children: ReactNode): LeafBlock[] {
 function toColumn(node: ReactNode): ColumnBlock {
   const expanded = expand(node);
   const el = expanded[0];
-  if (expanded.length !== 1 || !isValidElement(el) || !isHost(el.type) || el.type[HOST] !== "column") {
+  if (
+    expanded.length !== 1 ||
+    !isValidElement(el) ||
+    !isHost(el.type) ||
+    el.type[HOST] !== "column"
+  ) {
     throw new JsxRenderError(ROW_CHILD_NOT_COLUMN);
   }
-  const { children, ...attrs } = (el as ReactElement<{ children?: ReactNode } & Record<string, unknown>>).props;
+  const { children, ...attrs } = (
+    el as ReactElement<{ children?: ReactNode } & Record<string, unknown>>
+  ).props;
   return ColumnBlockSchema.parse({
     type: "column",
     id: newBlockId(),
@@ -391,7 +407,8 @@ function toBlock(node: ReactNode): Block {
           const t = String(c).trim();
           return t ? [createBlock("text", { text: t })] : [];
         }
-        if (isValidElement(c) && isHost(c.type) && c.type[HOST] === "row") throw new JsxRenderError(ROW_IN_SECTION);
+        if (isValidElement(c) && isHost(c.type) && c.type[HOST] === "row")
+          throw new JsxRenderError(ROW_IN_SECTION);
         return [toBlock(c)];
       }),
     });
@@ -445,10 +462,7 @@ function toBlock(node: ReactNode): Block {
   return createBlock(kind, attrs);
 }
 
-export function fromJsx(
-  node: ReactNode,
-  base?: EmailDocument,
-): EmailDocument {
+export function fromJsx(node: ReactNode, base?: EmailDocument): EmailDocument {
   let top = expand(node);
   // Lift the <Email> document element: its children are the body, its props
   // the page-level settings applied after the blocks parse.

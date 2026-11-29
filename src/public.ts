@@ -50,7 +50,13 @@ export * from "./layouts";
 export * from "./design-guide";
 // EMAIL_DESIGN.md generator (moved out of design-guide.ts in 0.6.0; same export).
 export * from "./design-guide-doc";
-export { BAND_GUTTER, NEUTRAL_PALETTE, brandPalette, type BandBrand, type BrandPalette } from "./bands";
+export {
+  BAND_GUTTER,
+  NEUTRAL_PALETTE,
+  brandPalette,
+  type BandBrand,
+  type BrandPalette,
+} from "./bands";
 export * as emailBands from "./bands";
 export * from "./color";
 export * from "./dark-mode";

@@ -10,9 +10,7 @@ import {
 } from "./sanitize";
 
 test("strips <script> tags and their contents", () => {
-  const { html, report, changed } = sanitizeEmailHtml(
-    '<p>Hi</p><script>alert(1)</script>',
-  );
+  const { html, report, changed } = sanitizeEmailHtml("<p>Hi</p><script>alert(1)</script>");
   assert.equal(html.includes("script"), false);
   assert.equal(html.includes("alert(1)"), false);
   assert.equal(html.includes("Hi"), true);
@@ -21,9 +19,7 @@ test("strips <script> tags and their contents", () => {
 });
 
 test("strips event-handler attributes", () => {
-  const { html, report } = sanitizeEmailHtml(
-    '<img src="https://x.test/a.png" onerror="steal()">',
-  );
+  const { html, report } = sanitizeEmailHtml('<img src="https://x.test/a.png" onerror="steal()">');
   assert.equal(/onerror/i.test(html), false);
   assert.equal(report.attributes.has("onerror"), true);
 });
@@ -107,14 +103,8 @@ test("neutralizes a premature </style> inside a style block", () => {
 });
 
 test("hasForbiddenHtml ignores a clean <style> but flags dangerous CSS", () => {
-  assert.equal(
-    hasForbiddenHtml("<style>@media screen{.a{color:red}}</style><p>x</p>"),
-    false,
-  );
-  assert.equal(
-    hasForbiddenHtml("<style>.a{background:url(javascript:alert(1))}</style>"),
-    true,
-  );
+  assert.equal(hasForbiddenHtml("<style>@media screen{.a{color:red}}</style><p>x</p>"), false);
+  assert.equal(hasForbiddenHtml("<style>.a{background:url(javascript:alert(1))}</style>"), true);
 });
 
 test("hasForbiddenHtml detects scripts/handlers/unsafe urls", () => {
@@ -142,10 +132,7 @@ test("safeUrl allows safe schemes, blocks javascript:", () => {
 });
 
 test("safeImageUrl permits data:image but not data:text/html", () => {
-  assert.equal(
-    safeImageUrl("data:image/png;base64,iVBOR"),
-    "data:image/png;base64,iVBOR",
-  );
+  assert.equal(safeImageUrl("data:image/png;base64,iVBOR"), "data:image/png;base64,iVBOR");
   assert.equal(safeImageUrl("data:text/html,<script>1</script>"), "#");
   assert.equal(safeImageUrl("https://x.test/a.png"), "https://x.test/a.png");
 });
@@ -153,7 +140,7 @@ test("safeImageUrl permits data:image but not data:text/html", () => {
 test("sanitizeDesignHtml cleans html blocks anywhere in the tree", () => {
   const design = {
     blocks: [
-      { type: "html", id: "h1", html: '<p>ok</p><script>bad()</script>' },
+      { type: "html", id: "h1", html: "<p>ok</p><script>bad()</script>" },
       {
         type: "row",
         id: "r1",
@@ -175,9 +162,7 @@ test("sanitizeDesignHtml cleans html blocks anywhere in the tree", () => {
       {
         type: "section",
         id: "s1",
-        children: [
-          { type: "html", id: "h3", html: '<div onclick="x">nested</div>' },
-        ],
+        children: [{ type: "html", id: "h3", html: '<div onclick="x">nested</div>' }],
       },
     ],
   };
@@ -226,7 +211,9 @@ test("style blocks still come back at text positions, in order", () => {
 // Verifier on #1381: adjacent placeholders ran together under a greedy nonce
 // pattern, so neither stylesheet came back and placeholder text leaked.
 test("adjacent <style> blocks both survive, and no placeholder text is left", () => {
-  const { html } = sanitizeEmailHtml("<style>.a{color:red}</style><style>.b{color:blue}</style><p>x</p>");
+  const { html } = sanitizeEmailHtml(
+    "<style>.a{color:red}</style><style>.b{color:blue}</style><p>x</p>",
+  );
   assert.match(html, /\.a\s*\{\s*color:\s*red/);
   assert.match(html, /\.b\s*\{\s*color:\s*blue/);
   assert.equal(html.includes("unitpoststyle"), false);

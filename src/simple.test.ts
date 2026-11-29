@@ -44,10 +44,7 @@ test("simplifying preserves readable content, variables, and links", () => {
             type: "heading",
             id: "heading",
             text: "Hi {{first_name}}",
-            content: [
-              { text: "Hi " },
-              { text: "{{first_name}}", variable: "first_name" },
-            ],
+            content: [{ text: "Hi " }, { text: "{{first_name}}", variable: "first_name" }],
           },
           {
             type: "button",
@@ -111,10 +108,7 @@ test("TipTap edits preserve Simple mode metadata", () => {
 
   assert.equal(roundTrip.compositionMode, "simple");
   assert.equal(roundTrip.blocks[0]?.type, "text");
-  assert.equal(
-    roundTrip.blocks[0]?.type === "text" ? roundTrip.blocks[0].text : "",
-    "Hello",
-  );
+  assert.equal(roundTrip.blocks[0]?.type === "text" ? roundTrip.blocks[0].text : "", "Hello");
 });
 
 // ---- Paragraphs, line breaks, and blank lines (Gmail-style composing) ------
@@ -135,7 +129,10 @@ test("Shift+Enter (hardBreak) round-trips as a newline inside the run and render
   // → TipTap: the run splits into text / hardBreak / text.
   const pm = docToTiptap(doc);
   const inline = (pm.content[0] as { content: Array<{ type: string; text?: string }> }).content;
-  assert.deepEqual(inline.map((n) => n.type), ["text", "hardBreak", "text"]);
+  assert.deepEqual(
+    inline.map((n) => n.type),
+    ["text", "hardBreak", "text"],
+  );
   // ← document: folded back into one run with the newline.
   const back = tiptapToDoc(pm, doc);
   const block = back.blocks[0]!;
@@ -156,7 +153,12 @@ test("a break inside a bold run stays one bold run", () => {
   const doc = parseDocument({
     version: 5,
     blocks: [
-      { type: "text", id: "a", text: "one\ntwo", content: [{ text: "one\ntwo", marks: { bold: true } }] },
+      {
+        type: "text",
+        id: "a",
+        text: "one\ntwo",
+        content: [{ text: "one\ntwo", marks: { bold: true } }],
+      },
     ],
   });
   const back = tiptapToDoc(docToTiptap(doc), doc);
@@ -188,12 +190,19 @@ test("an intentionally blank paragraph keeps its line height in HTML", () => {
   assert.match(renderToHtml(dash, {}, { showPoweredBy: false }), />—<\/p>/);
 });
 
-
 test("in Simple mode a line typed on the canvas has no paragraph spacing", () => {
-  const simple = parseDocument({ version: 5, compositionMode: "simple", blocks: [{ type: "text", id: "a", text: "Hi", marginBottom: 0 }] });
+  const simple = parseDocument({
+    version: 5,
+    compositionMode: "simple",
+    blocks: [{ type: "text", id: "a", text: "Hi", marginBottom: 0 }],
+  });
   // A new emailText node from Enter has no `data` yet (ProseMirror default).
   const pm = docToTiptap(simple);
-  pm.content.push({ type: "emailText", attrs: { id: "b", data: {} }, content: [{ type: "text", text: "Next line" }] } as never);
+  pm.content.push({
+    type: "emailText",
+    attrs: { id: "b", data: {} },
+    content: [{ type: "text", text: "Next line" }],
+  } as never);
   const back = tiptapToDoc(pm, simple);
   const line = back.blocks[1]!;
   assert.equal(line.type, "text");
@@ -201,7 +210,11 @@ test("in Simple mode a line typed on the canvas has no paragraph spacing", () =>
   // The Designed editor keeps the schema default.
   const designed = parseDocument({ version: 5, blocks: [{ type: "text", id: "a", text: "Hi" }] });
   const pm2 = docToTiptap(designed);
-  pm2.content.push({ type: "emailText", attrs: { id: "b", data: {} }, content: [{ type: "text", text: "Next" }] } as never);
+  pm2.content.push({
+    type: "emailText",
+    attrs: { id: "b", data: {} },
+    content: [{ type: "text", text: "Next" }],
+  } as never);
   const back2 = tiptapToDoc(pm2, designed);
   const l2 = back2.blocks[1]!;
   if (l2.type === "text") assert.equal(l2.marginBottom, 16);
@@ -222,18 +235,34 @@ test("a list block round-trips through TipTap as bulletList/orderedList of text 
         ordered: true,
         items: [
           { text: "first" },
-          { text: "bold second", content: [{ text: "bold", marks: { bold: true } }, { text: " second" }] },
-          { text: "hi {{first_name}}", content: [{ text: "hi " }, { text: "{{first_name}}", variable: "first_name" }] },
+          {
+            text: "bold second",
+            content: [{ text: "bold", marks: { bold: true } }, { text: " second" }],
+          },
+          {
+            text: "hi {{first_name}}",
+            content: [{ text: "hi " }, { text: "{{first_name}}", variable: "first_name" }],
+          },
         ],
       },
     ],
   });
   const pm = docToTiptap(doc);
-  const list = pm.content[0] as { type: string; attrs: { id: string }; content: Array<{ type: string; content: Array<{ type: string }> }> };
+  const list = pm.content[0] as {
+    type: string;
+    attrs: { id: string };
+    content: Array<{ type: string; content: Array<{ type: string }> }>;
+  };
   assert.equal(list.type, "orderedList");
   assert.equal(list.attrs.id, "l1");
-  assert.deepEqual(list.content.map((n) => n.type), ["listItem", "listItem", "listItem"]);
-  assert.deepEqual(list.content[0]!.content.map((n) => n.type), ["emailText"]);
+  assert.deepEqual(
+    list.content.map((n) => n.type),
+    ["listItem", "listItem", "listItem"],
+  );
+  assert.deepEqual(
+    list.content[0]!.content.map((n) => n.type),
+    ["emailText"],
+  );
 
   const back = tiptapToDoc(pm, doc);
   const block = back.blocks[0]!;
@@ -244,7 +273,10 @@ test("a list block round-trips through TipTap as bulletList/orderedList of text 
   assert.equal(block.items.length, 3);
   assert.equal(block.items[0]!.text, "first");
   assert.equal(block.items[0]!.content, undefined); // plain items stay `text`-only
-  assert.deepEqual(block.items[1]!.content, [{ text: "bold", marks: { bold: true } }, { text: " second" }]);
+  assert.deepEqual(block.items[1]!.content, [
+    { text: "bold", marks: { bold: true } },
+    { text: " second" },
+  ]);
   assert.equal(block.items[2]!.content?.[1]?.variable, "first_name");
   // An explicit/parsed margin is preserved as-is (only NEW lines get 0).
   assert.equal(block.marginBottom, 16);
@@ -288,7 +320,10 @@ test("a nested list typed in TipTap is flattened into sibling items", () => {
   assert.equal(block.type, "list");
   if (block.type !== "list") return;
   assert.equal(block.ordered, false);
-  assert.deepEqual(block.items.map((i) => i.text), ["a", "b", "b.1", "c"]);
+  assert.deepEqual(
+    block.items.map((i) => i.text),
+    ["a", "b", "b.1", "c"],
+  );
   // A list created on the canvas (no stored margin) follows the Simple-mode
   // rule: no block spacing of its own — blank lines do the spacing.
   assert.equal(block.marginBottom, 0);
@@ -299,12 +334,20 @@ test("list blocks render as inline-styled <ul>/<ol> in HTML and as marker lines 
     version: 5,
     compositionMode: "simple",
     blocks: [
-      { type: "list", id: "u", ordered: false, items: [{ text: "apples" }, { text: "pears & <plums>" }] },
+      {
+        type: "list",
+        id: "u",
+        ordered: false,
+        items: [{ text: "apples" }, { text: "pears & <plums>" }],
+      },
       { type: "list", id: "o", ordered: true, items: [{ text: "one" }, { text: "two" }] },
     ],
   });
   const html = renderToHtml(doc, {}, { showPoweredBy: false });
-  assert.match(html, /<ul[^>]*>\s*<li[^>]*>apples<\/li>\s*<li[^>]*>pears &amp; &lt;plums&gt;<\/li>\s*<\/ul>/);
+  assert.match(
+    html,
+    /<ul[^>]*>\s*<li[^>]*>apples<\/li>\s*<li[^>]*>pears &amp; &lt;plums&gt;<\/li>\s*<\/ul>/,
+  );
   assert.match(html, /<ol[^>]*>\s*<li[^>]*>one<\/li>\s*<li[^>]*>two<\/li>\s*<\/ol>/);
   const text = renderToText(doc, {}, { showPoweredBy: false });
   assert.match(text, /• apples\n• pears & <plums>/);
@@ -326,7 +369,10 @@ test("list blocks survive Simple → Design → Simple", () => {
   assert.equal(lists.length, 1);
   const list = lists[0]!;
   if (list.type !== "list") return;
-  assert.deepEqual(list.items.map((i) => i.text), ["milk", "eggs"]);
+  assert.deepEqual(
+    list.items.map((i) => i.text),
+    ["milk", "eggs"],
+  );
 });
 
 test("an indent (left padding) survives Design → Simple and does not trigger the Simplify warning", () => {
@@ -348,7 +394,9 @@ test("an indent (left padding) survives Design → Simple and does not trigger t
   assert.deepEqual(b!.type === "text" ? b.padding : null, { left: 80 });
   // A heading becomes a bold Large line (Simple has no headings) — indent kept.
   assert.deepEqual(h!.type === "text" ? h.padding : null, { left: 40 });
-  assert.deepEqual(h!.type === "text" ? h.content : null, [{ text: "Title", marks: { bold: true, fontSize: 18 } }]);
+  assert.deepEqual(h!.type === "text" ? h.content : null, [
+    { text: "Title", marks: { bold: true, fontSize: 18 } },
+  ]);
   // Rendered HTML carries the indent as padding on the line.
   const html = renderToHtml(simple, {}, { showPoweredBy: false });
   // Gmail expresses indent as margin-left in 40px steps.
@@ -386,12 +434,22 @@ test("simplifying keeps an image's src, alt, link and width, and drops the desig
   // Frame styling would be lost, so switching still asks first.
   assert.equal(simpleConversionNeedsConfirmation(designed), true);
   const simple = simplifyEmailDocument(designed);
-  assert.deepEqual(simple.blocks.map((b) => b.type), ["image", "text", "text"]);
+  assert.deepEqual(
+    simple.blocks.map((b) => b.type),
+    ["image", "text", "text"],
+  );
   const image = simple.blocks[0]!;
   assert.equal(image.type, "image");
   if (image.type !== "image") return;
   assert.deepEqual(
-    { src: image.src, alt: image.alt, href: image.href, width: image.width, align: image.align, marginBottom: image.marginBottom },
+    {
+      src: image.src,
+      alt: image.alt,
+      href: image.href,
+      width: image.width,
+      align: image.align,
+      marginBottom: image.marginBottom,
+    },
     {
       src: "/img/6f1c2e9a-1111-4222-8333-944455556666",
       alt: "Genetics table",
@@ -401,7 +459,13 @@ test("simplifying keeps an image's src, alt, link and width, and drops the desig
       marginBottom: 0,
     },
   );
-  for (const gone of ["height", "borderRadius", "objectFit", "backgroundColor", "customCss"] as const) {
+  for (const gone of [
+    "height",
+    "borderRadius",
+    "objectFit",
+    "backgroundColor",
+    "customCss",
+  ] as const) {
     assert.equal(image[gone], undefined, `${gone} is designed-only`);
   }
   const placeholder = simple.blocks[2]!;
@@ -436,12 +500,22 @@ test("a Simple image round-trips through the composer (TipTap) unchanged", () =>
         align: "left",
         marginBottom: 0,
       },
-      { type: "image", id: "fit", src: "https://example.com/fit.png", alt: "", align: "left", marginBottom: 0 },
+      {
+        type: "image",
+        id: "fit",
+        src: "https://example.com/fit.png",
+        alt: "",
+        align: "left",
+        marginBottom: 0,
+      },
       { type: "text", id: "b", text: "After", marginBottom: 0 },
     ],
   });
   const pm = docToTiptap(doc);
-  assert.deepEqual(pm.content.map((n) => n.type), ["emailText", "emailImage", "emailImage", "emailText"]);
+  assert.deepEqual(
+    pm.content.map((n) => n.type),
+    ["emailText", "emailImage", "emailImage", "emailText"],
+  );
   assert.equal((pm.content[1]!.attrs as { data: { width?: number } }).data.width, 400);
   // Compared as JSON, like the editor's own echo check (absent vs undefined keys).
   const json = (value: unknown) => JSON.parse(JSON.stringify(value));
@@ -451,7 +525,10 @@ test("a Simple image round-trips through the composer (TipTap) unchanged", () =>
   // reads back as a Simple line with no block spacing; no width = best fit.
   pm.content.splice(1, 0, {
     type: "emailImage",
-    attrs: { id: "new", data: { type: "image", src: "https://example.com/new.png", alt: "New", align: "left" } },
+    attrs: {
+      id: "new",
+      data: { type: "image", src: "https://example.com/new.png", alt: "New", align: "left" },
+    },
   });
   const back = tiptapToDoc(pm, doc);
   const inserted = back.blocks[1]!;
@@ -466,7 +543,17 @@ test("Simple images survive Simple → Design → Simple", () => {
   const doc = parseDocument({
     version: 5,
     compositionMode: "simple",
-    blocks: [{ type: "image", id: "i", src: "https://example.com/a.png", alt: "A", width: 240, align: "left", marginBottom: 0 }],
+    blocks: [
+      {
+        type: "image",
+        id: "i",
+        src: "https://example.com/a.png",
+        alt: "A",
+        width: 240,
+        align: "left",
+        marginBottom: 0,
+      },
+    ],
   });
   const again = simplifyEmailDocument(designEmailDocument(doc));
   assert.deepEqual(again.blocks, doc.blocks);

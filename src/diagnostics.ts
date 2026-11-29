@@ -20,14 +20,7 @@
 // editor can render a floating pill and the engine/tests can assert on it.
 // ---------------------------------------------------------------------------
 
-import type {
-  Block,
-  ColumnBlock,
-  EmailDocument,
-  LeafBlock,
-  SectionChild,
-  Theme,
-} from "./schema";
+import type { Block, ColumnBlock, EmailDocument, SectionChild, Theme } from "./schema";
 import { compileClasses } from "./tw-compile";
 import { sanitizeEmailHtml, summarizeReport } from "./sanitize";
 
@@ -106,9 +99,7 @@ function inspectNode(
         kind: "unsafe-html",
         severity: "warning",
         title: "Unsafe HTML removed",
-        detail: `HTML block: ${
-          summary ?? "some content was stripped for email safety"
-        }.`,
+        detail: `HTML block: ${summary ?? "some content was stripped for email safety"}.`,
         blockId: id,
         blockLabel: label,
       });

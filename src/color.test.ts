@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { brandPalette, upperLabel } from "./bands";
-import { contrastRatio, isDark, mix, normalizeHex, parseColor, readableTextOn, shadeToContrast } from "./color";
+import {
+  contrastRatio,
+  isDark,
+  mix,
+  normalizeHex,
+  parseColor,
+  readableTextOn,
+  shadeToContrast,
+} from "./color";
 
 describe("color", () => {
   test("parses hex, short hex, rgb() and names; rejects the rest", () => {
@@ -47,7 +55,22 @@ describe("color", () => {
 });
 
 describe("brandPalette", () => {
-  const ACCENTS = [null, "#4F46E5", "#84cc16", "#facc15", "#000000", "#ffffff", "#ef4444", "#0ea5e9", "#f97316", "#14b8a6", "#ec4899", "#7c3aed", "#16a34a", "not a colour"];
+  const ACCENTS = [
+    null,
+    "#4F46E5",
+    "#84cc16",
+    "#facc15",
+    "#000000",
+    "#ffffff",
+    "#ef4444",
+    "#0ea5e9",
+    "#f97316",
+    "#14b8a6",
+    "#ec4899",
+    "#7c3aed",
+    "#16a34a",
+    "not a colour",
+  ];
 
   for (const accent of ACCENTS) {
     test(`every text colour passes AA on its background (accent ${accent})`, () => {

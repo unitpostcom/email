@@ -31,7 +31,18 @@ test("an unrelated edit that dropped the icons is reported (owner report 2026-10
 
 test("buttons and sections are counted; rewording and restyling are not removals", () => {
   const prev = parseTsx(FEATURES);
-  assert.deepEqual(designRemovals(prev, parseTsx(FEATURES.replace("Get help", "Talk to us").replace(/border-radius=\{999\}/g, "border-radius={8}"))), []);
+  assert.deepEqual(
+    designRemovals(
+      prev,
+      parseTsx(
+        FEATURES.replace("Get help", "Talk to us").replace(
+          /border-radius=\{999\}/g,
+          "border-radius={8}",
+        ),
+      ),
+    ),
+    [],
+  );
   const shorter = FEATURES.slice(0, FEATURES.lastIndexOf("<Section"));
   assert.deepEqual(designRemovals(prev, parseTsx(shorter)), ["1 of 2 buttons", "1 of 3 sections"]);
 });
@@ -39,7 +50,11 @@ test("buttons and sections are counted; rewording and restyling are not removals
 test("a first design removes nothing; a repeated image counts each copy", () => {
   assert.deepEqual(designRemovals(emptyDocument(), parseTsx(FEATURES)), []);
   assert.deepEqual(designRemovals(null, parseTsx(FEATURES)), []);
-  const twice = parseTsx(`<Image src="https://acme.com/logo.png" alt="Acme" width={120} /><Image src="https://acme.com/logo.png?v=2" alt="Acme" width={120} /><Image src="https://acme.com/logo.png" alt="Acme" width={120} />`);
-  const once = parseTsx(`<Image src="https://acme.com/logo.png" alt="Acme" width={120} /><Image src="https://acme.com/logo.png?v=2" alt="Acme" width={120} />`);
+  const twice = parseTsx(
+    `<Image src="https://acme.com/logo.png" alt="Acme" width={120} /><Image src="https://acme.com/logo.png?v=2" alt="Acme" width={120} /><Image src="https://acme.com/logo.png" alt="Acme" width={120} />`,
+  );
+  const once = parseTsx(
+    `<Image src="https://acme.com/logo.png" alt="Acme" width={120} /><Image src="https://acme.com/logo.png?v=2" alt="Acme" width={120} />`,
+  );
   assert.deepEqual(designRemovals(twice, once), ["1 image (logo.png)"]);
 });

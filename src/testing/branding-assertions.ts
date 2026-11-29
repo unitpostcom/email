@@ -32,7 +32,11 @@ const lastLine = (s: string) =>
     .filter((l) => l.trim())
     .pop() ?? "";
 
-export function assertNoMark(html: string | undefined, text: string | undefined, name: string): void {
+export function assertNoMark(
+  html: string | undefined,
+  text: string | undefined,
+  name: string,
+): void {
   for (const [part, s] of [
     ["html", html],
     ["text", text],
@@ -69,7 +73,10 @@ export function assertPill(html: string, name: string): void {
   assert.match(link![1]!, /Sent with/, `${name} html: link carries "Sent with"`);
   assert.match(link![1]!, /web-app-manifest-192x192\.png/, `${name} html: pill has the logo`);
   assert.match(link![1]!, />Unitpost</, `${name} html: and the wordmark`);
-  assert.ok(html.indexOf(BODY_MARKER) < html.indexOf("Sent with"), `${name} html: mark after the body`);
+  assert.ok(
+    html.indexOf(BODY_MARKER) < html.indexOf("Sent with"),
+    `${name} html: mark after the body`,
+  );
 }
 
 export function assertSimpleLine(html: string, name: string): void {

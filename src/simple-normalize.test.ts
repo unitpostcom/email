@@ -16,7 +16,13 @@ import {
 import { textToSimpleDocument } from "./simple-text";
 
 function simple(blocks: unknown[], extra: Record<string, unknown> = {}): EmailDocument {
-  return parseDocument({ version: 5, compositionMode: "simple", theme: SIMPLE_EMAIL_THEME, blocks, ...extra });
+  return parseDocument({
+    version: 5,
+    compositionMode: "simple",
+    theme: SIMPLE_EMAIL_THEME,
+    blocks,
+    ...extra,
+  });
 }
 
 function lines(doc: EmailDocument): string[] {
@@ -41,7 +47,10 @@ Mike</Text>
 test("the incident: a <Section> written into a Simple template renders its copy, not an empty email", () => {
   const doc = parseTsx(INCIDENT_TSX, textToSimpleDocument("x"));
   assert.equal(doc.compositionMode, "simple");
-  assert.deepEqual(doc.blocks.map((b) => b.type), ["section"]);
+  assert.deepEqual(
+    doc.blocks.map((b) => b.type),
+    ["section"],
+  );
   const html = renderToHtml(doc, { first_name: "Mike" }, { showPoweredBy: true });
   assert.match(html, /<div>Hi Mike,<\/div>/);
   assert.match(html, /<b>you can reply directly to this email<\/b>/);
@@ -84,12 +93,17 @@ test("expandSimpleBlocks turns a top-level spacer into one blank line and keeps 
     { type: "text", id: "b", text: "B", marginBottom: 0 },
   ]);
   const out = expandSimpleBlocks(doc.blocks);
-  assert.deepEqual(out.map((b) => (b.type === "text" ? b.text : b.type)), ["A", "", "B"]);
+  assert.deepEqual(
+    out.map((b) => (b.type === "text" ? b.text : b.type)),
+    ["A", "", "B"],
+  );
   assert.equal(out[0], doc.blocks[0]);
 });
 
 test("a clean Simple document is returned as the same object, unchanged", () => {
-  const doc = textToSimpleDocument("Hey {{first_name}},\n\nQuick one — <b>bold</b> and <a href=\"https://x.example\">a link</a>.\n- one\n- two");
+  const doc = textToSimpleDocument(
+    'Hey {{first_name}},\n\nQuick one — <b>bold</b> and <a href="https://x.example">a link</a>.\n- one\n- two',
+  );
   const result = normalizeSimpleDocument(doc);
   assert.equal(result.changed, false);
   assert.equal(result.doc, doc);
@@ -145,7 +159,9 @@ test("buttons become text links, dividers a ——— line, Markdown / HTML thei
     ]),
   );
   const [button] = result.doc.blocks as Array<Extract<Block, { type: "text" }>>;
-  assert.deepEqual(button!.content, [{ text: "Get started", marks: { link: "https://x.example/start" } }]);
+  assert.deepEqual(button!.content, [
+    { text: "Get started", marks: { link: "https://x.example/start" } },
+  ]);
   assert.ok(lines(result.doc).includes("———"));
   assert.ok(lines(result.doc).includes("Hello there (https://x.example)"));
   assert.ok(lines(result.doc).includes("Raw html"));
@@ -194,7 +210,9 @@ test("block typography moves onto the line's text; unsupported per-line styling 
     ]),
   );
   const [line] = result.doc.blocks as Array<Extract<Block, { type: "text" }>>;
-  assert.deepEqual(line!.content, [{ text: "Muted", marks: { bold: true, color: "#666666", fontSize: 18 } }]);
+  assert.deepEqual(line!.content, [
+    { text: "Muted", marks: { bold: true, color: "#666666", fontSize: 18 } },
+  ]);
   assert.equal(line!.color, undefined);
   assert.equal(line!.lineHeight, undefined);
   assert.equal(line!.customCss, undefined);
@@ -278,7 +296,9 @@ test("images keep src, alt, link, width and alignment; designed frame styling is
   assert.equal(image.align, "center");
   assert.equal(image.height, undefined);
   assert.equal(image.borderRadius, undefined);
-  assert.ok(result.changes.some((c) => c.startsWith("Removed designed frame styling from 1 image")));
+  assert.ok(
+    result.changes.some((c) => c.startsWith("Removed designed frame styling from 1 image")),
+  );
 });
 
 test("the page theme resets to Simple's", () => {
@@ -298,7 +318,10 @@ test("category, preview text, variables and from survive normalizing", () => {
   const out = normalizeSimpleDocument(doc).doc;
   assert.equal(out.category, "marketing");
   assert.equal(out.previewText, "Hello there");
-  assert.deepEqual(out.variables.map((v) => v.name), ["first_name"]);
+  assert.deepEqual(
+    out.variables.map((v) => v.name),
+    ["first_name"],
+  );
   assert.equal(out.compositionMode, "simple");
 });
 

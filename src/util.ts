@@ -33,24 +33,16 @@ export function escapeHtml(input: string): string {
 // Substitute {{ variable }} tokens with values from `variables`. Unknown tokens
 // are left as-is so a missing value is visible rather than silently blank.
 // Whitespace inside the braces is tolerated: {{ first_name }} === {{first_name}}.
-export function interpolate(
-  input: string,
-  variables: Record<string, string> = {},
-): string {
+export function interpolate(input: string, variables: Record<string, string> = {}): string {
   return input.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (match, key: string) => {
-    return Object.prototype.hasOwnProperty.call(variables, key)
-      ? variables[key]
-      : match;
+    return Object.prototype.hasOwnProperty.call(variables, key) ? variables[key] : match;
   });
 }
 
 // Render text content: interpolate variables, then escape. Order matters —
 // interpolate first so injected values are also escaped (no HTML injection via
 // variable values).
-export function renderText(
-  input: string,
-  variables: Record<string, string> = {},
-): string {
+export function renderText(input: string, variables: Record<string, string> = {}): string {
   return escapeHtml(interpolate(input, variables));
 }
 
@@ -63,15 +55,15 @@ export function renderText(
 // (; { }), or hide either behind a CSS escape (\). No real colour, size or
 // font stack needs them (font stacks quote with ').
 export function cssValue(value: string | number): string {
-  return String(value).replace(/["<>;{}\\]/g, "").trim();
+  return String(value)
+    .replace(/["<>;{}\\]/g, "")
+    .trim();
 }
 
 // Turn a style object into an inline style attribute value. Skips
 // null/undefined so callers can pass conditional properties. Every value goes
 // through cssValue.
-export function inlineStyle(
-  styles: Record<string, string | number | undefined | null>,
-): string {
+export function inlineStyle(styles: Record<string, string | number | undefined | null>): string {
   return Object.entries(styles)
     .filter(([, v]) => v !== undefined && v !== null && v !== "")
     .map(([k, v]) => `${k}:${cssValue(v as string | number)}`)
@@ -264,9 +256,7 @@ function mapDeclaration(prop: string, value: string): string | null {
     case "margin-right":
       return spacingUtil("mr", value);
     case "text-align":
-      return value === "left" || value === "center" || value === "right"
-        ? `text-${value}`
-        : null;
+      return value === "left" || value === "center" || value === "right" ? `text-${value}` : null;
     case "font-weight": {
       const map: Record<string, string> = {
         "400": "font-normal",
@@ -283,9 +273,7 @@ function mapDeclaration(prop: string, value: string): string | null {
     case "text-decoration":
       return value.includes("underline") ? "underline" : null;
     case "text-transform":
-      return value === "uppercase" ||
-        value === "lowercase" ||
-        value === "capitalize"
+      return value === "uppercase" || value === "lowercase" || value === "capitalize"
         ? value
         : null;
     case "border-radius": {

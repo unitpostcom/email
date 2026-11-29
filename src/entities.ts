@@ -129,7 +129,8 @@ const MARKS: Record<string, string> = {
 
 // Own entries only: a plain object also "has" constructor, toString, …
 // (verifier on #1090: `&constructor;` decoded to a function's source).
-const own = (key: string): string | undefined => (Object.hasOwn(NAMED, key) ? NAMED[key] : undefined);
+const own = (key: string): string | undefined =>
+  Object.hasOwn(NAMED, key) ? NAMED[key] : undefined;
 
 function named(name: string): string | undefined {
   const direct = own(name) ?? own(name.toLowerCase());
@@ -142,7 +143,9 @@ function named(name: string): string | undefined {
 
 function codePoint(raw: string, radix: 10 | 16): string | undefined {
   const point = Number.parseInt(raw, radix);
-  return Number.isSafeInteger(point) && point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : undefined;
+  return Number.isSafeInteger(point) && point > 0 && point <= 0x10ffff
+    ? String.fromCodePoint(point)
+    : undefined;
 }
 
 const REFERENCE = /&(#\d{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]{1,31});/gi;

@@ -69,9 +69,7 @@ function contrastRatio(a: string, b: string): number {
 }
 
 function contrastText(bg: string): string {
-  return contrastRatio(SAFE_LIGHT, bg) >= contrastRatio(SAFE_DARK, bg)
-    ? SAFE_LIGHT
-    : SAFE_DARK;
+  return contrastRatio(SAFE_LIGHT, bg) >= contrastRatio(SAFE_DARK, bg) ? SAFE_LIGHT : SAFE_DARK;
 }
 
 /** Prefer `color` on `bg` when readable; else the best dark/light fallback. */
@@ -110,11 +108,7 @@ function hexToRgb(hex: string): [number, number, number] | null {
   if (!m) return null;
   let h = m[1];
   if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-  return [
-    parseInt(h.slice(0, 2), 16),
-    parseInt(h.slice(2, 4), 16),
-    parseInt(h.slice(4, 6), 16),
-  ];
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
 function finePrintColor(textColor: string, bgColor: string): string {
@@ -129,10 +123,7 @@ function finePrintColor(textColor: string, bgColor: string): string {
   return `#${ch(0)}${ch(1)}${ch(2)}`;
 }
 
-function resolveCopy(
-  stored: string | null | undefined,
-  fallback: string,
-): string {
+function resolveCopy(stored: string | null | undefined, fallback: string): string {
   const t = stored?.trim();
   return t ? t : fallback;
 }
@@ -154,14 +145,8 @@ export function buildMarketingFooterFragment(
   branding: MarketingFooterBrandingInput,
   mode: "tokens" | "preview",
 ): ComponentFragment {
-  const intro = resolveCopy(
-    branding.footerIntroText,
-    MARKETING_FOOTER_COPY_DEFAULTS.intro,
-  );
-  const unsub = resolveCopy(
-    branding.footerUnsubLabel,
-    MARKETING_FOOTER_COPY_DEFAULTS.unsubLabel,
-  );
+  const intro = resolveCopy(branding.footerIntroText, MARKETING_FOOTER_COPY_DEFAULTS.intro);
+  const unsub = resolveCopy(branding.footerUnsubLabel, MARKETING_FOOTER_COPY_DEFAULTS.unsubLabel);
   const surfaceBg = footerSurfaceColor(branding);
   const textColor = readableOn(
     branding.brandTextColor ?? MARKETING_FOOTER_BRANDING_DEFAULTS.text,

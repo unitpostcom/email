@@ -42,9 +42,7 @@ export function newColumn(width = 50): ColumnBlock {
 export function createRow(count = 2): Block {
   const n = Math.max(1, Math.min(4, Math.round(count)));
   const base = Math.floor(100 / n);
-  const widths = Array.from({ length: n }, (_, i) =>
-    i === n - 1 ? 100 - base * (n - 1) : base,
-  );
+  const widths = Array.from({ length: n }, (_, i) => (i === n - 1 ? 100 - base * (n - 1) : base));
   return RowBlockSchema.parse({
     type: "row",
     id: newBlockId(),
@@ -72,10 +70,7 @@ export function rowEmptyShare(columns: readonly { width?: number }[]): number {
 // `createBlock("heading", { text: "Hello", level: 1 })` works as the docs
 // show — invalid overrides fail loudly via the Zod parse rather than being
 // silently dropped. `type` and `id` cannot be overridden.
-export function createBlock(
-  type: BlockType,
-  overrides: Record<string, unknown> = {},
-): Block {
+export function createBlock(type: BlockType, overrides: Record<string, unknown> = {}): Block {
   const id = newBlockId();
   const withOverrides = (base: Record<string, unknown>) => ({
     ...base,
@@ -92,9 +87,7 @@ export function createBlock(
         withOverrides({ columns: (createRow(2) as { columns: ColumnBlock[] }).columns }),
       );
     case "text":
-      return TextBlockSchema.parse(
-        withOverrides({ text: "Write your message here." }),
-      );
+      return TextBlockSchema.parse(withOverrides({ text: "Write your message here." }));
     case "heading":
       return HeadingBlockSchema.parse(withOverrides({ text: "Heading" }));
     case "list":
@@ -112,15 +105,11 @@ export function createBlock(
     case "spacer":
       return SpacerBlockSchema.parse(withOverrides({}));
     case "markdown":
-      return MarkdownBlockSchema.parse(
-        withOverrides({ markdown: "Write **markdown** here." }),
-      );
+      return MarkdownBlockSchema.parse(withOverrides({ markdown: "Write **markdown** here." }));
     case "code":
       return CodeBlockSchema.parse(withOverrides({}));
     case "html":
-      return HtmlBlockSchema.parse(
-        withOverrides({ html: "<!-- Paste or write HTML here -->" }),
-      );
+      return HtmlBlockSchema.parse(withOverrides({ html: "<!-- Paste or write HTML here -->" }));
   }
 }
 
@@ -132,13 +121,11 @@ export function createBlock(
 export function regenerateBlockIds<T extends Block | ColumnBlock>(block: T): T {
   const next = { ...block, id: newBlockId() } as Record<string, unknown>;
   if (Array.isArray((block as { columns?: unknown }).columns)) {
-    next.columns = (block as { columns: ColumnBlock[] }).columns.map((c) =>
-      regenerateBlockIds(c),
-    );
+    next.columns = (block as { columns: ColumnBlock[] }).columns.map((c) => regenerateBlockIds(c));
   }
   if (Array.isArray((block as { children?: unknown }).children)) {
-    next.children = (block as { children: (Block | ColumnBlock)[] }).children.map(
-      (c) => regenerateBlockIds(c),
+    next.children = (block as { children: (Block | ColumnBlock)[] }).children.map((c) =>
+      regenerateBlockIds(c),
     );
   }
   return next as unknown as T;

@@ -41,18 +41,13 @@ test("buildMarketingFooterFragment puts the brand accent on the unsubscribe <a>"
   const expected = readableOn(accent, "#ffffff", 3);
   assert.match(
     html,
-    new RegExp(
-      `<a href="https://example\\.test/u"[^>]*style="[^"]*color:${expected}[^"]*"`,
-    ),
+    new RegExp(`<a href="https://example\\.test/u"[^>]*style="[^"]*color:${expected}[^"]*"`),
   );
 });
 
 test("preview and tokens modes share the same accent on the link block", () => {
   const accent = "#0ea5e9";
-  const tokens = buildMarketingFooterFragment(
-    { brandAccentColor: accent },
-    "tokens",
-  );
+  const tokens = buildMarketingFooterFragment({ brandAccentColor: accent }, "tokens");
   const preview = buildMarketingFooterFragment(
     {
       brandAccentColor: accent,

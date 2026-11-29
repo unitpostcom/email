@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { libraryImagePath, resolveHtmlImageSrcs, resolveImageSrc, effectiveAssetBase } from "./library-image-url";
+import {
+  libraryImagePath,
+  resolveHtmlImageSrcs,
+  resolveImageSrc,
+  effectiveAssetBase,
+} from "./library-image-url";
 
 const UUID = "6a210000-6a21-425c-a627-708f1986a4e3";
 const CDN = "https://assets.unitpost.com";
@@ -29,10 +34,7 @@ test("resolves a relative /img/{id} against the CDN base", () => {
 });
 
 test("resolves the legacy /api/library-images/{id}/raw form to the CDN /img path", () => {
-  assert.equal(
-    resolveImageSrc(`/api/library-images/${UUID}/raw`, CDN),
-    `${CDN}/img/${UUID}`,
-  );
+  assert.equal(resolveImageSrc(`/api/library-images/${UUID}/raw`, CDN), `${CDN}/img/${UUID}`);
 });
 
 test("strips a trailing slash on the base so the URL never doubles up", () => {
@@ -69,17 +71,11 @@ test("returns empty input unchanged", () => {
 });
 
 test("effectiveAssetBase prefers the CDN when set", () => {
-  assert.equal(
-    effectiveAssetBase(CDN, "https://www.unitpost.com"),
-    CDN,
-  );
+  assert.equal(effectiveAssetBase(CDN, "https://www.unitpost.com"), CDN);
 });
 
 test("effectiveAssetBase falls back to a real app origin when CDN is unset", () => {
-  assert.equal(
-    effectiveAssetBase("", "https://www.unitpost.com"),
-    "https://www.unitpost.com",
-  );
+  assert.equal(effectiveAssetBase("", "https://www.unitpost.com"), "https://www.unitpost.com");
   assert.equal(
     effectiveAssetBase(undefined, "https://www.unitpost.com/"),
     "https://www.unitpost.com",
@@ -94,10 +90,7 @@ test("effectiveAssetBase refuses a localhost app origin (would break in real inb
 
 test("effectiveAssetBase feeds resolveImageSrc end-to-end (prod fallback to app origin)", () => {
   const base = effectiveAssetBase("", "https://www.unitpost.com");
-  assert.equal(
-    resolveImageSrc(`/img/${UUID}`, base),
-    `https://www.unitpost.com/img/${UUID}`,
-  );
+  assert.equal(resolveImageSrc(`/img/${UUID}`, base), `https://www.unitpost.com/img/${UUID}`);
 });
 
 // --- Regression: host-less base URLs must never produce `http:///img/{id}` ---

@@ -94,8 +94,7 @@ test("parseDocument round-trips componentRef on a block (instance tag)", async (
       },
     ],
   });
-  const ref = (doc.blocks[0] as { componentRef?: { id: string; name: string } })
-    .componentRef;
+  const ref = (doc.blocks[0] as { componentRef?: { id: string; name: string } }).componentRef;
   assert.deepEqual(ref, { id: "cmp_123", name: "Footer" });
 });
 
@@ -111,9 +110,7 @@ test("parseDocument round-trips the unlocked editing flag on componentRef", asyn
       },
     ],
   });
-  const ref = (
-    doc.blocks[0] as { componentRef?: { unlocked?: boolean } }
-  ).componentRef;
+  const ref = (doc.blocks[0] as { componentRef?: { unlocked?: boolean } }).componentRef;
   assert.equal(ref?.unlocked, true);
 });
 

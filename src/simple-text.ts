@@ -87,7 +87,9 @@ const HTML_ELEMENTS = new Set(
   ).split(" "),
 );
 const TSX_COMPONENTS = new Set(
-  "Section Row Column Text Heading Button Link Image Divider Spacer List Markdown Code Html Email Body Container Preview".split(" "),
+  "Section Row Column Text Heading Button Link Image Divider Spacer List Markdown Code Html Email Body Container Preview".split(
+    " ",
+  ),
 );
 
 // Attribute values are HTML: decode entities once here (`?a=1&amp;b=2` is the
@@ -96,7 +98,8 @@ const TSX_COMPONENTS = new Set(
 function attrsOf(raw: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!raw) return out;
-  for (const m of raw.matchAll(ATTR_RE)) out[m[1]!.toLowerCase()] = unescape((m[2] ?? m[3] ?? m[4] ?? "").trim());
+  for (const m of raw.matchAll(ATTR_RE))
+    out[m[1]!.toLowerCase()] = unescape((m[2] ?? m[3] ?? m[4] ?? "").trim());
   return out;
 }
 
@@ -117,7 +120,10 @@ function marksFromStyle(style: string, warn: Warn): InlineMark {
     const i = decl.indexOf(":");
     if (i < 0) continue;
     const prop = decl.slice(0, i).trim().toLowerCase();
-    const value = decl.slice(i + 1).trim().replace(/\s*!important$/i, "");
+    const value = decl
+      .slice(i + 1)
+      .trim()
+      .replace(/\s*!important$/i, "");
     if (!prop || !value) continue;
     if (prop === "color" || prop === "background-color" || prop === "background") {
       if (!isSimpleColor(value)) {
@@ -130,7 +136,9 @@ function marksFromStyle(style: string, warn: Warn): InlineMark {
       const px = /^(\d+(?:\.\d+)?)px$/i.exec(value);
       const n = px ? Number(px[1]) : NAMED_SIZES[value.toLowerCase()];
       if (n == null) {
-        warn(`Ignored font-size "${value}" — use ${SIMPLE_TEXT_SIZES.small}px, ${SIMPLE_TEXT_SIZES.large}px or ${SIMPLE_TEXT_SIZES.huge}px.`);
+        warn(
+          `Ignored font-size "${value}" — use ${SIMPLE_TEXT_SIZES.small}px, ${SIMPLE_TEXT_SIZES.large}px or ${SIMPLE_TEXT_SIZES.huge}px.`,
+        );
         continue;
       }
       const size = snapSimpleTextSize(n);
@@ -154,14 +162,24 @@ function marksFromStyle(style: string, warn: Warn): InlineMark {
 }
 
 function unescape(s: string): string {
-  return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+  return s
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
 }
 
 function unsupportedTag(tag: string, warn: Warn) {
   if (TSX_COMPONENTS.has(tag)) {
-    warn(`Removed <${tag}>: TSX components are for Designed emails — a Simple email is plain lines.`);
+    warn(
+      `Removed <${tag}>: TSX components are for Designed emails — a Simple email is plain lines.`,
+    );
   } else if (/^h[1-6]$/i.test(tag)) {
-    warn(`Removed <${tag}>: a Simple email has no headings — use <b> with a Large/Huge <span style="font-size:…">.`);
+    warn(
+      `Removed <${tag}>: a Simple email has no headings — use <b> with a Large/Huge <span style="font-size:…">.`,
+    );
   } else if (tag.toLowerCase() === "img") {
     warn("Removed an <img> inside a line — put each image alone on its own line.");
   } else {
@@ -171,7 +189,20 @@ function unsupportedTag(tag: string, warn: Warn) {
 
 // The inline tags the format understands; everything else is either removed
 // (when it is clearly markup) or left as the text it is.
-const SUPPORTED_INLINE = new Set(["b", "strong", "i", "em", "u", "ins", "s", "strike", "del", "br", "a", "span"]);
+const SUPPORTED_INLINE = new Set([
+  "b",
+  "strong",
+  "i",
+  "em",
+  "u",
+  "ins",
+  "s",
+  "strike",
+  "del",
+  "br",
+  "a",
+  "span",
+]);
 // Elements that never take a closing tag — always markup when they appear.
 const VOID_ELEMENTS = new Set(["img", "hr", "input", "meta", "link", "col"]);
 
@@ -204,7 +235,9 @@ function isMarkupTag(m: RegExpMatchArray, paired: Set<number>): boolean {
   const name = m[2]!;
   const tag = name.toLowerCase();
   if (!HTML_ELEMENTS.has(tag) && !TSX_COMPONENTS.has(name)) return false;
-  return SUPPORTED_INLINE.has(tag) || m[4] === "/" || VOID_ELEMENTS.has(tag) || paired.has(m.index!);
+  return (
+    SUPPORTED_INLINE.has(tag) || m[4] === "/" || VOID_ELEMENTS.has(tag) || paired.has(m.index!)
+  );
 }
 
 // Escape every tag-shaped token that is NOT markup, so the line parser reads
@@ -242,7 +275,13 @@ export function parseSimpleInline(
 ): InlineRun[] {
   const paired = opts.literalsEscaped ? null : pairedTagOffsets(line);
   const runs: InlineRun[] = [];
-  const state = { bold: 0, italic: 0, underline: 0, strike: 0, link: undefined as string | undefined };
+  const state = {
+    bold: 0,
+    italic: 0,
+    underline: 0,
+    strike: 0,
+    link: undefined as string | undefined,
+  };
   const spans: InlineMark[] = [];
   let last = 0;
   const push = (raw: string) => {
@@ -301,16 +340,28 @@ const IMAGE_LINE_RE = /^\s*(?:<a(\s[^<>]*)>\s*)?<img(\s[^<>]*?)\s*\/?>\s*(?:<\/a
 const SENDABLE_SRC_RE = /^(?:https:\/\/[^\s/?#@\\]+|\/img\/[0-9a-fA-F-]{8,}|\{\{\s*[\w.]+\s*\}\})/;
 
 function markdownWarnings(line: string, warn: Warn) {
-  if (/\*\*[^*\n]+\*\*|__[^_\n]+__/.test(line)) warn("Markdown **bold** isn't rendered — use <b>…</b>.");
-  if (/\[[^\]\n]+\]\((?:https?:|mailto:|\/|\{\{)/.test(line)) warn('Markdown [links](url) aren\'t rendered — use <a href="…">…</a>.');
-  if (/^\s{0,3}#{1,6}\s+\S/.test(line)) warn('Markdown "# headings" aren\'t rendered — a Simple email has no headings; use a bold Large/Huge line.');
+  if (/\*\*[^*\n]+\*\*|__[^_\n]+__/.test(line))
+    warn("Markdown **bold** isn't rendered — use <b>…</b>.");
+  if (/\[[^\]\n]+\]\((?:https?:|mailto:|\/|\{\{)/.test(line))
+    warn('Markdown [links](url) aren\'t rendered — use <a href="…">…</a>.');
+  if (/^\s{0,3}#{1,6}\s+\S/.test(line))
+    warn(
+      'Markdown "# headings" aren\'t rendered — a Simple email has no headings; use a bold Large/Huge line.',
+    );
 }
 
-function imageBlock(attrsRaw: string, linkRaw: string | undefined, align: "left" | "center" | "right", warn: Warn): Block {
+function imageBlock(
+  attrsRaw: string,
+  linkRaw: string | undefined,
+  align: "left" | "center" | "right",
+  warn: Warn,
+): Block {
   const attrs = attrsOf(attrsRaw);
   const src = (attrs.src ?? "").trim();
   if (!SENDABLE_SRC_RE.test(src)) {
-    warn(`The image "${src || "(no src)"}" can't be sent — use a library /img/{id} or an https:// URL (its alt text is sent instead).`);
+    warn(
+      `The image "${src || "(no src)"}" can't be sent — use a library /img/{id} or an https:// URL (its alt text is sent instead).`,
+    );
   }
   const width = attrs.width ? Math.round(Number.parseFloat(attrs.width)) : NaN;
   const href = linkRaw ? attrsOf(linkRaw).href?.trim() : undefined;
@@ -335,7 +386,9 @@ function imageBlock(attrsRaw: string, linkRaw: string | undefined, align: "left"
  */
 export function parseSimpleText(text: string, options: SimpleTextOptions = {}): SimpleTextResult {
   if (text.length > SIMPLE_EMAIL_MAX_CHARS) {
-    throw new Error(`Simple email text is too long (${text.length} > ${SIMPLE_EMAIL_MAX_CHARS} characters).`);
+    throw new Error(
+      `Simple email text is too long (${text.length} > ${SIMPLE_EMAIL_MAX_CHARS} characters).`,
+    );
   }
   const warnings = new Set<string>();
   const warn: Warn = (message) => warnings.add(message);
@@ -351,7 +404,10 @@ export function parseSimpleText(text: string, options: SimpleTextOptions = {}): 
         type: "list",
         id: newBlockId(),
         ordered: list.ordered,
-        items: list.items.map((content) => ({ text: content.map((r) => r.text).join(""), content })),
+        items: list.items.map((content) => ({
+          text: content.map((r) => r.text).join(""),
+          content,
+        })),
         // Lines stack in a Simple email (the composer's lists carry no margin).
         marginBottom: 0,
       }),
@@ -372,7 +428,10 @@ export function parseSimpleText(text: string, options: SimpleTextOptions = {}): 
     }
     flushList();
     const aligned = ALIGN_LINE_RE.exec(raw);
-    const align = ((aligned?.[1] ?? aligned?.[2])?.toLowerCase() ?? "left") as "left" | "center" | "right";
+    const align = ((aligned?.[1] ?? aligned?.[2])?.toLowerCase() ?? "left") as
+      | "left"
+      | "center"
+      | "right";
     const body = aligned ? aligned[3]! : raw;
     const image = IMAGE_LINE_RE.exec(body);
     if (image) {
@@ -412,7 +471,11 @@ export function textToSimpleDocument(text: string, options: SimpleTextOptions = 
 }
 
 function isBlankLine(b: Block): boolean {
-  return b.type === "text" && b.text.trim() === "" && !(b.content && b.content.some((r) => r.text.trim()));
+  return (
+    b.type === "text" &&
+    b.text.trim() === "" &&
+    !(b.content && b.content.some((r) => r.text.trim()))
+  );
 }
 
 // ----- SIMPLE DOCUMENT → TEXT --------------------------------------------------
@@ -434,7 +497,11 @@ function escapeSimpleText(s: string): string {
 }
 
 function escapeSimpleAttr(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function printSimpleRun(run: InlineRun): string {
@@ -464,7 +531,9 @@ function printSimpleRuns(text: string, content: InlineRun[] | undefined): string
 }
 
 function alignLine(line: string, align: string | undefined): string {
-  return align === "center" || align === "right" ? `<div style="text-align:${align}">${line}</div>` : line;
+  return align === "center" || align === "right"
+    ? `<div style="text-align:${align}">${line}</div>`
+    : line;
 }
 
 /**
@@ -482,13 +551,23 @@ export function printSimpleText(doc: EmailDocument): string | null {
       lines.push(alignLine(line, block.align));
     } else if (block.type === "list") {
       block.items.forEach((item, i) => {
-        lines.push(`${block.ordered ? `${i + 1}.` : "-"} ${printSimpleRuns(item.text, item.content)}`);
+        lines.push(
+          `${block.ordered ? `${i + 1}.` : "-"} ${printSimpleRuns(item.text, item.content)}`,
+        );
       });
     } else if (block.type === "image") {
-      const attrs = [`src="${escapeSimpleAttr(block.src)}"`, `alt="${escapeSimpleAttr(block.alt)}"`];
+      const attrs = [
+        `src="${escapeSimpleAttr(block.src)}"`,
+        `alt="${escapeSimpleAttr(block.alt)}"`,
+      ];
       if (block.width) attrs.push(`width="${block.width}"`);
       const img = `<img ${attrs.join(" ")}>`;
-      lines.push(alignLine(block.href ? `<a href="${escapeSimpleAttr(block.href)}">${img}</a>` : img, block.align));
+      lines.push(
+        alignLine(
+          block.href ? `<a href="${escapeSimpleAttr(block.href)}">${img}</a>` : img,
+          block.align,
+        ),
+      );
     } else {
       return null;
     }
@@ -505,7 +584,10 @@ export function simpleDocumentText(doc: EmailDocument): string | null {
   const text = printSimpleText(doc);
   if (text === null || text.length > SIMPLE_EMAIL_MAX_CHARS) return null;
   try {
-    const again = parseSimpleText(text, { category: doc.category, previewText: doc.previewText }).doc;
+    const again = parseSimpleText(text, {
+      category: doc.category,
+      previewText: doc.previewText,
+    }).doc;
     return renderSimpleHtml(again) === renderSimpleHtml(doc) ? text : null;
   } catch {
     return null;

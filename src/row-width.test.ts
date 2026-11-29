@@ -19,11 +19,20 @@ test("columns that leave part of the row empty leave it empty; rounding doesn't"
 });
 
 test("a half-width column renders next to an empty cell that takes the other half", () => {
-  const html = renderToHtml(parseTsx(`<Row column-gap={8}><Column width={50}><Text>Logo</Text></Column></Row>`));
-  assert.match(html, /<td class="ee-col" width="50%"[^>]*>[\s\S]*?<\/td><td class="ee-gap"[^>]*>&nbsp;<\/td><td class="ee-gap" width="50%"/);
+  const html = renderToHtml(
+    parseTsx(`<Row column-gap={8}><Column width={50}><Text>Logo</Text></Column></Row>`),
+  );
+  assert.match(
+    html,
+    /<td class="ee-col" width="50%"[^>]*>[\s\S]*?<\/td><td class="ee-gap"[^>]*>&nbsp;<\/td><td class="ee-gap" width="50%"/,
+  );
 });
 
 test("a row its columns fill gets no extra cell", () => {
-  const html = renderToHtml(parseTsx(`<Row><Column width={50}><Text>A</Text></Column><Column width={50}><Text>B</Text></Column></Row>`));
+  const html = renderToHtml(
+    parseTsx(
+      `<Row><Column width={50}><Text>A</Text></Column><Column width={50}><Text>B</Text></Column></Row>`,
+    ),
+  );
   assert.doesNotMatch(html, /class="ee-gap" width="/);
 });

@@ -126,10 +126,7 @@ test("legacy stored docs are coerced on load instead of being wiped", () => {
     (byName.get("first_name") as { fallback?: unknown } | undefined)?.fallback,
     undefined,
   );
-  assert.equal(
-    (byName.get("headline") as { fallback?: unknown } | undefined)?.fallback,
-    undefined,
-  );
+  assert.equal((byName.get("headline") as { fallback?: unknown } | undefined)?.fallback, undefined);
   // unsubscribe_url declaration dropped (engine mints it per recipient)
   assert.equal(byName.has("unsubscribe_url"), false);
   // custom variable preserved (its `fallback` stripped)

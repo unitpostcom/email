@@ -76,9 +76,7 @@ describe("codec — nested border <-> scalar border-* attributes", () => {
   });
 
   test("Button border-radius stays the SCALAR borderRadius prop", () => {
-    const doc = parseTsx(
-      `<Button href="https://example.com" border-radius={9999}>Go</Button>`,
-    );
+    const doc = parseTsx(`<Button href="https://example.com" border-radius={9999}>Go</Button>`);
     const button = doc.blocks[0] as Block & { borderRadius: number };
     assert.equal(button.type, "button");
     assert.equal(button.borderRadius, 9999);
@@ -103,7 +101,11 @@ describe("codec — nested border <-> scalar border-* attributes", () => {
 
   test("margin / padding boxes and componentRef print as object literals and round-trip (verifier on #1090)", () => {
     const doc = parseTsx(`<Text>Hello</Text>`);
-    const block = doc.blocks[0] as Block & { padding?: object; margin?: object; componentRef?: object };
+    const block = doc.blocks[0] as Block & {
+      padding?: object;
+      margin?: object;
+      componentRef?: object;
+    };
     block.padding = { top: 4, bottom: 4 };
     block.margin = { top: 0, right: 0, bottom: 20, left: 0 };
     block.componentRef = { id: "cmp_1", name: `Footer "v2" > Tier 1 & more`, unlocked: true };
@@ -113,13 +115,21 @@ describe("codec — nested border <-> scalar border-* attributes", () => {
     const again = parseTsx(printed).blocks[0] as typeof block;
     assert.deepEqual(again.padding, { top: 4, bottom: 4 });
     assert.deepEqual(again.margin, { top: 0, right: 0, bottom: 20, left: 0 });
-    assert.deepEqual(again.componentRef, { id: "cmp_1", name: `Footer "v2" > Tier 1 & more`, unlocked: true });
+    assert.deepEqual(again.componentRef, {
+      id: "cmp_1",
+      name: `Footer "v2" > Tier 1 & more`,
+      unlocked: true,
+    });
     assert.equal((parseTsx(printed).blocks[0] as Block & { text: string }).text, "Hello");
   });
 
   test("a component name ending in a backslash keeps the attributes after it (verifier on #1090)", () => {
-    const doc = parseTsx(`<Section><Image src="https://acme.com/a.png" alt="A" width={120} border-width={2} border-style="solid" border-color="#e4e4e7" /></Section>`);
-    const image = (doc.blocks[0] as SectionBlock).children[0] as ImageBlock & { componentRef?: object };
+    const doc = parseTsx(
+      `<Section><Image src="https://acme.com/a.png" alt="A" width={120} border-width={2} border-style="solid" border-color="#e4e4e7" /></Section>`,
+    );
+    const image = (doc.blocks[0] as SectionBlock).children[0] as ImageBlock & {
+      componentRef?: object;
+    };
     image.componentRef = { id: "cmp_1", name: "C:\\Brand\\" };
     const printed = printTsx(doc);
     assert.match(printed, /&#92;/);
@@ -138,34 +148,19 @@ describe("codec — nested border <-> scalar border-* attributes", () => {
     const again = parseTsx(printTsx(doc));
     assert.equal((again.blocks[0] as ImageBlock).alt, alt);
     assert.equal((again.blocks[0] as ImageBlock).width, 200);
-    assert.equal((again.blocks[1] as Block & { text: string; href: string }).text, "Save <50% & more >");
+    assert.equal(
+      (again.blocks[1] as Block & { text: string; href: string }).text,
+      "Save <50% & more >",
+    );
     assert.equal((again.blocks[1] as Block & { href: string }).href, "https://acme.com/?a=1&b=2");
-    assert.equal((again.blocks[2] as Block & { text: string; content?: unknown }).text, "Type <b> for bold");
+    assert.equal(
+      (again.blocks[2] as Block & { text: string; content?: unknown }).text,
+      "Type <b> for bold",
+    );
     assert.equal((again.blocks[2] as Block & { content?: unknown }).content, undefined);
     assert.equal(again.blocks.length, 3);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Layout fidelity — EVERY pre-built section layout must round-trip through the
-// codec: build() -> printFragmentTsx -> parseTsx must reproduce the same block
-// structure (modulo ids). This is what lets the AI receive a layout as TSX and
-// re-emit it 1:1 through template_set_design.
-// ---------------------------------------------------------------------------
-
-// Strip volatile fields (ids are regenerated per build/parse) recursively.
-function normalize(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(normalize);
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (k === "id") continue;
-      out[k] = normalize(v);
-    }
-    return out;
-  }
-  return value;
-}
 
 describe("codec — every SECTION_LAYOUT round-trips as TSX", () => {
   for (const layout of SECTION_LAYOUTS) {
@@ -176,11 +171,7 @@ describe("codec — every SECTION_LAYOUT round-trips as TSX", () => {
       assert.doesNotMatch(tsx, /\[object Object\]/);
 
       const parsed = parseTsx(tsx);
-      assert.equal(
-        parsed.blocks.length,
-        fragment.blocks.length,
-        "same top-level block count",
-      );
+      assert.equal(parsed.blocks.length, fragment.blocks.length, "same top-level block count");
       for (let i = 0; i < fragment.blocks.length; i++) {
         const original = fragment.blocks[i];
         const roundTripped = parsed.blocks[i];
@@ -189,11 +180,7 @@ describe("codec — every SECTION_LAYOUT round-trips as TSX", () => {
         if (original.type === "section") {
           const rt = roundTripped as SectionBlock;
           assert.deepEqual(rt.border, original.border, `block ${i} border`);
-          assert.equal(
-            rt.backgroundColor,
-            original.backgroundColor,
-            `block ${i} background`,
-          );
+          assert.equal(rt.backgroundColor, original.backgroundColor, `block ${i} background`);
         }
         if (original.type === "row") {
           const rt = roundTripped as RowBlock;
@@ -233,10 +220,7 @@ describe("codec — structural parse errors are actionable", () => {
   // model self-corrects against, instead of an opaque 500).
   test("a <Row> inside a <Section> names the fix (move it to the top level)", () => {
     assert.throws(
-      () =>
-        parseTsx(
-          '<Section><Row><Column><Text>hi</Text></Column></Row></Section>',
-        ),
+      () => parseTsx("<Section><Row><Column><Text>hi</Text></Column></Row></Section>"),
       (err: Error) =>
         err instanceof TsxParseError &&
         /cannot go inside a <Section>/.test(err.message) &&
@@ -256,16 +240,14 @@ describe("codec — structural parse errors are actionable", () => {
     assert.throws(
       () => parseTsx("<Row><Text>hi</Text></Row>"),
       (err: Error) =>
-        err instanceof TsxParseError &&
-        /Put content inside a <Column>/.test(err.message),
+        err instanceof TsxParseError && /Put content inside a <Column>/.test(err.message),
     );
   });
 
   test("an unclosed container still throws (named after its tag)", () => {
     assert.throws(
       () => parseTsx("<Section><Text>hi</Text>"),
-      (err: Error) =>
-        err instanceof TsxParseError && /Unclosed <Section>/.test(err.message),
+      (err: Error) => err instanceof TsxParseError && /Unclosed <Section>/.test(err.message),
     );
   });
 });
@@ -281,9 +263,7 @@ describe("codec — structural parse errors are actionable", () => {
 
 // Compare documents ignoring generated block ids.
 function stripIds(value: unknown): unknown {
-  return JSON.parse(
-    JSON.stringify(value, (key, v) => (key === "id" ? undefined : v)),
-  );
+  return JSON.parse(JSON.stringify(value, (key, v) => (key === "id" ? undefined : v)));
 }
 
 describe("codec — print -> parse is an identity (no content drift)", () => {
@@ -356,10 +336,7 @@ describe("codec — resilient prop coercion + graceful degradation", () => {
     const col = row.columns[0];
     assert.equal(col.width, 50);
     assert.equal(col.children[0].type === "heading" && col.children[0].level, 2);
-    assert.equal(
-      col.children[1].type === "text" && col.children[1].fontSize,
-      16,
-    );
+    assert.equal(col.children[1].type === "text" && col.children[1].fontSize, 16);
   });
 
   test("CSS px units on numeric props are stripped and coerced", () => {
@@ -426,10 +403,7 @@ describe("codec — resilient prop coercion + graceful degradation", () => {
 
   test("a <Section> nested in a <Column> throws an actionable structural error", () => {
     assert.throws(
-      () =>
-        parseTsx(
-          `<Row><Column width={50}><Section><Text>x</Text></Section></Column></Row>`,
-        ),
+      () => parseTsx(`<Row><Column width={50}><Section><Text>x</Text></Section></Column></Row>`),
       (err: unknown) =>
         err instanceof TsxParseError && /only contain leaf blocks/.test(err.message),
     );
@@ -437,7 +411,10 @@ describe("codec — resilient prop coercion + graceful degradation", () => {
 
   test("structural mistakes still throw readable TsxParseErrors (not Zod dumps)", () => {
     const cases: Array<[string, RegExp]> = [
-      [`<Section><Row><Column width={50}><Text>x</Text></Column></Row></Section>`, /Row.*cannot go inside a .*Section/],
+      [
+        `<Section><Row><Column width={50}><Text>x</Text></Column></Row></Section>`,
+        /Row.*cannot go inside a .*Section/,
+      ],
       [`<Column width={50}><Text>x</Text></Column>`, /Column.*only valid inside a .*Row/],
       [`<Section><Text>x</Text>`, /Unclosed <Section>/],
       [`<Text>hello`, /Unclosed <Text>/],
@@ -472,7 +449,10 @@ test("List prints as <List> with <li> items and parses back", () => {
         ordered: true,
         items: [
           { text: "plain" },
-          { text: "bold item", content: [{ text: "bold", marks: { bold: true } }, { text: " item" }] },
+          {
+            text: "bold item",
+            content: [{ text: "bold", marks: { bold: true } }, { text: " item" }],
+          },
         ],
       },
     ],
@@ -486,8 +466,14 @@ test("List prints as <List> with <li> items and parses back", () => {
   assert.equal(block.type, "list");
   if (block.type !== "list") return;
   assert.equal(block.ordered, true);
-  assert.deepEqual(block.items.map((i) => i.text), ["plain", "bold item"]);
-  assert.deepEqual(block.items[1]!.content, [{ text: "bold", marks: { bold: true } }, { text: " item" }]);
+  assert.deepEqual(
+    block.items.map((i) => i.text),
+    ["plain", "bold item"],
+  );
+  assert.deepEqual(block.items[1]!.content, [
+    { text: "bold", marks: { bold: true } },
+    { text: " item" },
+  ]);
 });
 
 // ---------------------------------------------------------------------------
@@ -505,6 +491,7 @@ test("a <br> inside Text, Heading and a list item is a line break, and prints ba
       "<List><li>One<br />line two</li><li>Two</li></List>",
     ].join("\n"),
   );
+  // oxlint-disable-next-line typescript/no-explicit-any -- asserts on the parsed blocks' free-form attributes
   const [sig, heading, marked, list] = doc.blocks as Array<Record<string, any>>;
   assert.equal(sig.text, "Cheers,\nMike at Acme");
   assert.equal(heading.text, "Big\nnews");
@@ -527,7 +514,11 @@ test("a <br> inside Text, Heading and a list item is a line break, and prints ba
 });
 
 test("the markup's own line breaks around a <br> are formatting, not text", () => {
-  const b = parseTsx("<Text>\n  Thanks,<br />\n  The team\n</Text>").blocks[0] as Record<string, any>;
+  const b = parseTsx("<Text>\n  Thanks,<br />\n  The team\n</Text>").blocks[0] as Record<
+    string,
+    // oxlint-disable-next-line typescript/no-explicit-any -- asserts on the parsed block's free-form attributes
+    any
+  >;
   assert.equal(b.text, "Thanks,\nThe team");
 });
 
@@ -538,14 +529,17 @@ test("a break renders as <br /> in the email", async () => {
 });
 
 test("parseTsx reads attributes as JSX does: bare names are true, single quotes are strings", () => {
-  const [list, link] = parseTsx(`<List ordered><li>a</li></List><Link href='https://example.com/a b'>Docs</Link>`)
-    .blocks as Array<Record<string, unknown>>;
+  const [list, link] = parseTsx(
+    `<List ordered><li>a</li></List><Link href='https://example.com/a b'>Docs</Link>`,
+  ).blocks as Array<Record<string, unknown>>;
   assert.equal(list.ordered, true);
   assert.equal(link.href, "https://example.com/a b");
 });
 
 test("parseTsx skips a spread without reading its words as attributes", () => {
-  const [list] = parseTsx(`<List {...props} ordered={false}><li>a</li></List>`).blocks as Array<Record<string, unknown>>;
+  const [list] = parseTsx(`<List {...props} ordered={false}><li>a</li></List>`).blocks as Array<
+    Record<string, unknown>
+  >;
   assert.equal(list.ordered, false);
   assert.equal("props" in list, false);
 });

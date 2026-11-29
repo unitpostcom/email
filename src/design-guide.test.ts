@@ -19,7 +19,12 @@ import {
 } from "./design-guide";
 import { emailDesignGuideMarkdown } from "./design-guide-doc";
 import { lintEmailDesign } from "./design-lint";
-import { EMAIL_ASSETS_BASE, EMAIL_ICONS, EMAIL_ICON_VARIANTS, EMAIL_PLACEHOLDERS } from "./email-assets";
+import {
+  EMAIL_ASSETS_BASE,
+  EMAIL_ICONS,
+  EMAIL_ICON_VARIANTS,
+  EMAIL_PLACEHOLDERS,
+} from "./email-assets";
 import { SECTION_LAYOUTS, getSectionLayout, isThemedLayout } from "./layouts";
 import type { Block, EmailDocument } from "./schema";
 
@@ -36,7 +41,12 @@ const all = (d: EmailDocument) => flat(d.blocks);
 
 const BRANDS = {
   blank: {},
-  indigo: { name: "Northwind", accent: "#4F46E5", logo: "/img/0b9c2a8e-1111-4222-8333-444455556666", website: "https://northwind.example" },
+  indigo: {
+    name: "Northwind",
+    accent: "#4F46E5",
+    logo: "/img/0b9c2a8e-1111-4222-8333-444455556666",
+    website: "https://northwind.example",
+  },
   lime: { name: "Fernleaf", accent: "#84cc16", font: "Georgia" },
   yellow: { name: "Sunny", accent: "#facc15" },
 } as const;
@@ -60,26 +70,49 @@ describe("recipeStarter", () => {
         assert.deepEqual(hints, [], JSON.stringify(hints));
 
         const blocks = all(doc);
-        assert.equal(blocks.filter((b) => b.type === "heading" && b.level === 1).length, 1, "exactly one H1");
+        assert.equal(
+          blocks.filter((b) => b.type === "heading" && b.level === 1).length,
+          1,
+          "exactly one H1",
+        );
         // Images: only our hosted assets or the brand's own logo — never an invented URL.
         for (const img of blocks.filter((b) => b.type === "image")) {
           const src = String(img.src);
-          assert.ok(src.startsWith(EMAIL_ASSETS_BASE) || src === ("logo" in brand ? brand.logo : undefined), `image src ${src}`);
+          assert.ok(
+            src.startsWith(EMAIL_ASSETS_BASE) || src === ("logo" in brand ? brand.logo : undefined),
+            `image src ${src}`,
+          );
         }
         // The brand shows: the accent fills the primary button or a band, or (no button by
         // design: codes, newsletters) colours the links and overlines.
         if ("accent" in brand) {
           const p = brandPalette({ accent: brand.accent });
-          const fills = blocks.filter((b) => b.type === "button" || b.type === "section" || b.type === "row").map((b) => String(b.backgroundColor ?? "").toLowerCase());
+          const fills = blocks
+            .filter((b) => b.type === "button" || b.type === "section" || b.type === "row")
+            .map((b) => String(b.backgroundColor ?? "").toLowerCase());
           const hasButton = blocks.some((b) => b.type === "button");
-          if (hasButton) assert.ok(fills.includes(p.accent) || fills.includes(p.band), `${key}: no ${p.accent} fill`);
+          if (hasButton)
+            assert.ok(
+              fills.includes(p.accent) || fills.includes(p.band),
+              `${key}: no ${p.accent} fill`,
+            );
           assert.equal(doc.theme.linkColor, p.accentText);
         }
         // Links come from the brand website when known, otherwise {{variables}} — never example.com.
-        const hrefs = blocks.filter((b) => b.type === "button" || b.type === "link").map((b) => String(b.href));
-        for (const h of hrefs) assert.ok(/^\{\{\w+\}\}$/.test(h) || h.startsWith("https://northwind.example"), `href ${h}`);
+        const hrefs = blocks
+          .filter((b) => b.type === "button" || b.type === "link")
+          .map((b) => String(b.href));
+        for (const h of hrefs)
+          assert.ok(
+            /^\{\{\w+\}\}$/.test(h) || h.startsWith("https://northwind.example"),
+            `href ${h}`,
+          );
         // Per-recipient links (reset, receipt) stay variables; everything else uses the site.
-        if ("website" in brand && hrefs.some((h) => !/^\{\{(reset_url)\}\}$/.test(h))) assert.ok(hrefs.some((h) => h.startsWith(brand.website)), "uses the website");
+        if ("website" in brand && hrefs.some((h) => !/^\{\{(reset_url)\}\}$/.test(h)))
+          assert.ok(
+            hrefs.some((h) => h.startsWith(brand.website)),
+            "uses the website",
+          );
         // Marketing email never hand-writes the managed footer.
         assert.doesNotMatch(s.tsx, /unsubscribe_url|postal address/i);
       });
@@ -89,7 +122,11 @@ describe("recipeStarter", () => {
   test("with no brand, the sender is a {{company_name}} wordmark and there is no logo image", () => {
     const s = recipeStarter("welcome")!;
     assert.match(s.tsx, /\{\{company_name\}\}/);
-    assert.ok(!all(s.document).some((b) => b.type === "image" && !String(b.src).startsWith(EMAIL_ASSETS_BASE)));
+    assert.ok(
+      !all(s.document).some(
+        (b) => b.type === "image" && !String(b.src).startsWith(EMAIL_ASSETS_BASE),
+      ),
+    );
   });
 
   test("a brand logo goes in the header with the brand name as alt", () => {
@@ -106,7 +143,10 @@ describe("recipeStarter", () => {
 
   test("layout keys are unique", () => {
     const keys = SECTION_LAYOUTS.map((l) => l.key);
-    assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
+    assert.deepEqual(
+      keys.filter((k, i) => keys.indexOf(k) !== i),
+      [],
+    );
   });
 
   test("every recipe's bands are registered, palette-aware layouts", () => {
@@ -165,9 +205,18 @@ describe("the guide's own text", () => {
 
   test("the prompt section carries every core rule and every recipe, and stays compact", () => {
     const p = emailDesignPromptSection();
-    for (const r of EMAIL_RECIPES) assert.match(p, new RegExp(`${r.key} \\(${r.category}${r.categoryQuestion ? " or marketing — ask: " : "\\)"}`));
+    for (const r of EMAIL_RECIPES)
+      assert.match(
+        p,
+        new RegExp(
+          `${r.key} \\(${r.category}${r.categoryQuestion ? " or marketing — ask: " : "\\)"}`,
+        ),
+      );
     // A type whose category is a real question carries the question itself.
-    assert.match(p, /welcome \(transactional or marketing — ask: Is it sent when someone creates an account/);
+    assert.match(
+      p,
+      /welcome \(transactional or marketing — ask: Is it sent when someone creates an account/,
+    );
     const core = EMAIL_DESIGN_RULES.flatMap((s) => s.rules.filter((r) => r.core));
     assert.ok(core.length >= 15, `core rules: ${core.length}`);
     // Raised from 9,000 for the opener line (2026-11-06): the first screen is where generated emails looked generic.
@@ -188,13 +237,22 @@ describe("hosted email assets", () => {
   // unitpostcom/email repo is this package alone, with no apps/web to check;
   // skip only there, so a missing email-assets folder still fails here.
   const standalone = !existsSync(web) && "no apps/web: the public package repo hosts no assets";
-  test("every icon variant and placeholder in the catalog exists as a PNG (render-email-assets.mts)", { skip: standalone }, () => {
-    for (const name of Object.keys(EMAIL_ICONS)) {
-      for (const v of EMAIL_ICON_VARIANTS) assert.ok(existsSync(join(pub, "icons", `${name}-${v}.png`)), `${name}-${v}.png`);
-    }
-    for (const name of Object.keys(EMAIL_PLACEHOLDERS)) assert.ok(existsSync(join(pub, "placeholders", `${name}.png`)), name);
-    assert.ok(existsSync(join(pub, "LICENSE.md")), "the Lucide licence notice ships with the icons");
-  });
+  test(
+    "every icon variant and placeholder in the catalog exists as a PNG (render-email-assets.mts)",
+    { skip: standalone },
+    () => {
+      for (const name of Object.keys(EMAIL_ICONS)) {
+        for (const v of EMAIL_ICON_VARIANTS)
+          assert.ok(existsSync(join(pub, "icons", `${name}-${v}.png`)), `${name}-${v}.png`);
+      }
+      for (const name of Object.keys(EMAIL_PLACEHOLDERS))
+        assert.ok(existsSync(join(pub, "placeholders", `${name}.png`)), name);
+      assert.ok(
+        existsSync(join(pub, "LICENSE.md")),
+        "the Lucide licence notice ships with the icons",
+      );
+    },
+  );
 
   test("starter colours that sit on the band read on it", () => {
     for (const accent of ["#4F46E5", "#84cc16", "#facc15", "#000000"]) {

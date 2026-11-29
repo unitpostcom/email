@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { EmailDocumentSchema } from "./schema";
 import { renderToHtml } from "./render";
 import { renderToText } from "./text";
-import { renderSimpleHtml, simpleImageSrc, simpleImageWidth, SIMPLE_ALLOWED_TAGS, SIMPLE_IMAGE_ATTRS } from "./render-simple";
+import {
+  renderSimpleHtml,
+  simpleImageSrc,
+  simpleImageWidth,
+  SIMPLE_ALLOWED_TAGS,
+  SIMPLE_IMAGE_ATTRS,
+} from "./render-simple";
 import { htmlToPlainText } from "./text";
 import { SIMPLE_EMAIL_THEME } from "./simple";
 
@@ -23,13 +29,36 @@ function doc(blocks: unknown[], overrides: Record<string, unknown> = {}) {
   });
 }
 
-const t = (text: string, extra: Record<string, unknown> = {}) => ({ type: "text", id: `t${Math.random()}`, text, ...extra });
+const t = (text: string, extra: Record<string, unknown> = {}) => ({
+  type: "text",
+  id: `t${Math.random()}`,
+  text,
+  ...extra,
+});
 
 describe("Simple email — mail-client fragment", () => {
   it("is a bare fragment: no shell, no tables, no width, no background, no font stack, no head CSS", () => {
-    const html = renderToHtml(doc([t("Hey yo!"), t(""), t("Second line")]), {}, { showPoweredBy: false });
-    assert.equal(html, `<div dir="ltr"><div>Hey yo!</div><div><br></div><div>Second line</div></div>`);
-    for (const bad of ["<!doctype", "<html", "<head", "<style", "<table", "max-width", "width=", "background-color", "font-family", "role=\"presentation\""]) {
+    const html = renderToHtml(
+      doc([t("Hey yo!"), t(""), t("Second line")]),
+      {},
+      { showPoweredBy: false },
+    );
+    assert.equal(
+      html,
+      `<div dir="ltr"><div>Hey yo!</div><div><br></div><div>Second line</div></div>`,
+    );
+    for (const bad of [
+      "<!doctype",
+      "<html",
+      "<head",
+      "<style",
+      "<table",
+      "max-width",
+      "width=",
+      "background-color",
+      "font-family",
+      'role="presentation"',
+    ]) {
       assert.ok(!html.includes(bad), `must not contain ${bad}`);
     }
   });
@@ -56,7 +85,10 @@ describe("Simple email — mail-client fragment", () => {
       html,
       `<div dir="ltr"><div><b>Hey </b><u><i>there</i></u><strike> gone</strike><span style="color:#ff00ff;font-size:24px"> pink</span><a href="https://example.com/x" target="_blank"> link</a></div></div>`,
     );
-    assert.ok(!html.includes("<strong>") && !html.includes("<em>"), "Gmail uses <b>/<i>, not <strong>/<em>");
+    assert.ok(
+      !html.includes("<strong>") && !html.includes("<em>"),
+      "Gmail uses <b>/<i>, not <strong>/<em>",
+    );
   });
 
   it("lists are plain <ul>/<ol> with bare <li>; indent is Gmail's 40px margin-left", () => {
@@ -75,7 +107,10 @@ describe("Simple email — mail-client fragment", () => {
 
   it("a heading is a bold, larger line — not an <h1>", () => {
     const html = renderSimpleHtml(doc([{ type: "heading", id: "h", level: 1, text: "Welcome" }]));
-    assert.equal(html, `<div dir="ltr"><div><span style="font-size:large"><b>Welcome</b></span></div></div>`);
+    assert.equal(
+      html,
+      `<div dir="ltr"><div><span style="font-size:large"><b>Welcome</b></span></div></div>`,
+    );
   });
 
   it("only the allowed tag set ever appears", () => {
@@ -86,25 +121,54 @@ describe("Simple email — mail-client fragment", () => {
           t("body"),
           { type: "list", id: "l", items: [{ text: "a" }] },
           { type: "divider", id: "d" },
-          { type: "image", id: "i", src: "https://cdn.example/a.png", alt: "A", href: "https://example.com", align: "left" },
+          {
+            type: "image",
+            id: "i",
+            src: "https://cdn.example/a.png",
+            alt: "A",
+            href: "https://example.com",
+            align: "left",
+          },
         ],
         { category: "marketing" },
       ),
       {},
-      { showPoweredBy: true, footerVars: { unsubscribe_url: "https://u.example/x", company_name: "Acme", company_address: "1 Main St" } },
+      {
+        showPoweredBy: true,
+        footerVars: {
+          unsubscribe_url: "https://u.example/x",
+          company_name: "Acme",
+          company_address: "1 Main St",
+        },
+      },
     );
     const tags = [...html.matchAll(/<\/?([a-z0-9]+)/g)].map((m) => m[1]!);
-    for (const tag of new Set(tags)) assert.ok((SIMPLE_ALLOWED_TAGS as readonly string[]).includes(tag), `unexpected tag <${tag}>`);
+    for (const tag of new Set(tags))
+      assert.ok(
+        (SIMPLE_ALLOWED_TAGS as readonly string[]).includes(tag),
+        `unexpected tag <${tag}>`,
+      );
   });
 
   it("marketing footer is ONE muted text line: sender + Unsubscribe + Sent with Unitpost; transactional has none", () => {
-    const marketing = renderToHtml(doc([t("Hi")], { category: "marketing" }), {}, {
-      showPoweredBy: true,
-      footerVars: { unsubscribe_url: "https://u.example/x", company_name: "Acme", company_address: "1 Main St" },
-    });
+    const marketing = renderToHtml(
+      doc([t("Hi")], { category: "marketing" }),
+      {},
+      {
+        showPoweredBy: true,
+        footerVars: {
+          unsubscribe_url: "https://u.example/x",
+          company_name: "Acme",
+          company_address: "1 Main St",
+        },
+      },
+    );
     assert.match(marketing, /Sent by Acme, 1 Main St/);
     assert.match(marketing, /Unsubscribe/);
-    assert.match(marketing, /Sent with <a href="https:\/\/www\.unitpost\.com\?utm_source=email_footer&utm_medium=powered_by_simple"/);
+    assert.match(
+      marketing,
+      /Sent with <a href="https:\/\/www\.unitpost\.com\?utm_source=email_footer&utm_medium=powered_by_simple"/,
+    );
     assert.match(marketing, />Unitpost<\/span><\/a>/);
     assert.ok(!marketing.includes("Powered by"), "the pill copy never appears in Simple");
     const transactional = renderToHtml(doc([t("Hi")]), {}, { showPoweredBy: false });
@@ -134,11 +198,18 @@ describe("Sent with Unitpost — cannot be hidden by author CSS, fits any templa
     assert.doesNotMatch(mark, /Powered by/);
     const html = appendPoweredBy("<html><body><p>hi</p></body></html>");
     assert.ok(html.indexOf("Sent with") < html.indexOf("</body>"), "inserted before </body>");
-    assert.ok(appendPoweredBy("<p>fragment</p>").endsWith("</table>"), "appended when there is no body");
+    assert.ok(
+      appendPoweredBy("<p>fragment</p>").endsWith("</table>"),
+      "appended when there is no body",
+    );
   });
   it("the designed renderer no longer exposes a media-query class for the mark", () => {
     const html = renderToHtml(
-      EmailDocumentSchema.parse({ compositionMode: "designed", category: "transactional", blocks: [t("x")] }),
+      EmailDocumentSchema.parse({
+        compositionMode: "designed",
+        category: "transactional",
+        blocks: [t("x")],
+      }),
       {},
       { showPoweredBy: true },
     );
@@ -160,7 +231,7 @@ describe("textToSimpleDocument — what agents write (Gmail-style text, no Markd
       "1. first",
       "2. second",
       "",
-      "Read more: <a href=\"https://unitpost.com/changelog\">changelog</a> — and **this stays literal**",
+      'Read more: <a href="https://unitpost.com/changelog">changelog</a> — and **this stays literal**',
     ].join("\n");
     const doc = textToSimpleDocument(text, { category: "marketing" });
     assert.equal(doc.compositionMode, "simple");
@@ -184,7 +255,8 @@ describe("textToSimpleDocument — what agents write (Gmail-style text, no Markd
 // text), so no combination of renderer + raw-path can show it twice.
 describe("Sent-with mark is idempotent across layers", () => {
   it("appendPoweredBy on an already-branded designed email is a no-op", async () => {
-    const { appendPoweredBy, hasPoweredByMark, renderToHtml, EmailDocumentSchema } = await import("./index");
+    const { appendPoweredBy, hasPoweredByMark, renderToHtml, EmailDocumentSchema } =
+      await import("./index");
     const d = EmailDocumentSchema.parse({ category: "transactional", blocks: [] });
     const html = renderToHtml(d, {}, { showPoweredBy: true });
     assert.equal(hasPoweredByMark(html), true);
@@ -194,7 +266,10 @@ describe("Sent-with mark is idempotent across layers", () => {
   it("appendPoweredBy on a Simple fragment with its text line is a no-op (no pill on Simple)", async () => {
     const { appendPoweredBy, hasPoweredByMark } = await import("./index");
     const d = doc([t("Testing")], { category: "marketing" });
-    const html = renderSimpleHtml(d, { showPoweredBy: true, footer: { companyName: "Work Reactor Inc.", unsubscribeUrl: "https://u.example/x" } });
+    const html = renderSimpleHtml(d, {
+      showPoweredBy: true,
+      footer: { companyName: "Work Reactor Inc.", unsubscribeUrl: "https://u.example/x" },
+    });
     assert.equal(hasPoweredByMark(html), true);
     assert.equal(appendPoweredBy(html), html);
     assert.doesNotMatch(html, /<table/);
@@ -211,7 +286,14 @@ describe("Sent-with mark is idempotent across layers", () => {
   it("renderToText for Simple emits the sentinel too, so a text-only re-append is a no-op", async () => {
     const { renderToText, appendPoweredByText } = await import("./index");
     const d = doc([t("Testing")], { category: "marketing" });
-    const text = renderToText(d, {}, { showPoweredBy: true, footerVars: { unsubscribe_url: "https://u.example/x", company_name: "WR" } });
+    const text = renderToText(
+      d,
+      {},
+      {
+        showPoweredBy: true,
+        footerVars: { unsubscribe_url: "https://u.example/x", company_name: "WR" },
+      },
+    );
     assert.match(text, /Sent with Unitpost/);
     assert.equal(appendPoweredByText(text), text);
   });
@@ -225,19 +307,37 @@ describe("Sent with Unitpost — copy and text mark", () => {
   const longUrl = /https?:\/\/www\.unitpost\.com\?utm_/;
 
   it("every text part ends in the one-line mark, never the tracked URL", async () => {
-    const { renderToText, htmlToPlainText, appendPoweredBy, appendPoweredByText, EmailDocumentSchema, POWERED_BY_TEXT } = await import("./index");
+    const {
+      renderToText,
+      htmlToPlainText,
+      appendPoweredBy,
+      appendPoweredByText,
+      EmailDocumentSchema,
+      POWERED_BY_TEXT,
+    } = await import("./index");
     assert.equal(POWERED_BY_TEXT, "Sent with Unitpost");
-    const designed = (category: string) => EmailDocumentSchema.parse({ category, blocks: [t("Body")] });
+    const designed = (category: string) =>
+      EmailDocumentSchema.parse({ category, blocks: [t("Body")] });
     const footerVars = { unsubscribe_url: "https://u.example/x", company_name: "Acme" };
     const texts = {
       designedTransactional: renderToText(designed("transactional"), {}, { showPoweredBy: true }),
-      designedMarketing: renderToText(designed("marketing"), {}, { showPoweredBy: true, footerVars }),
+      designedMarketing: renderToText(
+        designed("marketing"),
+        {},
+        { showPoweredBy: true, footerVars },
+      ),
       simpleTransactional: renderToText(doc([t("Body")]), {}, { showPoweredBy: true }),
-      simpleMarketing: renderToText(doc([t("Body")], { category: "marketing" }), {}, { showPoweredBy: true, footerVars }),
+      simpleMarketing: renderToText(
+        doc([t("Body")], { category: "marketing" }),
+        {},
+        { showPoweredBy: true, footerVars },
+      ),
       rawText: appendPoweredByText("Body"),
       // An html-only API send: the engine derives text from the branded HTML.
       derivedFromRawHtml: htmlToPlainText(appendPoweredBy("<html><body><p>Body</p></body></html>")),
-      derivedFromSimple: htmlToPlainText(renderSimpleHtml(doc([t("Body")]), { showPoweredBy: true })),
+      derivedFromSimple: htmlToPlainText(
+        renderSimpleHtml(doc([t("Body")]), { showPoweredBy: true }),
+      ),
     };
     for (const [name, text] of Object.entries(texts)) {
       assert.match(text, /Sent with Unitpost$/m, name);
@@ -250,7 +350,8 @@ describe("Sent with Unitpost — copy and text mark", () => {
 
   it("text parts branded before this change are still recognised (no second mark mid-deploy)", async () => {
     const { appendPoweredByText, hasPoweredByText } = await import("./index");
-    const legacy = "hi\n\nPowered by Unitpost\nhttps://www.unitpost.com?utm_source=email_footer&utm_medium=powered_by\n";
+    const legacy =
+      "hi\n\nPowered by Unitpost\nhttps://www.unitpost.com?utm_source=email_footer&utm_medium=powered_by\n";
     assert.equal(hasPoweredByText(legacy), true);
     assert.equal(appendPoweredByText(legacy), legacy);
   });
@@ -265,10 +366,12 @@ describe("Sent with Unitpost — copy and text mark", () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("./brand-mark.ts", import.meta.url), "utf8");
     const imports = src.match(/^import .*$/gm) ?? [];
-    assert.ok(imports.every((line) => line.startsWith("import type ")), `only type imports: ${imports.join(" | ")}`);
+    assert.ok(
+      imports.every((line) => line.startsWith("import type ")),
+      `only type imports: ${imports.join(" | ")}`,
+    );
   });
 });
-
 
 // 2026-10-12: a newsletter author pastes screenshots (a genetics table) into a
 // plain, reads-as-text Simple email. The fragment carries them the way a mail
@@ -303,7 +406,17 @@ describe("Simple email — inline images", () => {
 
   it("carries only src, alt, width and style — nothing else from the block", () => {
     const html = renderSimpleHtml(
-      doc([img({ width: 240, height: 120, borderRadius: 8, objectFit: "cover", backgroundColor: "#eeeeee", customCss: "opacity:0", className: "x" })]),
+      doc([
+        img({
+          width: 240,
+          height: 120,
+          borderRadius: 8,
+          objectFit: "cover",
+          backgroundColor: "#eeeeee",
+          customCss: "opacity:0",
+          className: "x",
+        }),
+      ]),
     );
     const tags = [...html.matchAll(/<img\b([^>]*)>/g)];
     assert.equal(tags.length, 1);
@@ -334,8 +447,14 @@ describe("Simple email — inline images", () => {
       assert.equal(html, `<div dir="ltr"><div>Genetics table</div></div>`, src);
     }
     // No alt, no link, nothing to send → the line is dropped entirely.
-    assert.equal(renderSimpleHtml(doc([img({ src: "http://x.example/a.png", alt: "" })])), `<div dir="ltr"></div>`);
-    assert.equal(simpleImageSrc("https://cdn.example/{{name}}.png", { name: "a" }), "https://cdn.example/a.png");
+    assert.equal(
+      renderSimpleHtml(doc([img({ src: "http://x.example/a.png", alt: "" })])),
+      `<div dir="ltr"></div>`,
+    );
+    assert.equal(
+      simpleImageSrc("https://cdn.example/{{name}}.png", { name: "a" }),
+      "https://cdn.example/a.png",
+    );
   });
 
   it("width is a positive integer number of px", () => {
@@ -351,7 +470,9 @@ describe("Simple email — inline images", () => {
   });
 
   it("alt text is escaped (and variables inside it too)", () => {
-    const html = renderSimpleHtml(doc([img({ alt: `Gene "A" <b>&'{{who}}` })]), { variables: { who: `"><script>` } });
+    const html = renderSimpleHtml(doc([img({ alt: `Gene "A" <b>&'{{who}}` })]), {
+      variables: { who: `"><script>` },
+    });
     assert.match(html, /alt="Gene &quot;A&quot; &lt;b&gt;&amp;&#39;&quot;&gt;&lt;script&gt;"/);
     assert.doesNotMatch(html, /<script|<b>/);
   });
@@ -378,26 +499,44 @@ describe("Simple email — inline images", () => {
   it("library images resolve through the designed renderer's asset host", () => {
     const library = img({ src: `/img/${UUID}` });
     // A send: the same effectiveAssetBase(...) designed emails get, via renderToHtml.
-    const sent = renderToHtml(doc([library]), {}, { showPoweredBy: false, assetBaseUrl: "https://assets.unitpost.com/" });
+    const sent = renderToHtml(
+      doc([library]),
+      {},
+      { showPoweredBy: false, assetBaseUrl: "https://assets.unitpost.com/" },
+    );
     assert.match(sent, new RegExp(`<img src="https://assets\\.unitpost\\.com/img/${UUID}"`));
     // The legacy byte-proxy path resolves to the same CDN URL.
-    const legacy = renderSimpleHtml(doc([img({ src: `/api/library-images/${UUID}/raw` })]), { assetBaseUrl: "https://assets.unitpost.com" });
+    const legacy = renderSimpleHtml(doc([img({ src: `/api/library-images/${UUID}/raw` })]), {
+      assetBaseUrl: "https://assets.unitpost.com",
+    });
     assert.match(legacy, new RegExp(`src="https://assets\\.unitpost\\.com/img/${UUID}"`));
     // A dashboard preview (no asset base) keeps the same-origin path.
     assert.match(renderSimpleHtml(doc([library])), new RegExp(`src="/img/${UUID}"`));
     // An asset host that isn't https never ships the image.
-    assert.doesNotMatch(renderSimpleHtml(doc([library]), { assetBaseUrl: "http://cdn.example" }), /<img/);
+    assert.doesNotMatch(
+      renderSimpleHtml(doc([library]), { assetBaseUrl: "http://cdn.example" }),
+      /<img/,
+    );
     // Any other relative path is not a library image.
     assert.doesNotMatch(renderSimpleHtml(doc([img({ src: "/etc/passwd" })])), /<img/);
   });
 
   it("the text/plain alternative gives each image its own line: [image: alt], [image], and its link", () => {
     const text = renderToText(
-      doc([t("Here it is:"), img(), img({ alt: "" }), img({ alt: "Chart", href: "https://example.com/c" }), t("Bye")]),
+      doc([
+        t("Here it is:"),
+        img(),
+        img({ alt: "" }),
+        img({ alt: "Chart", href: "https://example.com/c" }),
+        t("Bye"),
+      ]),
       {},
       { showPoweredBy: false },
     );
-    assert.equal(text, "Here it is:\n\n[image: Genetics table]\n\n[image]\n\n[image: Chart] (https://example.com/c)\n\nBye");
+    assert.equal(
+      text,
+      "Here it is:\n\n[image: Genetics table]\n\n[image]\n\n[image: Chart] (https://example.com/c)\n\nBye",
+    );
     // Text derived from the HTML (an html-only consumer) reads the same.
     assert.match(htmlToPlainText(renderSimpleHtml(doc([img()]))), /\[image: Genetics table\]/);
   });
