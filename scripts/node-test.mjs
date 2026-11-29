@@ -20,7 +20,7 @@
 // pr-checks.yml's test-selection shadow step compares them with what a
 // diff-based selection would have run (infra/scripts/lib/test-selection.mjs).
 
-import { readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { run } from "node:test";
 import { spec, tap } from "node:test/reporters";
@@ -32,8 +32,13 @@ for (let i = 2; i < process.argv.length; i++) {
   else dirs.push(process.argv[i]);
 }
 
+// A path may also name one test file (e.g. a sweep re-run with a launch flag on).
 const files = (dirs.length ? dirs : ["src"])
-  .flatMap((dir) => readdirSync(dir, { recursive: true }).map((f) => resolve(dir, f)))
+  .flatMap((dir) =>
+    statSync(dir).isFile()
+      ? [resolve(dir)]
+      : readdirSync(dir, { recursive: true }).map((f) => resolve(dir, f)),
+  )
   .filter((f) => f.endsWith(".test.ts") && !f.includes(`${sep}node_modules${sep}`))
   .filter((f) => !excludes.some((x) => f.startsWith(x)))
   .sort();
