@@ -101,6 +101,7 @@ This guide is about the emails our customers send. The Unitpost app's own UI fol
 - Copy that works has a person in it, exact numbers, one ask and a P.S.: a named sender ("automated, but replies come to me"), the real figure ("22,235 of 25,000 used"), one question to reply to, and the second action in a P.S. ([source](https://www.goodemailcopy.com/))
 - Offers show the maths and how to redeem: now and was (only for a real previous price), the pack against single units or "from $X", what the percentage applies to, and one line on how ("no code needed" or "enter X at checkout") next to the terms. Never "up to N% off" without saying what is at N.
 - Operational email (payment failed, incident, maintenance, price change, shutdown) follows one order: what happened, what it means for the reader, what to do or "no action needed", by when, who to ask. The subject carries the fact (amount, date, duration, time zone).
+- Action notices (payment failed, something paused, a limit hit) are built to scan: the affected thing in bold in line one; the facts as label/value lines with bold labels, never a code, id or error inside a sentence; what is at stake from their own data (top 3–5 items, a real number each); the deadline in bold with its consequence; one button plus at most one text link; left-aligned. ([source](docs/design/references/external/email-vercel-payment-failed.webp (Vercel, 2026)))
 - Sign as the team or a named person. Transactional email is neutral and factual; marketing can be warmer. Marketing email never carries a hand-written unsubscribe line or postal address: the managed footer adds them.
 
 ### Mobile and weight
@@ -311,10 +312,10 @@ Skeleton:
 
 1. Masthead: the newsletter's name, then the issue line (issue or month, date) between two rules; serif for an editorial letter [hero-masthead / hero-masthead-serif]
 2. The issue's headline as the H1 + 1–3 sentences naming the top items, no button [hero-headline]
-3. 'In this issue': the items with read times [content-contents]
+3. 'In this issue': the items, each with its read time, always: estimated from the section's length (about 200 words a minute), so it isn't an invented fact [content-contents]
 4. 3–5 sections, the most important first, each a different shape: a feature with its picture, story rows, two cards, a quote on a tinted band, a link list [content-feature / content-story-rows / columns-two-cards / content-quote-band / content-link-list]
 5. Optional sponsor slot, labelled as one [content-sponsor]
-6. The reader loop: a P.S., 'Was this useful? Yes · No', 'Forwarded this? Subscribe' [footer-reader-loop]
+6. The reader loop, always (never cut when adapting): a P.S., 'Was this useful? Yes · No', 'Forwarded this? Subscribe' [footer-reader-loop]
 
 - **Subject:** Name the lead item (or the top two or three), not "Newsletter #12"
 - **Preview:** The other items: "Plus: …, … and …"
@@ -333,7 +334,7 @@ Skeleton:
 
 1. Centred logo or wordmark [header-centered]
 2. Poster hero: the occasion as the overline, the offer as the big upper-case title, the code and deadline in one line, a button that carries the offer; or a banner hero with campaign art when the user has it [hero-poster / hero-banner]
-3. 2–3 reasons or how-to-redeem rows [content-icon-rows]
+3. 2–3 how-to-redeem rows (the code, what it applies to, the deadline); a reason row only with a fact from the ask or the Brand Kit, never filler benefits (materials, shipping, guarantees) [content-icon-rows]
 4. Optional product tiles (placeholders until they add photos) [columns-products]
 5. Sign-off with the terms in small print [footer-signoff]
 
@@ -396,17 +397,21 @@ Skeleton:
 1. Logo header [header-brand]
 2. Status hero: the state as the overline ("Payment failed", "Scheduled maintenance", "Price change"), the fact as the headline, one line on what it means for them [hero-status]
 3. The facts as label/value lines: what, when (date, time, time zone), the amount or who is affected, the deadline [content-summary]
-4. What to do, as one button, or "No action needed" [button / text]
-5. Who to ask, signed by a named person when it costs the reader [footer-signoff]
+4. What is at stake, from the reader's own data: their 3–5 most affected items (projects, automations, campaigns, domains) as label/value lines with a real number each, when the notice can lose them something (a second content-summary; the app passes the rows at send, so they are not starter variables) [content-summary]
+5. What to do, as one button plus at most one plain alternative link, or "No action needed" [button / text]
+6. Who to ask, signed by a named person when it costs the reader [footer-signoff]
 
 - **Subject:** The fact first: "Your payment of $29 didn't go through", "Maintenance on Sat 9 Nov, 02:00–03:00 UTC"
 - **Preview:** What to do and by when, or "No action needed"
 - 60–180 words, in this order: what happened, what it means for them, what to do (or "no action needed"), by when, who to ask.
 - Exact numbers and times with the time zone; a deadline is a weekday, a date and what happens after it.
 - No preamble before the news and no blame. An incident says what was and wasn't affected, the cause in plain words and what changes; a price change gives old and new numbers and the date.
+- Built to scan: the affected thing in bold in the first line; amounts, cards, codes, errors, ids and dates on their own label/value line (bold label), never inside a sentence; two or more parallel things as a list.
+- Reflect back what they would lose: when the notice can stop something (projects offline, an automation paused, sending stopped), list their own top items with one or two real numbers each ("storefront: 940K requests", "Welcome series: 1,204 people waiting"). Real data passed in at send, never sample numbers.
+- The deadline in bold with its consequence ("Pay by **November 10, 2026** to keep projects online."), and the preview text says the same.
 - **Imagery:** None: the status icon and the facts lines carry it.
-- **Avoid:** A corporate preamble before the fact. Vague timing ("soon", "shortly"). Burying the action under the explanation.
-- **Drawn from:** <https://www.goodemailcopy.com/>, <https://reallygoodemails.com/emails/your-zapier-trial-has-ended>
+- **Avoid:** A corporate preamble before the fact. Vague timing ("soon", "shortly"). Burying the action under the explanation. A wall of centred paragraphs with the facts, codes and ids inside sentences. Internal names where the dashboard shows a name: a block kind like action.email.send, a raw UUID, an enum code as the only explanation.
+- **Drawn from:** <https://www.goodemailcopy.com/>, <https://reallygoodemails.com/emails/your-zapier-trial-has-ended>, <docs/design/references/external/email-vercel-payment-failed.webp (Vercel, 2026: facts as label/value lines, top projects with real numbers, a bold deadline)>
 
 ## Assets
 

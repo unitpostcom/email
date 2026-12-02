@@ -344,3 +344,27 @@ test("an undeclared CUSTOM token is not read from the contact (only built-ins ar
   const doc = parseDocument({ blocks: [{ type: "text", id: "t", text: "Your plan: {{plan}}" }] });
   assert.deepEqual(resolveVariablesWithContact(doc, {}, { plan: "Pro" }).missing, ["plan"]);
 });
+
+// A-119 (D28 (2), ADR-0215): an automation block's fallback for a contact
+// name rides the fill-only `defaults`. An UNDECLARED {{first_name}} reads the
+// contact; the fallback fills only when the contact has none, and never
+// replaces a real name.
+test("a fill-only default fills an undeclared {{first_name}} only for a contact without one", () => {
+  const doc = parseDocument({
+    blocks: [{ type: "text", id: "t1", content: [{ text: "Hi {{first_name}}" }] }],
+  });
+  const none = resolveVariablesWithContact(doc, {}, { email: "a@b.co" }, { first_name: "there" });
+  assert.deepEqual(none.missing, []);
+  assert.equal(none.values.first_name, "there");
+  const named = resolveVariablesWithContact(
+    doc,
+    {},
+    { email: "a@b.co", first_name: "Sam" },
+    { first_name: "there" },
+  );
+  assert.equal(named.values.first_name, "Sam");
+  // Without the fallback it is still missing, as before.
+  assert.deepEqual(resolveVariablesWithContact(doc, {}, { email: "a@b.co" }).missing, [
+    "first_name",
+  ]);
+});

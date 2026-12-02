@@ -2,6 +2,13 @@
 
 Notable changes to `@unitpost/email`. A change to the HTML a published document renders to is a breaking change.
 
+## 0.6.4
+
+No change in behaviour. **Not breaking:** every document renders byte-for-byte as in 0.6.3 (`golden.json` is unchanged).
+
+- The design guide has a rule for action notices (payment failed, something paused, a limit hit): built to scan, with the affected thing in bold in the first line, the facts as bold-label lines (never a code or id inside a sentence), what is at stake from the reader's own data, the deadline in bold with its consequence, and one button. The operational-notice recipe follows it.
+- The newsletter recipe always keeps each item's read time and the reader loop when it is adapted; the promo recipe's rows say how to redeem (the code, what it applies to, the deadline) instead of filler benefits.
+
 ## 0.6.3
 
 Security update of a dependency. **Not breaking:** every document renders byte-for-byte as in 0.6.2 (`golden.json` is unchanged).

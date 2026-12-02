@@ -302,6 +302,11 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
         text: 'Operational email (payment failed, incident, maintenance, price change, shutdown) follows one order: what happened, what it means for the reader, what to do or "no action needed", by when, who to ask. The subject carries the fact (amount, date, duration, time zone).',
       },
       {
+        core: true,
+        text: "Action notices (payment failed, something paused, a limit hit) are built to scan: the affected thing in bold in line one; the facts as label/value lines with bold labels, never a code, id or error inside a sentence; what is at stake from their own data (top 3–5 items, a real number each); the deadline in bold with its consequence; one button plus at most one text link; left-aligned.",
+        source: "docs/design/references/external/email-vercel-payment-failed.webp (Vercel, 2026)",
+      },
+      {
         text: "Sign as the team or a named person. Transactional email is neutral and factual; marketing can be warmer. Marketing email never carries a hand-written unsubscribe line or postal address: the managed footer adds them.",
       },
     ],
@@ -836,10 +841,10 @@ const RECIPES: EmailRecipe[] = [
     skeleton: [
       "Masthead: the newsletter's name, then the issue line (issue or month, date) between two rules; serif for an editorial letter [hero-masthead / hero-masthead-serif]",
       "The issue's headline as the H1 + 1–3 sentences naming the top items, no button [hero-headline]",
-      "'In this issue': the items with read times [content-contents]",
+      "'In this issue': the items, each with its read time, always: estimated from the section's length (about 200 words a minute), so it isn't an invented fact [content-contents]",
       "3–5 sections, the most important first, each a different shape: a feature with its picture, story rows, two cards, a quote on a tinted band, a link list [content-feature / content-story-rows / columns-two-cards / content-quote-band / content-link-list]",
       "Optional sponsor slot, labelled as one [content-sponsor]",
-      "The reader loop: a P.S., 'Was this useful? Yes · No', 'Forwarded this? Subscribe' [footer-reader-loop]",
+      "The reader loop, always (never cut when adapting): a P.S., 'Was this useful? Yes · No', 'Forwarded this? Subscribe' [footer-reader-loop]",
     ],
     bands: [
       "hero-masthead",
@@ -933,7 +938,7 @@ const RECIPES: EmailRecipe[] = [
     skeleton: [
       "Centred logo or wordmark [header-centered]",
       "Poster hero: the occasion as the overline, the offer as the big upper-case title, the code and deadline in one line, a button that carries the offer; or a banner hero with campaign art when the user has it [hero-poster / hero-banner]",
-      "2–3 reasons or how-to-redeem rows [content-icon-rows]",
+      "2–3 how-to-redeem rows (the code, what it applies to, the deadline); a reason row only with a fact from the ask or the Brand Kit, never filler benefits (materials, shipping, guarantees) [content-icon-rows]",
       "Optional product tiles (placeholders until they add photos) [columns-products]",
       "Sign-off with the terms in small print [footer-signoff]",
     ],
@@ -1132,7 +1137,8 @@ const RECIPES: EmailRecipe[] = [
       "Logo header [header-brand]",
       'Status hero: the state as the overline ("Payment failed", "Scheduled maintenance", "Price change"), the fact as the headline, one line on what it means for them [hero-status]',
       "The facts as label/value lines: what, when (date, time, time zone), the amount or who is affected, the deadline [content-summary]",
-      'What to do, as one button, or "No action needed" [button / text]',
+      "What is at stake, from the reader's own data: their 3–5 most affected items (projects, automations, campaigns, domains) as label/value lines with a real number each, when the notice can lose them something (a second content-summary; the app passes the rows at send, so they are not starter variables) [content-summary]",
+      'What to do, as one button plus at most one plain alternative link, or "No action needed" [button / text]',
       "Who to ask, signed by a named person when it costs the reader [footer-signoff]",
     ],
     bands: ["header-brand", "hero-status", "content-summary", "footer-signoff"],
@@ -1143,17 +1149,23 @@ const RECIPES: EmailRecipe[] = [
       '60–180 words, in this order: what happened, what it means for them, what to do (or "no action needed"), by when, who to ask.',
       "Exact numbers and times with the time zone; a deadline is a weekday, a date and what happens after it.",
       "No preamble before the news and no blame. An incident says what was and wasn't affected, the cause in plain words and what changes; a price change gives old and new numbers and the date.",
+      "Built to scan: the affected thing in bold in the first line; amounts, cards, codes, errors, ids and dates on their own label/value line (bold label), never inside a sentence; two or more parallel things as a list.",
+      'Reflect back what they would lose: when the notice can stop something (projects offline, an automation paused, sending stopped), list their own top items with one or two real numbers each ("storefront: 940K requests", "Welcome series: 1,204 people waiting"). Real data passed in at send, never sample numbers.',
+      'The deadline in bold with its consequence ("Pay by **November 10, 2026** to keep projects online."), and the preview text says the same.',
     ],
     avoid: [
       "A corporate preamble before the fact.",
       'Vague timing ("soon", "shortly").',
       "Burying the action under the explanation.",
+      "A wall of centred paragraphs with the facts, codes and ids inside sentences.",
+      "Internal names where the dashboard shows a name: a block kind like action.email.send, a raw UUID, an enum code as the only explanation.",
     ],
     imagery: "None: the status icon and the facts lines carry it.",
     words: [60, 180],
     sources: [
       "https://www.goodemailcopy.com/",
       "https://reallygoodemails.com/emails/your-zapier-trial-has-ended",
+      "docs/design/references/external/email-vercel-payment-failed.webp (Vercel, 2026: facts as label/value lines, top projects with real numbers, a bold deadline)",
     ],
     match:
       /\b(payment (?:failed|declined)|failed payment|card (?:declined|failed|expir\w*)|billing (?:failed|issue|problem)|incident|outage|downtime|maintenance|price (?:change|increase)|pricing change|shut(?:ting)? down|shutdown|sunset(?:ting)?|deprecat\w*|service (?:notice|update)|status update)\b/i,

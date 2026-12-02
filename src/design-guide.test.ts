@@ -220,7 +220,8 @@ describe("the guide's own text", () => {
     const core = EMAIL_DESIGN_RULES.flatMap((s) => s.rules.filter((r) => r.core));
     assert.ok(core.length >= 15, `core rules: ${core.length}`);
     // Raised from 9,000 for the opener line (2026-11-06): the first screen is where generated emails looked generic.
-    assert.ok(p.length < 10_500, `prompt section is ${p.length} chars`);
+    // Raised from 10,500 for the action-notice rule (owner 2026-12-01): system and service notices were walls of prose.
+    assert.ok(p.length < 11_000, `prompt section is ${p.length} chars`);
     assert.doesNotMatch(p, /`/);
   });
 
