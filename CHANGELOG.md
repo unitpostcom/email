@@ -2,6 +2,14 @@
 
 Notable changes to `@unitpost/email`. A change to the HTML a published document renders to is a breaking change.
 
+## 0.6.5
+
+Plain-text fixes. **Not breaking:** every document's HTML renders byte-for-byte as in 0.6.4 (`golden.json` is unchanged). Only the plain-text part changes, and only where it was wrong.
+
+- `htmlToPlainText` prints a link's URL as written. Before, a query such as `?utm_source=x&region=us` could come out as `®ion=us`: the old code read `&reg` as the registered sign. A decoded `<` in a label or URL could also start a tag and drop the rest of the line.
+- Character references are decoded once: `&amp;lt;` is the text `&lt;`, not `<`.
+- An image's `alt` text with `<` or `&` in it prints as written in its `[image: …]` placeholder.
+
 ## 0.6.4
 
 No change in behaviour. **Not breaking:** every document renders byte-for-byte as in 0.6.3 (`golden.json` is unchanged).

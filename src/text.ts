@@ -30,6 +30,17 @@ export type TextRenderOptions = {
 
 export type TextLinks = boolean | "action";
 
+const NAMED_TEXT_REFS: Readonly<Record<string, string>> = {
+  nbsp: " ",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+// One pass, left to right: `&amp;lt;` is the text "&lt;", never "<". (It used
+// to replace `&amp;` first and then `&lt;`, decoding twice.)
 function decodeEntities(value: string): string {
   const decodeCodePoint = (raw: string, radix: 10 | 16): string => {
     const point = Number.parseInt(raw, radix);
@@ -37,15 +48,23 @@ function decodeEntities(value: string): string {
       ? String.fromCodePoint(point)
       : "�";
   };
-  return value
-    .replace(/&#(\d+);/g, (_match, digits: string) => decodeCodePoint(digits, 10))
-    .replace(/&#x([0-9a-f]+);/gi, (_match, digits: string) => decodeCodePoint(digits, 16))
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'");
+  return value.replace(
+    /&(?:#(\d+)|#x([0-9a-f]+)|(nbsp|amp|lt|gt|quot|apos));/gi,
+    (_match, dec?: string, hex?: string, name?: string) =>
+      dec !== undefined
+        ? decodeCodePoint(dec, 10)
+        : hex !== undefined
+          ? decodeCodePoint(hex, 16)
+          : NAMED_TEXT_REFS[name!.toLowerCase()]!,
+  );
+}
+
+// Text put back into the HTML that the last pass of htmlToPlainText parses
+// again. Escaped, so that pass decodes it exactly once: unescaped, a link's
+// `&region=us` read as `®ion=us` (legacy `&reg` with no semicolon) and a
+// decoded `<` started a tag that swallowed the rest of the line.
+function escapeForReparse(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function cleanLines(value: string): string {
@@ -102,7 +121,7 @@ function stripInvisible(html: string): string {
 function imagePlaceholder(tag: string): string {
   const match = /\balt\s*=\s*(["'])(.*?)\1/i.exec(tag);
   const alt = match ? decodeEntities(match[2]).replace(/\s+/g, " ").trim() : "";
-  return alt ? `[image: ${alt}]` : "";
+  return alt ? escapeForReparse(`[image: ${alt}]`) : "";
 }
 
 /** Convert a safe HTML fragment into readable text without pretending styles survive. */
@@ -122,9 +141,11 @@ export function htmlToPlainText(input: string): string {
       // Unitpost (https://www.unitpost.com?utm_source=…)". The pill links the
       // whole phrase; Simple's line links only "Unitpost" ("Sent with " sits
       // outside the <a>), so the label alone is right for both.
-      if (href.includes(POWERED_BY_SENTINEL)) return label.replace(/\s+/g, " ") || POWERED_BY_TEXT;
-      if (!href || href === "#" || href === label) return label || href;
-      return label ? `${label} (${href})` : href;
+      if (href.includes(POWERED_BY_SENTINEL)) {
+        return escapeForReparse(label.replace(/\s+/g, " ") || POWERED_BY_TEXT);
+      }
+      if (!href || href === "#" || href === label) return escapeForReparse(label || href);
+      return escapeForReparse(label ? `${label} (${href})` : href);
     },
   );
   const withBreaks = linked

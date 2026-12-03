@@ -270,3 +270,37 @@ test("htmlToPlainText keeps visible content that merely mentions display", () =>
   const html = '<p style="opacity:0.9;max-height:0.5em">Visible</p><p>Nothing is hidden here.</p>';
   assert.equal(htmlToPlainText(html), "Visible\nNothing is hidden here.");
 });
+
+test("htmlToPlainText keeps a link's query params as written", () => {
+  // The href decodes once. Before, the decoded `label (url)` was parsed as
+  // HTML again: `&region=us` read as `®ion=us` (legacy `&reg` needs no
+  // semicolon) and a `<` in the URL cut off the rest of the line.
+  const html =
+    '<p><a href="https://shop.example/p?a=1&amp;region=us&amp;section=2&amp;currency=EUR">Shop</a></p>' +
+    '<p><a href="https://shop.example/p?utm_source=x&utm_medium=email&timestamp=9&param=2">Go</a></p>' +
+    '<p><a href="https://x.example/s?q=a&lt;b&amp;r=1">x</a> tail</p>';
+  assert.equal(
+    htmlToPlainText(html),
+    [
+      "Shop (https://shop.example/p?a=1&region=us&section=2&currency=EUR)",
+      "Go (https://shop.example/p?utm_source=x&utm_medium=email&timestamp=9&param=2)",
+      "x (https://x.example/s?q=a<b&r=1) tail",
+    ].join("\n"),
+  );
+});
+
+test("htmlToPlainText decodes escaped text exactly once", () => {
+  assert.equal(
+    htmlToPlainText(
+      "<p>Terms &amp;copy; text &amp;lt;b&amp;gt;</p><p>A &amp; B &lt;c&gt; &#169; 2026</p>",
+    ),
+    "Terms &copy; text &lt;b&gt;\nA & B <c> © 2026",
+  );
+});
+
+test("htmlToPlainText keeps an image's alt text as written", () => {
+  assert.equal(
+    htmlToPlainText('<img src="https://x.example/a.png" alt="R&amp;D &lt;team&gt; &amp;regards">'),
+    "[image: R&D <team> &regards]",
+  );
+});
