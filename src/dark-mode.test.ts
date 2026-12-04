@@ -296,11 +296,11 @@ describe("dark mode", () => {
     const html = renderToHtml(legacy, {}, { showPoweredBy: false });
     assert.doesNotMatch(html, /prefers-color-scheme|ee-dm-|ee-bg|data-ogsc/);
     assert.doesNotMatch(html, /light dark/);
-    assert.match(html, /<meta name="color-scheme" content="light" \/>/);
-    assert.match(html, /<meta name="supported-color-schemes" content="light" \/>/);
+    assert.match(html, /<meta name="color-scheme" content="light only" \/>/);
+    assert.match(html, /<meta name="supported-color-schemes" content="light only" \/>/);
     assert.match(
       html,
-      /:root\{color-scheme:light;supported-color-schemes:light;\}<\/style>/,
+      /:root\{color-scheme:light only;supported-color-schemes:light only;\}<\/style>/,
       "the CSS property pins light too",
     );
     assert.equal(
@@ -322,8 +322,8 @@ describe("dark mode", () => {
       {},
       { editor: true, showPoweredBy: false },
     );
-    assert.match(html, /<meta name="color-scheme" content="light" \/>/);
-    assert.match(html, /:root\{color-scheme:light;supported-color-schemes:light;\}/);
+    assert.match(html, /<meta name="color-scheme" content="light only" \/>/);
+    assert.match(html, /:root\{color-scheme:light only;supported-color-schemes:light only;\}/);
   });
 
   test('<Email dark-mode="auto"> opts in, prints back, and a bad value is reported', () => {
@@ -540,15 +540,15 @@ describe("dark mode", () => {
   test('darkMode "off": no dark CSS, no classes, light-only declaration', () => {
     const html = renderToHtml(doc({ darkMode: "off" }), {}, { showPoweredBy: false });
     assert.doesNotMatch(html, /prefers-color-scheme|ee-dm-|ee-bg/);
-    assert.match(html, /<meta name="color-scheme" content="light" \/>/);
-    assert.match(html, /<meta name="supported-color-schemes" content="light" \/>/);
-    assert.match(html, /:root\{color-scheme:light;supported-color-schemes:light;\}/);
+    assert.match(html, /<meta name="color-scheme" content="light only" \/>/);
+    assert.match(html, /<meta name="supported-color-schemes" content="light only" \/>/);
+    assert.match(html, /:root\{color-scheme:light only;supported-color-schemes:light only;\}/);
   });
 
   test('darkMode "auto" declares light dark and carries no light-only rule', () => {
     const html = renderToHtml(doc(), {}, { showPoweredBy: false });
     assert.match(html, /<meta name="supported-color-schemes" content="light dark" \/>/);
-    assert.doesNotMatch(html, /color-scheme:light;supported-color-schemes:light;/);
+    assert.doesNotMatch(html, /color-scheme:light only/);
     assert.match(html, /:root\{color-scheme:light dark;supported-color-schemes:light dark;\}/);
   });
 

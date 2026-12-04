@@ -394,10 +394,108 @@ function scanForRemovals(html: string, report: SanitizeReport): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The sender's light/dark declaration (0.7.0), for whole raw-HTML emails only.
+//
+// `<meta>` is not an allowed tag, so until 0.7.0 a raw API/SMTP send lost its
+// `<meta name="color-scheme">` and the Gmail apps, which read only that tag
+// (they strip the CSS property), recoloured an email its sender had declared
+// `light only`. With `keepColorScheme`, the two inert declarations survive:
+// `color-scheme` and `supported-color-schemes`, each with a value rebuilt from
+// the CSS keywords (`normal`, `light`, `dark`, `only`), so nothing the sender
+// wrote is echoed. They come out first in the result, where an HTML parser puts
+// them in the implied <head> (as it does with the <style> block after them).
+//
+// Off by default: an `html` block inside a Design email is sanitized by the
+// same function, and there the renderer's own declaration must be the only one.
+// ---------------------------------------------------------------------------
+
+const COLOR_SCHEME_META_NAMES = ["color-scheme", "supported-color-schemes"] as const;
+const META_TAG_RE = /<meta\b[^>]*>/gi;
+const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
+
+const ATTR_RE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+/**
+ * One attribute's value from a tag's source, lowercased, read the way an HTML
+ * parser reads it: attribute by attribute, the first of a repeated name wins,
+ * and text inside another attribute's quotes is never an attribute.
+ */
+function metaAttr(tag: string, name: string): string | null {
+  const body = tag.replace(/^<meta\b/i, "").replace(/\/?>$/, "");
+  ATTR_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = ATTR_RE.exec(body))) {
+    if (m[1]!.toLowerCase() === name) return (m[2] ?? m[3] ?? m[4] ?? "").trim().toLowerCase();
+  }
+  return null;
+}
+
+/**
+ * A `color-scheme` value in CSS keywords, normalised (lowercase, one space), or
+ * null. `normal` alone, or `light` / `dark` (each at most once) with `only` at
+ * most once, first or last: what the CSS Color Adjustment grammar allows,
+ * without custom idents.
+ */
+function colorSchemeValue(raw: string): string | null {
+  const words = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > 3) return null;
+  if (words.length === 1 && words[0] === "normal") return "normal";
+  const onlyAt = words.indexOf("only");
+  if (onlyAt !== -1 && onlyAt !== 0 && onlyAt !== words.length - 1) return null;
+  const schemes = words.filter((w) => w !== "only");
+  if (words.length - schemes.length > 1) return null;
+  if (schemes.length === 0 || new Set(schemes).size !== schemes.length) return null;
+  if (!schemes.every((w) => w === "light" || w === "dark")) return null;
+  return words.join(" ");
+}
+
+/** True for a `<meta>` whose name is one of the two colour-scheme names. */
+function isColorSchemeMeta(tag: string): boolean {
+  const name = metaAttr(tag, "name");
+  return name !== null && (COLOR_SCHEME_META_NAMES as readonly string[]).includes(name);
+}
+
+/** The first valid declaration per name, as the meta tags we re-emit. */
+function colorSchemeMetas(input: string): string {
+  const found = new Map<string, string>();
+  for (const tag of input.replace(HTML_COMMENT_RE, "").match(META_TAG_RE) ?? []) {
+    const name = metaAttr(tag, "name");
+    if (!name || found.has(name) || !isColorSchemeMeta(tag)) continue;
+    const value = colorSchemeValue(metaAttr(tag, "content") ?? "");
+    if (value) found.set(name, value);
+  }
+  return COLOR_SCHEME_META_NAMES.filter((n) => found.has(n))
+    .map((n) => `<meta name="${n}" content="${found.get(n)}" />\n`)
+    .join("");
+}
+
+export type SanitizeOptions = {
+  /**
+   * Keep the sender's `color-scheme` / `supported-color-schemes` meta tags.
+   * Only for a whole raw-HTML email (API, batch, SMTP sends); never for an
+   * `html` block inside a Design email. See above.
+   */
+  keepColorScheme?: boolean;
+};
+
 // Sanitize a raw HTML fragment for email. Returns the cleaned HTML plus a report
 // of what was stripped (so the editor can warn). Idempotent: sanitizing already-
 // clean HTML returns it unchanged with an empty report.
-export function sanitizeEmailHtml(input: string): SanitizeResult {
+export function sanitizeEmailHtml(input: string, options: SanitizeOptions = {}): SanitizeResult {
+  if (options.keepColorScheme && input) {
+    const metas = colorSchemeMetas(input);
+    if (metas) {
+      // The declarations (and the line break after each) leave the body, so a
+      // result fed back in comes out the same.
+      const rest = input.replace(/<meta\b[^>]*>(?:\r?\n)?/gi, (tag) =>
+        isColorSchemeMeta(tag) ? "" : tag,
+      );
+      const inner = sanitizeEmailHtml(rest);
+      const html = metas + inner.html;
+      return { html, report: inner.report, changed: inner.changed || html !== input };
+    }
+  }
   const report = emptyReport();
   if (!input) return { html: "", report, changed: false };
   // Pull <style> blocks out FIRST (M1): sanitize-html would discard them, but

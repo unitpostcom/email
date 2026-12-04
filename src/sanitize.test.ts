@@ -218,3 +218,123 @@ test("adjacent <style> blocks both survive, and no placeholder text is left", ()
   assert.match(html, /\.b\s*\{\s*color:\s*blue/);
   assert.equal(html.includes("unitpoststyle"), false);
 });
+
+// --- keepColorScheme (0.7.0): a raw email keeps its light/dark declaration ---
+
+const RAW_DOC = `<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<meta name="color-scheme" content="light only" />
+<meta name="supported-color-schemes" content="light only" />
+<style>:root{color-scheme:light only;}</style>
+</head><body><p>Hi</p></body></html>`;
+
+test("keepColorScheme: the two declarations survive, first, and nothing else from <head>", () => {
+  const { html } = sanitizeEmailHtml(RAW_DOC, { keepColorScheme: true });
+  assert.ok(
+    html.startsWith(
+      '<meta name="color-scheme" content="light only" />\n<meta name="supported-color-schemes" content="light only" />\n',
+    ),
+  );
+  assert.equal((html.match(/<meta/g) ?? []).length, 2, "charset and viewport are still dropped");
+  assert.match(html, /<style>:root\{color-scheme:light only;\}<\/style>/);
+  assert.match(html, /<p>Hi<\/p>/);
+});
+
+test("keepColorScheme: without the option, or without a declaration, output is unchanged", () => {
+  assert.equal(sanitizeEmailHtml(RAW_DOC).html.includes("<meta"), false, "off by default");
+  const plain = '<html><head><meta charset="utf-8"></head><body><p>Hi</p></body></html>';
+  assert.equal(
+    sanitizeEmailHtml(plain, { keepColorScheme: true }).html,
+    sanitizeEmailHtml(plain).html,
+  );
+  const body = sanitizeEmailHtml(RAW_DOC.replace(/<meta name="(?:color|supported)[^>]*>\n/g, ""));
+  assert.equal(
+    sanitizeEmailHtml(RAW_DOC, { keepColorScheme: true }).html,
+    '<meta name="color-scheme" content="light only" />\n<meta name="supported-color-schemes" content="light only" />\n' +
+      body.html,
+    "the body is exactly what it was without the declarations",
+  );
+});
+
+test("keepColorScheme: idempotent", () => {
+  const once = sanitizeEmailHtml(RAW_DOC, { keepColorScheme: true }).html;
+  const twice = sanitizeEmailHtml(once, { keepColorScheme: true });
+  assert.equal(twice.html, once);
+});
+
+test("keepColorScheme: values are rebuilt from CSS keywords, never echoed", () => {
+  const keep = (content: string, name = "color-scheme") =>
+    sanitizeEmailHtml(`<meta name="${name}" content="${content}"><p>x</p>`, {
+      keepColorScheme: true,
+    }).html;
+  for (const [content, want] of [
+    ["light only", "light only"],
+    ["only light", "only light"],
+    ["LIGHT   Dark", "light dark"],
+    ["dark light only", "dark light only"],
+    ["normal", "normal"],
+    [" light ", "light"],
+  ]) {
+    assert.ok(keep(content).startsWith(`<meta name="color-scheme" content="${want}" />`), content);
+  }
+  for (const content of [
+    "",
+    "light light",
+    "only",
+    "light only only",
+    "light only dark",
+    "normal light",
+    "sepia",
+    "light;x",
+    "light dark only extra",
+  ]) {
+    assert.equal(keep(content).includes("<meta"), false, content);
+  }
+  const extra = keep('light" onload="x');
+  assert.ok(extra.startsWith('<meta name="color-scheme" content="light" />\n'), "rebuilt");
+  assert.equal(/onload/i.test(extra), false, "nothing else from the tag comes along");
+  assert.equal(keep("light", "viewport").includes("<meta"), false, "other names still go");
+  assert.equal(keep("light", "theme-color").includes("<meta"), false);
+});
+
+test("keepColorScheme: attributes are read like a parser reads them", () => {
+  const keep = (tag: string) => sanitizeEmailHtml(`${tag}<p>x</p>`, { keepColorScheme: true }).html;
+  assert.ok(
+    keep("<META NAME='Color-Scheme' CONTENT=light>").startsWith(
+      '<meta name="color-scheme" content="light" />',
+    ),
+  );
+  assert.ok(
+    keep('<meta content="dark" name="color-scheme"/>').startsWith(
+      '<meta name="color-scheme" content="dark" />',
+    ),
+  );
+  // `name=` inside another attribute's quotes is not the name.
+  assert.equal(
+    keep('<meta content="light" data-x=" name=color-scheme" name="viewport">').includes("<meta"),
+    false,
+  );
+  // http-equiv is not a name.
+  assert.equal(keep('<meta http-equiv="color-scheme" content="light">').includes("<meta"), false);
+  // A commented-out declaration doesn't count.
+  assert.equal(
+    keep('<!-- <meta name="color-scheme" content="light only"> -->').includes("<meta"),
+    false,
+  );
+  // The first valid declaration of each name wins.
+  assert.ok(
+    keep(
+      '<meta name="color-scheme" content="nope"><meta name="color-scheme" content="dark"><meta name="color-scheme" content="light">',
+    ).startsWith('<meta name="color-scheme" content="dark" />\n<p>'),
+  );
+});
+
+test("keepColorScheme: an html block in a Design email never keeps one (default off)", () => {
+  const { design } = sanitizeDesignHtml({
+    blocks: [{ type: "html", html: '<meta name="color-scheme" content="dark only"><p>x</p>' }],
+  });
+  const block = (design as { blocks: { html: string }[] }).blocks[0]!;
+  assert.equal(block.html.includes("<meta"), false);
+});

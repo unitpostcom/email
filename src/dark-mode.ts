@@ -28,9 +28,26 @@
 // the documented way to keep a light design light (Litmus, Apple's
 // supported-color-schemes); the system emails made the same move on
 // 2026-11-04 (apps/web system-email.ts). "auto" and "off" render as before.
+//
+// 0.7.0: light-only is declared as `light only`, not `light`. The Gmail apps
+// (iOS and Android) don't list a plain `light` and force their own dark
+// recolour on the email; since September 2026 they keep an email light, for
+// Google accounts, when its meta says `light only` (Google's Gmail CSS guide;
+// issue tracker 201441498).
+// On 2026-12-03 the November newsletter, a light-only white card with the
+// workspace's black footer band, reached Gmail on iOS inverted: the app turns
+// light areas dark AND dark areas light, so the card went dark and the black
+// footer band (and the black buttons) came out white. Apple Mail showed it as
+// designed in both themes. Apple Mail reads both spellings the same way, so
+// nothing changes there or in any light view.
+//
+// The managed marketing footer (render.ts) follows dark mode too: when its
+// band is the card's own colour it joins the card (its text and link take the
+// classes below, its fine print DARK_MUTED_CLASS), so an opted-in email's
+// footer turns dark with the card instead of staying a white band.
 // ---------------------------------------------------------------------------
 
-import { contrastRatio, parseColor, shadeToContrast } from "./color";
+import { contrastRatio, mix, parseColor, shadeToContrast } from "./color";
 import type { Theme } from "./schema";
 
 export const DARK_TEXT_CLASS = "ee-dm-text";
@@ -40,6 +57,8 @@ export const DARK_BG_CLASS = "ee-bg";
 // copy (hidden); dark mode flips them (render.ts renderImageBlock).
 export const DARK_HIDE_CLASS = "ee-dm-hide";
 export const DARK_SHOW_CLASS = "ee-dm-show";
+// The managed footer's fine print (company · address): muted in both themes.
+export const DARK_MUTED_CLASS = "ee-dm-muted";
 
 /**
  * A bg- utility behind a variant (sm:, hover:, …): it applies only at some
@@ -69,7 +88,7 @@ export function darkModeEnabled(theme: Pick<Theme, "darkMode">): boolean {
 
 /**
  * Whether the rendered email declares itself light-only (`color-scheme:
- * light` in the meta tags and in CSS): every theme that did not opt into dark
+ * light only` in the meta tags and in CSS): every theme that did not opt into dark
  * mode, "off" and unset alike. The complement of darkModeEnabled.
  */
 export function lightOnlyDeclaration(theme: Pick<Theme, "darkMode">): boolean {
@@ -77,11 +96,24 @@ export function lightOnlyDeclaration(theme: Pick<Theme, "darkMode">): boolean {
 }
 
 /**
+ * The `color-scheme` / `supported-color-schemes` meta value of a light-only
+ * email. `light only`, not `light`: Google's Gmail CSS guide lists only the
+ * `only` forms for keeping an email light in the Gmail apps (Google accounts),
+ * on either meta name (developers.google.com/workspace/gmail/design/css).
+ */
+export const LIGHT_ONLY_SCHEME = "light only";
+
+/**
  * The `<style>` rule a light-only email carries next to its meta tags, for
  * clients that read the CSS property rather than the tags (Apple Mail on
- * macOS Catalina and later). Same rule the system emails ship.
+ * macOS Catalina and later). Gmail strips the property; it reads the meta.
  */
-export const LIGHT_ONLY_CSS = ":root{color-scheme:light;supported-color-schemes:light;}";
+export const LIGHT_ONLY_CSS = ":root{color-scheme:light only;supported-color-schemes:light only;}";
+
+/** The fine-print colour: the text colour mixed 45% toward its background. */
+export function mutedOn(text: string, background: string): string {
+  return mix(text, background, 0.45);
+}
 
 /** The dark palette: the theme's darkColors, else derived defaults. */
 export function darkPalette(theme: Pick<Theme, "linkColor" | "darkColors">): DarkPalette {
@@ -117,14 +149,21 @@ export function darkContrast(theme: Pick<Theme, "linkColor" | "darkColors">): {
 // <style> block or open a comment: "<", "*", ";" and braces are dropped.
 const safe = (c: string) => c.replace(/[^#a-zA-Z0-9(),.%/\s-]/g, "");
 
-/** The <style> rules for dark mode ("" when the theme opted out). */
-export function darkModeCss(theme: Theme): string {
+/**
+ * The <style> rules for dark mode ("" when the theme opted out). `muted` adds
+ * the fine-print rule, only for an email whose managed footer sits on the card
+ * (render.ts), so every other email's CSS stays as it was.
+ */
+export function darkModeCss(theme: Theme, opts: { muted?: boolean } = {}): string {
   if (!darkModeEnabled(theme)) return "";
   const p = darkPalette(theme);
   const bg = `background-color:${safe(p.backgroundColor)} !important;`;
   const card = `background-color:${safe(p.bodyColor)} !important;`;
   const text = `color:${safe(p.textColor)} !important;`;
   const link = `color:${safe(p.linkColor)} !important;`;
+  const muted = opts.muted
+    ? `color:${safe(parseColor(p.textColor) && parseColor(p.bodyColor) ? mutedOn(p.textColor, p.bodyColor) : p.textColor)} !important;`
+    : "";
   return [
     `:root{color-scheme:light dark;supported-color-schemes:light dark;}`,
     `@media (prefers-color-scheme:dark){`,
@@ -134,6 +173,7 @@ export function darkModeCss(theme: Theme): string {
     `.${DARK_LINK_CLASS}{${link}}`,
     `.${DARK_HIDE_CLASS}{display:none !important;}`,
     `.${DARK_SHOW_CLASS}{display:inline !important;}`,
+    muted ? `.${DARK_MUTED_CLASS}{${muted}}` : "",
     `}`,
     // Outlook.com dark mode marks recoloured nodes with these attributes.
     `[data-ogsb] .${DARK_BG_CLASS}{${bg}}`,
@@ -142,5 +182,6 @@ export function darkModeCss(theme: Theme): string {
     `[data-ogsc] .${DARK_LINK_CLASS}{${link}}`,
     `[data-ogsc] .${DARK_HIDE_CLASS}{display:none !important;}`,
     `[data-ogsc] .${DARK_SHOW_CLASS}{display:inline !important;}`,
+    muted ? `[data-ogsc] .${DARK_MUTED_CLASS}{${muted}}` : "",
   ].join("");
 }

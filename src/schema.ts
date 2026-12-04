@@ -356,7 +356,8 @@ export const ThemeSchema = z.object({
   // the theme-coloured text and links to a dark palette (images and anything
   // with its own colour or background are left alone), and declares
   // `color-scheme: light dark`. "off" and absent: no dark CSS, and the email
-  // declares itself light-only (`color-scheme: light`, 0.5.0; before that an
+  // declares itself light-only (`color-scheme: light only` since 0.7.0, the
+  // spelling the Gmail apps honour; `light` in 0.5.0–0.6.x; before that an
   // absent value declared `light dark` with no dark CSS, and Apple Mail
   // darkened the card under the template's own dark text). See dark-mode.ts.
   darkMode: z.enum(["auto", "off"]).optional(),

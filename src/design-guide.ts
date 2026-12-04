@@ -243,7 +243,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
         source: "https://www.litmus.com/blog/the-ultimate-guide-to-dark-mode-for-email-marketers",
       },
       {
-        text: 'Declare only what the email supports. A document without `darkMode` renders light-only (`color-scheme: light` in the meta tags and in CSS), so Apple Mail and iOS Mail show it as designed; `darkMode: "auto"` (`<Email dark-mode="auto">`) is the opt-in that ships dark CSS and declares `light dark`. Never declare `light dark` without dark styles: Apple Mail then darkens the card under the template\'s own dark text.',
+        text: 'Declare only what the email supports. A document without `darkMode` renders light-only (`color-scheme: light only` in the meta tags and in CSS), so Apple Mail, iOS Mail and the Gmail apps (Google accounts) show it as designed; `darkMode: "auto"` (`<Email dark-mode="auto">`) is the opt-in that ships dark CSS and declares `light dark`. Never declare `light dark` without dark styles: Apple Mail then darkens the card under the template\'s own dark text.',
         source: "https://www.litmus.com/blog/the-ultimate-guide-to-dark-mode-for-email-marketers",
       },
       {

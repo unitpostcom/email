@@ -41,15 +41,17 @@ import {
   DARK_BG_CLASS,
   DARK_HIDE_CLASS,
   DARK_LINK_CLASS,
+  DARK_MUTED_CLASS,
   DARK_SHOW_CLASS,
   DARK_TEXT_CLASS,
   darkModeCss,
   darkModeEnabled,
   lightOnlyDeclaration,
   LIGHT_ONLY_CSS,
+  LIGHT_ONLY_SCHEME,
   darkPalette,
 } from "./dark-mode";
-import { contrastRatio } from "./color";
+import { contrastRatio, parseColor } from "./color";
 import { darkModeIconTwin } from "./email-assets";
 
 // Cross-client email HTML renderer.
@@ -129,6 +131,12 @@ type RenderCtx = {
   // they were chosen against that background, not the theme's body card.
   dark?: boolean;
   offSurface?: boolean;
+  // Set ONLY while rendering a marketing footer that sits on the card in dark
+  // mode (renderToHtml, footerOnCard): its own text colours, which the
+  // workspace's branding set, map to the dark classes (colour → class), and
+  // its links swap like theme links. Without it a footer's explicit colours
+  // keep their light values on the dark card.
+  footerTones?: Record<string, string>;
   // The px width available to the current container, tracked only so a
   // section's background image can size its Outlook VML shape. Unset = the
   // theme's content width. It never changes any other output.
@@ -354,7 +362,11 @@ function composeStyle(
     themeTextColor != null &&
     merged.color === themeTextColor &&
     !/(^|;)\s*color\s*:/i.test(customCss ?? "");
-  const classes = [extraClass, compiled.className, themeText ? darkTextClass(ctx) : undefined]
+  const footerTone =
+    !themeText && ctx.footerTones && ctx.dark && !ctx.offSurface && typeof merged.color === "string"
+      ? ctx.footerTones[merged.color.toLowerCase()]
+      : undefined;
+  const classes = [extraClass, compiled.className, themeText ? darkTextClass(ctx) : footerTone]
     .filter(Boolean)
     .join(" ");
   const classAttr = classes ? ` class="${classes}"` : "";
@@ -793,8 +805,9 @@ function renderLinkBlock(block: LinkBlock, ctx: RenderCtx): string {
   });
   const href = escapeHtml(safeUrl(interpolate(block.href, ctx.vars)));
   // A standalone link in the theme's link colour is swapped in dark mode like
-  // an inline one; an explicitly coloured link keeps its colour (#1056).
-  const darkLink = block.color ? undefined : darkLinkClass(ctx);
+  // an inline one; an explicitly coloured link keeps its colour (#1056),
+  // except the managed footer's unsubscribe link on the card (footerTones).
+  const darkLink = block.color && !ctx.footerTones ? undefined : darkLinkClass(ctx);
   const linkClass = darkLink ? ` class="${darkLink}"` : "";
   return `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}"><a href="${href}" target="_blank"${linkClass} style="${linkStyle}">${renderText(block.text, ctx.vars)}</a></div>`;
 }
@@ -1411,6 +1424,55 @@ export function fragmentHasUnsubscribeLink(fragment: ComponentFragment): boolean
   return found;
 }
 
+// Same colour, written any way (#fff, #FFFFFF, rgb(255,255,255)).
+// An rgba() colour whose alpha is below 1. parseColor reads only the RGB
+// channels, so rgba(255,255,255,0) would otherwise pass for white.
+const SEE_THROUGH_RGBA = /^rgba?\([^,]+,[^,]+,[^,]+,\s*([\d.]+)(%?)\s*\)$/i;
+function seeThrough(c: string): boolean {
+  const m = SEE_THROUGH_RGBA.exec(c.trim());
+  if (!m) return false;
+  const alpha = Number(m[1]) / (m[2] ? 100 : 1);
+  return !(alpha >= 1);
+}
+
+/** The same opaque colour, however it is written (#fff, #ffffff, white, rgb()). */
+function sameColor(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b || seeThrough(a) || seeThrough(b)) return false;
+  const ca = parseColor(a);
+  const cb = parseColor(b);
+  return Boolean(ca && cb && ca.every((v, i) => v === cb[i]));
+}
+
+/**
+ * A marketing footer whose band is the card's own colour, ready to follow the
+ * card into dark mode: the band without its background, and the colour → dark
+ * class map for its text (the first text colour is the body text, any other
+ * is the fine print, muted). Null for any other footer shape (a band in its
+ * own colour, a background image or CSS, several top-level blocks), which
+ * renders unchanged.
+ */
+function footerBandOnCard(
+  fragment: ComponentFragment | undefined,
+  theme: Theme,
+): { blocks: Block[]; tones: Record<string, string>; muted: boolean } | null {
+  const band = fragment?.blocks.length === 1 ? fragment.blocks[0] : undefined;
+  if (!band || band.type !== "section") return null;
+  if (band.backgroundImage || band.customCss || band.className || band.border) return null;
+  if (band.backgroundColor && !sameColor(band.backgroundColor, theme.bodyColor)) return null;
+  const tones: Record<string, string> = {};
+  let muted = false;
+  for (const child of band.children) {
+    if ((child.type !== "text" && child.type !== "heading") || !child.color) continue;
+    const key = child.color.toLowerCase();
+    if (tones[key]) continue;
+    const first = Object.keys(tones).length === 0;
+    tones[key] = first ? DARK_TEXT_CLASS : DARK_MUTED_CLASS;
+    if (!first) muted = true;
+  }
+  const { backgroundColor: _bg, ...rest } = band;
+  return { blocks: [rest as Block], tones, muted };
+}
+
 // Render the full document to a complete, standalone HTML email.
 export function renderToHtml(
   doc: EmailDocument,
@@ -1545,9 +1607,19 @@ export function renderToHtml(
     },
     dropEmptyText: true,
   };
+  // Dark mode: a footer band in the card's own colour (the default white
+  // footer on a white card) IS the card, so it follows the card into dark
+  // mode instead of staying a light band under it. Its background is dropped
+  // (the card shows through, same colour in light mode) and its text and
+  // link take the dark classes. A band the workspace gave its own, different
+  // colour keeps it in both themes, like any block with its own background.
+  // Light-only emails (no dark CSS) render their footer exactly as before.
+  const footerOnCard = ctx.dark ? footerBandOnCard(options.marketingFooter, theme) : null;
+  if (footerOnCard) footerCtx.footerTones = footerOnCard.tones;
+  const footerBlocks = footerOnCard?.blocks ?? options.marketingFooter?.blocks;
   const footer = needsUnsubscribeFooter(doc)
-    ? options.marketingFooter && options.marketingFooter.blocks.length > 0
-      ? options.marketingFooter.blocks.map((b) => renderBlock(b, footerCtx)).join("\n")
+    ? footerBlocks && footerBlocks.length > 0
+      ? footerBlocks.map((b) => renderBlock(b, footerCtx)).join("\n")
       : defaultFooterHtml(theme, footerCtx.vars)
     : "";
 
@@ -1597,7 +1669,11 @@ export function renderToHtml(
     // Dark mode (dark-mode.ts): backdrop, card, theme text and links only.
     // A theme that did not opt in pins the light scheme in CSS too, for the
     // clients that read the property rather than the meta tags.
-    ctx.dark ? darkModeCss(theme) : lightOnlyDeclaration(theme) ? LIGHT_ONLY_CSS : ``,
+    ctx.dark
+      ? darkModeCss(theme, { muted: Boolean(footer && footerOnCard?.muted) })
+      : lightOnlyDeclaration(theme)
+        ? LIGHT_ONLY_CSS
+        : ``,
     `</style>`,
   ].join("");
 
@@ -1625,7 +1701,9 @@ export function renderToHtml(
   // pre-0.4.0 output): Apple Mail then darkened the card under the template's
   // own dark text (2026-11-05, a customer newsletter). Same rule as the
   // system emails (apps/web system-email.ts, 2026-11-04). See dark-mode.ts.
-  const scheme = lightOnlyDeclaration(theme) ? "light" : "light dark";
+  // Spelled `light only` since 0.7.0: the Gmail apps ignore a plain `light`
+  // and recolour the email themselves (dark-mode.ts LIGHT_ONLY_SCHEME).
+  const scheme = lightOnlyDeclaration(theme) ? LIGHT_ONLY_SCHEME : "light dark";
   const bgClass = ctx.dark ? ` class="${DARK_BG_CLASS}"` : "";
 
   // Body row padding lives on the body <td> (moved off the container table) so

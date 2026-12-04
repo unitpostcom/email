@@ -2,6 +2,19 @@
 
 Notable changes to `@unitpost/email`. A change to the HTML a published document renders to is a breaking change.
 
+## 0.7.0
+
+Publishes when this version reaches `main` (`publish-email.yml`). **Breaking:** the light-only declaration is spelled differently, so the HTML of every document that never opted into dark mode differs from 0.6.5 in its two `color-scheme` meta tags and its `:root` rule, and nowhere else (`golden.json`: 137 renders changed, each byte-for-byte 0.6.5 once `light only` is read as `light`; no plain-text part changed). Documents with `darkMode: "auto"` render as before, except their managed marketing footer (below).
+
+### Changed (breaking: rendered HTML differs)
+
+- **Light-only says `light only`.** A document without `darkMode` (or with `"off"`) declares `<meta name="color-scheme" content="light only">` and `<meta name="supported-color-schemes" content="light only">`, and `:root{color-scheme:light only;supported-color-schemes:light only;}`, instead of `light`. Google's Gmail CSS guide lists only the `only` forms for keeping an email light in the Gmail apps (iOS and Android, Google accounts); with plain `light` the apps recolour the email dark themselves. On 2026-12-03 Gmail on iOS inverted a light newsletter: its white card went dark and its black footer band came out white. Apple Mail and iOS Mail read both spellings the same way, and nothing changes in any light view.
+- **The managed marketing footer follows dark mode.** With `darkMode: "auto"`, a footer band in the card's own colour (the default white footer on a white card) now joins the card: the band no longer paints its own background, so the card's dark colour shows through, and its text, unsubscribe link and fine print take the dark palette (new class `ee-dm-muted` for the fine print). Before, the footer kept its light colours and stayed a white band under the dark card. A band in its own colour (Settings → Unsubscribe and footer) keeps that colour in both themes. Light mode looks the same; the HTML differs only by the band's background, which was the card's colour, and the class names.
+
+### Added
+
+- **`sanitizeEmailHtml(html, { keepColorScheme: true })` keeps the sender's light/dark declaration.** `<meta>` is not an allowed tag, so a whole raw-HTML email used to lose its `<meta name="color-scheme">`, and the Gmail apps (which read only the meta tag and strip the CSS property) recoloured an email the sender had declared `light only`. With the option, `color-scheme` and `supported-color-schemes` survive. Each value is rebuilt from the CSS keywords `normal`, `light`, `dark` and `only` (anything else drops the tag), and the tags come first in the result, where a parser puts them in the implied `<head>`. The first valid tag of each name wins, and a commented-out tag doesn't count. Off by default: without the option every result is byte-for-byte as before, and an `html` block inside a Design email never keeps one, since the renderer's own declaration must be the only one. Unitpost's raw-HTML sends (API, batch, SMTP) turn it on.
+
 ## 0.6.5
 
 Plain-text fixes. **Not breaking:** every document's HTML renders byte-for-byte as in 0.6.4 (`golden.json` is unchanged). Only the plain-text part changes, and only where it was wrong.

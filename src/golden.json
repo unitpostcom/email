@@ -1,246 +1,246 @@
 {
   "sample/welcome": {
-    "html": "00381e803386bce0",
+    "html": "b23654e2d306d0c2",
     "text": "c109a47e1e463b79"
   },
   "sample/email-verification": {
-    "html": "04d7c408357ddb6c",
+    "html": "b69b5cdd1f8c898a",
     "text": "44dd3f2ffd16e151"
   },
   "sample/magic-link": {
-    "html": "1265845e5e657982",
+    "html": "06f147087925e932",
     "text": "6df39c5d3278d89a"
   },
   "sample/password-reset": {
-    "html": "19b1321499f62046",
+    "html": "e3274de32e37e9f8",
     "text": "92ffe02a321c4c8e"
   },
   "sample/receipt": {
-    "html": "842293f55f67b64b",
+    "html": "dda8b3b818cb872e",
     "text": "b71e193b71a63fea"
   },
   "sample/invoice": {
-    "html": "05048595abe23b64",
+    "html": "80cfe499bfa660d0",
     "text": "d58e49dbb47a8ab1"
   },
   "sample/team-invite": {
-    "html": "69a8ca188809ec55",
+    "html": "27ea5d78d4ca4f83",
     "text": "724d47afbe1028ea"
   },
   "sample/shipping-confirmation": {
-    "html": "4d7b1865e88cb72c",
+    "html": "f481f8e4d44fb930",
     "text": "1743a1c5c228a537"
   },
   "sample/subscription-renewal": {
-    "html": "d9e9f7f225a97743",
+    "html": "16c3e7bb56e1025e",
     "text": "496ce52332623022"
   },
   "sample/trial-ending": {
-    "html": "8ab9fdffbf45146e",
+    "html": "e0aa4deb04cba9f2",
     "text": "f0ebbf14ef45255e"
   },
   "sample/security-alert": {
-    "html": "95b9229ca2fa32fa",
+    "html": "824e9479fec725b6",
     "text": "4b1764b945cfe6ac"
   },
   "sample/comment-mention": {
-    "html": "e9af2de971f2860a",
+    "html": "b6d50d8a9c39c95e",
     "text": "a8e285492e500802"
   },
   "sample/newsletter": {
-    "html": "98190090fda39d62",
+    "html": "5c5f0c0b8cc022d3",
     "text": "a2bbf0bab1125c54"
   },
   "sample/july-newsletter": {
-    "html": "fd43db38e01097e4",
+    "html": "229475faa7f83f1c",
     "text": "b69808b8aeffb6dc"
   },
   "sample/product-announcement": {
-    "html": "ce4b07da19277c4c",
+    "html": "245a5951a46f693c",
     "text": "bd9dfdc17f65fc94"
   },
   "sample/event-invite": {
-    "html": "e42be9fdbf515006",
+    "html": "4089c557894b4667",
     "text": "5e931c70bda1d42e"
   },
   "sample/discount-offer": {
-    "html": "c75ed37c882d5602",
+    "html": "1f2e97971d703e40",
     "text": "621aa77c828059a1"
   },
   "sample/re-engagement": {
-    "html": "fdda6e30c4f147a2",
+    "html": "7e8744a98f288949",
     "text": "f17ea88a7583a418"
   },
   "sample/feedback-survey": {
-    "html": "e797e411db18148f",
+    "html": "0782f70aa3853664",
     "text": "a71a307ed58141c7"
   },
   "sample/waitlist-invite": {
-    "html": "3a95b03c5ffb9c04",
+    "html": "247797b5f0bfe06c",
     "text": "5ed5242fd0b57d78"
   },
   "sample/abandoned-cart": {
-    "html": "16359f53bf6c8907",
+    "html": "09190484d222ff37",
     "text": "cd29f471851296e4"
   },
   "sample/case-study": {
-    "html": "d64fa3e23a2380fb",
+    "html": "97c9b56c1b77f972",
     "text": "8bbbbe97f0baf5f5"
   },
   "sample/webinar-recap": {
-    "html": "e6da5d23e07c87b9",
+    "html": "956c2bec7c049b1e",
     "text": "2663cd97dedbd8b7"
   },
   "sample/referral": {
-    "html": "9e0cb5def5ada97a",
+    "html": "7fd66571ce306217",
     "text": "11ef04412651031d"
   },
   "sample/order-confirmation": {
-    "html": "f403ddd9f98d3bad",
+    "html": "54000e92a2e835c3",
     "text": "0a8681cad4351351"
   },
   "sample/one-time-code": {
-    "html": "af4c4c40e49b30d6",
+    "html": "774dcb91ec4c872c",
     "text": "4ed2af03177fec13"
   },
   "sample/delivery-update": {
-    "html": "16a2e1d15950b918",
+    "html": "56637d1f262917bd",
     "text": "4d8f6961c9734c45"
   },
   "sample/appointment-reminder": {
-    "html": "2b5485f84e56f772",
+    "html": "d7d1a2d37b564a29",
     "text": "75db89c2a952ed2d"
   },
   "sample/payment-failed": {
-    "html": "e1e4c3b8c2434cdf",
+    "html": "40f627af570aafff",
     "text": "d6582e27c67ea015"
   },
   "sample/usage-alert": {
-    "html": "3f9a3c3bda303629",
+    "html": "847ea23f9a528f13",
     "text": "0851d11e8c245097"
   },
   "sample/export-ready": {
-    "html": "aa2faf7006fad9d0",
+    "html": "b62d3e34b72dca0b",
     "text": "fab788230d96677e"
   },
   "sample/booking-confirmation": {
-    "html": "7b7cf7ba939fc377",
+    "html": "2fe7db9ff0d677dc",
     "text": "a469114651426d61"
   },
   "sample/support-reply": {
-    "html": "7f269a33638b44ca",
+    "html": "0c7e63477048027b",
     "text": "932de9d597455b5d"
   },
   "sample/weekly-report": {
-    "html": "bbc6e95a0cf04b7a",
+    "html": "157b596cfcffb68c",
     "text": "fe305ccc58445529"
   },
   "sample/document-to-sign": {
-    "html": "8c74ff69596d1f28",
+    "html": "de24f8061b230682",
     "text": "72258fb997fbb27b"
   },
   "sample/review-request": {
-    "html": "c4bf301c65c11a35",
+    "html": "11b67994c21378c5",
     "text": "dba4ebc7889ea732"
   },
   "sample/password-changed": {
-    "html": "c54fea32d1201c6e",
+    "html": "ba9388e320eaf85f",
     "text": "25aa6a39e9d86ef6"
   },
   "sample/subscription-cancelled": {
-    "html": "e52d9e71e6f6697d",
+    "html": "a14ccdf1ec16427b",
     "text": "a36a4917fb66289c"
   },
   "sample/monthly-product-update": {
-    "html": "2010216a1318e5c9",
+    "html": "c8ae785dbd30297d",
     "text": "daf03b8a064b8df6"
   },
   "sample/product-launch-dark": {
-    "html": "209efe3a8333b7f8",
+    "html": "5c6b58207953e921",
     "text": "f48031552a5358b6"
   },
   "sample/flash-sale": {
-    "html": "03b7869a7665248c",
+    "html": "16a897d6a01588d1",
     "text": "89aab3164284d9e7"
   },
   "sample/new-collection": {
-    "html": "6d877926b7c57b07",
+    "html": "ea0fce6d2328222e",
     "text": "89e7c3243dba78dc"
   },
   "sample/back-in-stock": {
-    "html": "2d38e12908af07ad",
+    "html": "7f0bb1d9e4787d8e",
     "text": "da9db044d7560dfe"
   },
   "sample/onboarding-tips": {
-    "html": "989f831e36df0f64",
+    "html": "8574982147524233",
     "text": "e8377e70b476f596"
   },
   "sample/content-digest": {
-    "html": "a7d0f5c50acce4b4",
+    "html": "955fe7bb5af7dbbe",
     "text": "4640cf1bdb3b1791"
   },
   "sample/conference-invite": {
-    "html": "21c393977d6d6270",
+    "html": "983ee42c9d6cb223",
     "text": "356058fa68283aa8"
   },
   "sample/pricing-update": {
-    "html": "fff4f6ba8ca283c4",
+    "html": "6b8ec74d62ebef1b",
     "text": "187ccc98e420468e"
   },
   "sample/holiday-greeting": {
-    "html": "49235f199b558f32",
+    "html": "d719ac136a000845",
     "text": "156da3a7d0c27046"
   },
   "sample/app-release": {
-    "html": "686c58b5bd4858e3",
+    "html": "b15a61f9b52cfd5a",
     "text": "1df17781183e568e"
   },
   "sample/birthday-reward": {
-    "html": "e68b32e77cb7a6ac",
+    "html": "8decd6e947944240",
     "text": "4d81f007f15e43a0"
   },
   "sample/founder-letter": {
-    "html": "f799c6938265c399",
+    "html": "3f9d7b3e2a3e65b5",
     "text": "e697c0a6a28368a3"
   },
   "sample/new-listings": {
-    "html": "2a82add64e22ab7c",
+    "html": "4922a0c04b14f6c7",
     "text": "0206d2b0b36d65d4"
   },
   "sample/nonprofit-impact": {
-    "html": "3918688b89d3af45",
+    "html": "c8d08f040b12ff6b",
     "text": "fcbc514b53bf1893"
   },
   "sample/daily-brief": {
-    "html": "140db08b0a8b5d23",
+    "html": "1e77df1c5a01b359",
     "text": "bdeebfd5455d7edd"
   },
   "sample/link-roundup": {
-    "html": "de6d306c73f59a0f",
+    "html": "5f813002b091a310",
     "text": "b89c155a162330fa"
   },
   "sample/essay-letter": {
-    "html": "ed8d71bb0d80388f",
+    "html": "cf365910b0a9998f",
     "text": "79d6532613701292"
   },
   "sample/community-update": {
-    "html": "9664a91f0c683a53",
+    "html": "28028c3520d91b48",
     "text": "7ed26603cab30c26"
   },
   "sample/seasonal-menu": {
-    "html": "b80895e5fed80d78",
+    "html": "7bb7ce6b0d9de488",
     "text": "2b7933f487377aff"
   },
   "sample/rewards-poster": {
-    "html": "aa3f9bf3e7f68c09",
+    "html": "bf5c8673aa21ea80",
     "text": "b001222e46c9b29e"
   },
   "sample/travel-guide": {
-    "html": "d3fe296c6e6c4170",
+    "html": "0ca4416340dcc323",
     "text": "866c53a91e0a24a3"
   },
   "sample/webinar-invite": {
-    "html": "5c0f26ab77ffc4f9",
+    "html": "1caac7dff14137b0",
     "text": "783809b8f5bb749e"
   },
   "variant/welcome-dark-mode": {
@@ -248,307 +248,307 @@
     "text": "c109a47e1e463b79"
   },
   "variant/welcome-powered-by": {
-    "html": "898f8f22a808c1ba",
+    "html": "e2bd32c854ffb8dd",
     "text": "40f8f930ae64bdca"
   },
   "layout/header-logo": {
-    "html": "04a10c74120b54ad",
+    "html": "4a0b6d89e6832574",
     "text": "48b743e2e3558db3"
   },
   "layout/header-logo-nav": {
-    "html": "8cf18175be336a9a",
+    "html": "b58ae348f01cf871",
     "text": "0249b6a6ee02d56c"
   },
   "layout/hero-simple": {
-    "html": "33f30da1edd1ed87",
+    "html": "fa88839838d3ce5c",
     "text": "b91a64608f787d45"
   },
   "layout/hero-image": {
-    "html": "f76940a0242ea882",
+    "html": "08a4fe382b71c5cc",
     "text": "32f03a94fa040eb1"
   },
   "layout/hero-badge": {
-    "html": "48e1fa7dcb6f73a9",
+    "html": "934fc819e9803313",
     "text": "771c8245b2ccacdd"
   },
   "layout/content-card": {
-    "html": "3c76f22cb68473e8",
+    "html": "58378a017cbbb0b8",
     "text": "c9d9b3fe4daaf685"
   },
   "layout/content-key-value": {
-    "html": "090e7776b32e3776",
+    "html": "1546ed43bc1902ee",
     "text": "dfb6011ae20ea202"
   },
   "layout/content-code": {
-    "html": "ff8936cd0242ae9f",
+    "html": "dd6fdefbfc88595b",
     "text": "2870e03481c668bc"
   },
   "layout/content-quote": {
-    "html": "5a5bafe5b46f945c",
+    "html": "632d42323af15454",
     "text": "9d8fc41c59617115"
   },
   "layout/content-action": {
-    "html": "d61e552f0b778331",
+    "html": "40fdd8fb5d8dcd80",
     "text": "4c0ba8078f73cc5f"
   },
   "layout/content-announcement": {
-    "html": "c1b7f66f1cf97648",
+    "html": "4f141bd6a92e67fc",
     "text": "62b52f507f607b7a"
   },
   "layout/content-article": {
-    "html": "34e924b76fe297d6",
+    "html": "454733d65b0792f9",
     "text": "82d6d3408161dbdd"
   },
   "layout/columns-split": {
-    "html": "ab6df18f65639f63",
+    "html": "9d0985333c8d5c22",
     "text": "d94bdeba94074257"
   },
   "layout/columns-cards": {
-    "html": "2781940a8b06513d",
+    "html": "ac1ea78e27163aea",
     "text": "c15dfae71cafe0e5"
   },
   "layout/columns-features": {
-    "html": "42f91b5892b400d5",
+    "html": "50097732c6a15d3e",
     "text": "861cc10bbe8d6987"
   },
   "layout/columns-steps": {
-    "html": "453d2d5f7c4195d2",
+    "html": "6ceee1596444cfca",
     "text": "5c441f935324c832"
   },
   "layout/cta-band": {
-    "html": "72f7bfdd7706f056",
+    "html": "5587a843aedc4e48",
     "text": "2741a21e1c4560cf"
   },
   "layout/cta-centered": {
-    "html": "e27bbd77a13cfb16",
+    "html": "048da74611e7cf4a",
     "text": "b7fc5910d19db926"
   },
   "layout/footer-simple": {
-    "html": "8d99a3d8df6f6ee6",
+    "html": "549d075ad14c5ebe",
     "text": "b57d9791ff513174"
   },
   "layout/footer-rich": {
-    "html": "81bd44bf6140f26a",
+    "html": "b54a2615141b00fb",
     "text": "405f5aa7e75874df"
   },
   "layout/footer-social": {
-    "html": "623383cd94aaa162",
+    "html": "e22e6e437ad19334",
     "text": "49e1c1e779e486f4"
   },
   "layout/header-brand": {
-    "html": "192f9f278bab1d51",
+    "html": "94b887022032b60d",
     "text": "06915b15a83c4a21"
   },
   "layout/header-wordmark": {
-    "html": "c63acc071c360871",
+    "html": "5f3572b42fd207c5",
     "text": "37036cd8f9746d33"
   },
   "layout/hero-headline": {
-    "html": "1be126d28d766809",
+    "html": "ee6e00464ac158be",
     "text": "2bdbe47de13a6c68"
   },
   "layout/hero-contrast": {
-    "html": "73a84804baa244ab",
+    "html": "a37bee0cc6d044db",
     "text": "74b36bedfe65847e"
   },
   "layout/hero-gradient": {
-    "html": "fd4f18a06c7ff666",
+    "html": "03ea8c80b0fa31ae",
     "text": "74b36bedfe65847e"
   },
   "layout/hero-status": {
-    "html": "d32970cb38d09975",
+    "html": "ae388942a55481c5",
     "text": "67befc307cde852e"
   },
   "layout/hero-media": {
-    "html": "4c99aa2e34a7036f",
+    "html": "5de1714efc15c0ca",
     "text": "0417b7cce9e80997"
   },
   "layout/content-feature": {
-    "html": "3d219a8698e293c3",
+    "html": "3d372b8d9a2e7603",
     "text": "4cf49248188f37a0"
   },
   "layout/content-icon-rows": {
-    "html": "2f18e3a1b7e6c8d6",
+    "html": "150e77698038158d",
     "text": "f4a34080ca7757ac"
   },
   "layout/content-stats": {
-    "html": "d4ed56a97a0089ba",
+    "html": "6c26e5367c1cc669",
     "text": "20b4016a967c81e2"
   },
   "layout/content-summary": {
-    "html": "9c0333740a2a2490",
+    "html": "c557377f2cecca94",
     "text": "3e2569082ebf1de6"
   },
   "layout/content-code-card": {
-    "html": "97618e4fd585fa46",
+    "html": "04ce72aadc2815ef",
     "text": "aa5491975fe743fb"
   },
   "layout/content-callout": {
-    "html": "ce1be48675156710",
+    "html": "c0439412590d949b",
     "text": "70c4f6b8f52e909d"
   },
   "layout/content-offer": {
-    "html": "e91e232a21d618ae",
+    "html": "54dc2205f774ad1d",
     "text": "810068b353c7afc5"
   },
   "layout/content-event": {
-    "html": "f8a17003a444a46e",
+    "html": "2c9aa2906632c269",
     "text": "5689424ee9ab3e33"
   },
   "layout/columns-products": {
-    "html": "1f29b52e3b20b145",
+    "html": "3c0b8e4350ff2bed",
     "text": "d72289563c39188d"
   },
   "layout/cta-contrast": {
-    "html": "e94f9519fe56cf16",
+    "html": "13f952257c586f76",
     "text": "2741a21e1c4560cf"
   },
   "layout/footer-signoff": {
-    "html": "6320db8928ccaa2d",
+    "html": "7e22a7e3f9ed05c9",
     "text": "3049fba7953ceb31"
   },
   "layout/header-centered": {
-    "html": "c710195aca09f6f1",
+    "html": "d87382dfe604752b",
     "text": "2634660b3e687d76"
   },
   "layout/hero-banner": {
-    "html": "49440a393187e179",
+    "html": "bec1802bcb189431",
     "text": "e4df73ec616e710e"
   },
   "layout/hero-panel": {
-    "html": "3dc3d6a29cd0f994",
+    "html": "22b56f459465bb80",
     "text": "0b2589dc3bbea3d5"
   },
   "layout/hero-panel-soft": {
-    "html": "355bb4d1db2f6ed4",
+    "html": "e6caa79a78074207",
     "text": "faee778be8e17312"
   },
   "layout/hero-panel-photo": {
-    "html": "34d7b6ead000bcd1",
+    "html": "3523c14c524f4a78",
     "text": "b7ea45462e82147b"
   },
   "layout/hero-split-panel": {
-    "html": "7792b8959d77ec93",
+    "html": "11cb833ff97a276c",
     "text": "c6749a37bd016fec"
   },
   "layout/hero-event": {
-    "html": "377a775ae12c8842",
+    "html": "0920fdfac763f88c",
     "text": "d629d9245c43d96c"
   },
   "layout/hero-poster": {
-    "html": "71e95cc8fbe204d6",
+    "html": "e71fe9d93751fd56",
     "text": "0e62b214fc96c9b5"
   },
   "layout/hero-masthead": {
-    "html": "d0dd13c7877a7ec3",
+    "html": "e23a845351e4a8e1",
     "text": "4e93d52ae92adcc6"
   },
   "layout/hero-masthead-serif": {
-    "html": "75904ce5f925a490",
+    "html": "4c7b94045d052ca5",
     "text": "61a916d472585b93"
   },
   "layout/hero-spot": {
-    "html": "fffa3efa14d030b2",
+    "html": "cb7a48ce0af2aa80",
     "text": "35561444268fdc97"
   },
   "layout/hero-split": {
-    "html": "62237103df82747b",
+    "html": "f65198eb0133c93d",
     "text": "627babb4ebfa146f"
   },
   "layout/hero-photo": {
-    "html": "a68fa0ab87657dec",
+    "html": "8818bb6c42468102",
     "text": "2b653a6b8e696adb"
   },
   "layout/content-byline": {
-    "html": "9bbe50af4dee40b0",
+    "html": "0d47e9d58af19563",
     "text": "f7fed8b30b61fbf5"
   },
   "layout/content-contents": {
-    "html": "60c332532c1e72e3",
+    "html": "00bb385a4fcde270",
     "text": "90be9ad5cca138a6"
   },
   "layout/content-story-rows": {
-    "html": "a54b5d1101304cfd",
+    "html": "27bd3fc827453a86",
     "text": "f80598a9f3630832"
   },
   "layout/columns-media-row": {
-    "html": "0a1e8f9c8e10c4ac",
+    "html": "7525942bb644aa21",
     "text": "805b0d7f0ce0762f"
   },
   "layout/columns-two-cards": {
-    "html": "777a3b55817bdcdc",
+    "html": "0d458f079387a03b",
     "text": "e8ed7a3a247b13e9"
   },
   "layout/columns-gallery": {
-    "html": "5e1357cdf43ee7fe",
+    "html": "dae41ad0e6408907",
     "text": "9104a49013ecefd7"
   },
   "layout/content-quote-band": {
-    "html": "a0c546f52f1fbdc8",
+    "html": "3153371465558a63",
     "text": "e59a5da50289bd91"
   },
   "layout/content-sponsor": {
-    "html": "a8e264c3d43d60f8",
+    "html": "4650091350bfb3da",
     "text": "a175170cb43009b6"
   },
   "layout/content-link-list": {
-    "html": "d30163ef8d14a8b4",
+    "html": "94b0f6f4aeb55ca7",
     "text": "7b13e06f21199b36"
   },
   "layout/content-section-label": {
-    "html": "d0f04bcfbd16a513",
+    "html": "391b02990cfa201f",
     "text": "7192a603df725af4"
   },
   "layout/content-steps": {
-    "html": "1746e4617bace9d9",
+    "html": "f4e4632a18132b7e",
     "text": "cd0b99ee480d1378"
   },
   "layout/header-strip": {
-    "html": "ffa5e0ae5d495d90",
+    "html": "8b863d3506662d28",
     "text": "2b25629b0778b13f"
   },
   "layout/content-trust-strip": {
-    "html": "c5b5f5aad90f1ad9",
+    "html": "42a5df91f2b692b2",
     "text": "296a41fbe007e3b2"
   },
   "layout/content-price-list": {
-    "html": "0df9cce4beb614b9",
+    "html": "e0ee4c0d08a1436a",
     "text": "1a08228d5deb52e5"
   },
   "layout/columns-reviews": {
-    "html": "0e94595baa244142",
+    "html": "2cc4ae6f35ce6f04",
     "text": "7a85614214834b5f"
   },
   "layout/footer-signature": {
-    "html": "e810b77784d08dd1",
+    "html": "aad59f30b14b1138",
     "text": "b47b726fbbc70682"
   },
   "layout/footer-reader-loop": {
-    "html": "c6dcb8be1c37ebd0",
+    "html": "fb7d57533f95b6d5",
     "text": "054dfa815b8fb616"
   },
   "layout/footer-brand-signature": {
-    "html": "c9c1a7097fcf0fcf",
+    "html": "cd8a452339fbc269",
     "text": "37036cd8f9746d33"
   },
   "parity/email-section-heading-text-button": {
-    "html": "b9badf8dbac0ce31",
+    "html": "b9862ed3c956917c",
     "text": "5de1338e71a0fe6c"
   },
   "parity/row-column-image-link": {
-    "html": "a4d2281298b1fe9d",
+    "html": "ecd4e49b95801a30",
     "text": "6d96ef513b7125b3"
   },
   "parity/list-divider-spacer": {
-    "html": "34a5c1a2ec6f3b20",
+    "html": "cd620881ac45c510",
     "text": "17cec87d770a148c"
   },
   "parity/markdown-code-html": {
-    "html": "429f435296228867",
+    "html": "995ca4bc86d8310f",
     "text": "36e54bfe7e8a377b"
   },
   "parity/classname-customcss": {
-    "html": "abfbe519b59dd54e",
+    "html": "a481841b934fe32c",
     "text": "9b774ac33bb8e466"
   }
 }
