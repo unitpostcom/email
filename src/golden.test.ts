@@ -6,7 +6,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createElement as h, type ReactElement } from "react";
 
+import { createBlock } from "./blocks";
 import { parseTsx, parseTsxDocument } from "./codec";
+import { fitImportedHtml } from "./html-import";
 import { SECTION_LAYOUTS } from "./layouts";
 import {
   Button,
@@ -244,6 +246,38 @@ function renderAll(): Render[] {
     add(`layout/${l.key}`, EmailDocumentSchema.parse({ blocks: l.build().blocks }));
   }
   for (const f of FIXTURES) add(`parity/${f.name}`, stringDocument(f.tsx));
+  // An author's own tables (promotion audit 2026-12-06): label/value rows and
+  // a line-items table with an amounts column, as an Html block in a Design
+  // email and as a whole email in a Code template. Their layout must stay
+  // their own (mobile-width.test.ts "an author's own HTML…").
+  const cell = "font-family:Arial,sans-serif;font-size:14px;line-height:20px;color:#222";
+  const long =
+    "Premium annual subscription including priority support, onboarding sessions and a dedicated account manager";
+  const receipt = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${cell}">Description</td><td style="${cell}">${long}</td></tr></table><table role="presentation" width="100%" cellpadding="6" cellspacing="0"><tr><th align="left" style="${cell}">Item</th><th style="${cell}">Quantity</th><th align="right" style="${cell}">Amount</th></tr><tr><td style="${cell}">${long}</td><td align="center" style="${cell}">12</td><td align="right" style="${cell}">$1,299.00</td></tr></table>`;
+  add(
+    "author-html/receipt-in-design",
+    EmailDocumentSchema.parse({
+      blocks: [
+        createBlock("heading", { level: 1, text: "Your receipt" }),
+        createBlock("html", { html: receipt }),
+        createBlock("text", {
+          text: "Questions? https://example.com/help/receipts/8f3a9c2e41b74d2a9e6f",
+        }),
+      ],
+    }),
+  );
+  add(
+    "author-html/receipt-code-template",
+    fitImportedHtml(
+      EmailDocumentSchema.parse({
+        blocks: [
+          createBlock("html", {
+            html: `<!doctype html><html><body style="margin:0;background:#f4f4f4"><table role="presentation" width="100%" bgcolor="#f4f4f4"><tr><td align="center"><table role="presentation" width="600" style="background:#ffffff"><tr><td style="padding:24px">${receipt}</td></tr></table></td></tr></table></body></html>`,
+          }),
+        ],
+      }),
+    ),
+  );
   return out;
 }
 

@@ -511,7 +511,8 @@ export const ImageBlockSchema = z.object({
   // The CONTAINER (frame) width in px. The image scales to fill the frame
   // (width:100%, max-width:100%), so changing this resizes the box the image
   // lives in — not the image element directly. When absent the frame is full
-  // content width.
+  // content width. The width is a cap: where there's less room (a phone), the
+  // frame shrinks to fit (`width:100%;max-width:{width}px`, render.ts).
   width: pxIntPositive().optional(),
   // Optional explicit FRAME height in px. When absent the frame height adapts
   // to the image's intrinsic aspect ratio (height auto) — overridable by

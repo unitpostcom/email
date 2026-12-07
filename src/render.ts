@@ -114,6 +114,10 @@ type RenderCtx = {
   // Hoisted CSS rules (responsive / pseudo) collected from block className
   // compilation; written into <head><style> at the end of the render.
   rules: CssRule[];
+  // The column gaps (px) of the rows that stack on phones, collected while the
+  // body renders: each size gets one rule in the head's mobile media query
+  // that turns its spacer cells into a strip that tall (renderRow).
+  stackGaps: Set<number>;
   // Absolute asset CDN base for resolving relative library-image `src` paths
   // (`/img/{id}` → `${assetBaseUrl}/img/{id}`). "" leaves the path relative.
   assetBaseUrl: string;
@@ -559,6 +563,9 @@ function renderHeadingBlock(block: HeadingBlock, ctx: RenderCtx): string {
       "font-weight": block.fontWeight,
       "text-align": block.align,
       "font-family": block.fontFamily,
+      // A heading keeps whole words (see the body cell in renderToHtml): a
+      // display word wider than a phone would otherwise break mid-word.
+      "word-break": "normal",
     },
     block.customCss,
     undefined,
@@ -713,10 +720,25 @@ function renderImageBlock(block: ImageBlock, ctx: RenderCtx): string {
   // limited — treated as a best-effort hint that gracefully degrades.
   const hasHeight = Boolean(block.height);
   const borderCss = resolveBorder(block.border);
+  // A set width is a CAP, not a fixed width: `width:100%;max-width:{w}px`
+  // (the fluid-hybrid image idiom), never `width:{w}px;max-width:100%`. Every
+  // email is a stack of auto-layout tables, and a table cell can't be narrower
+  // than its content's min-content width. A fixed px width on this inline-block
+  // span counts in full there, while its percentage max-width can't resolve
+  // during that sizing and is ignored; so one 536px frame held its cell, and
+  // with it the `.ee-body` card, at 600px on a 375px phone, overriding the
+  // fluid media query (2026-12-05). With the width as a max, the frame sizes
+  // against its container instead: the same w px wherever there's room (every
+  // desktop view), the container's width where there isn't. It lives in the
+  // inline styles, so it doesn't depend on media-query support. Outlook for
+  // Windows ignores both properties on a span and sizes the picture from the
+  // <img> width attribute below, as before.
+  const frameWidth = block.width
+    ? { "max-width": `${block.width}px`, width: "100%" }
+    : { "max-width": "100%", width: "100%" };
   const frameStyle = inlineStyle({
     display: "inline-block",
-    "max-width": "100%",
-    ...(block.width ? { width: `${block.width}px` } : { width: "100%" }),
+    ...frameWidth,
     ...(hasHeight ? { height: `${block.height}px` } : {}),
     ...(block.backgroundColor ? { "background-color": block.backgroundColor } : {}),
     ...(borderCss.border ? { border: borderCss.border } : {}),
@@ -763,7 +785,13 @@ function renderImageBlock(block: ImageBlock, ctx: RenderCtx): string {
       `<!--[if !mso]><!--><span class="${DARK_SHOW_CLASS}" style="display:none;"><span style="${frameStyle}">${imgTag(twin)}</span></span><!--<![endif]-->`;
   }
   if (block.href) {
-    frame = `<a href="${escapeHtml(safeUrl(interpolate(block.href, ctx.vars)))}" target="_blank" style="${inlineStyle({ display: "inline-block", "max-width": "100%" })}">${frame}</a>`;
+    // A linked frame of a set width: the link carries the same cap, so the
+    // frame's 100% resolves against a definite box (the link's width) and not
+    // against a shrink-to-fit one, which would size it from the picture's
+    // natural width, or collapse it with images off. The link stays exactly
+    // as big as the frame, as it was.
+    const linkWidth = block.width ? frameWidth : { "max-width": "100%" };
+    frame = `<a href="${escapeHtml(safeUrl(interpolate(block.href, ctx.vars)))}" target="_blank" style="${inlineStyle({ display: "inline-block", ...linkWidth })}">${frame}</a>`;
   }
   return `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}">${frame}</div>`;
 }
@@ -853,10 +881,24 @@ function renderCodeBlock(block: CodeBlock, ctx: RenderCtx): string {
   return `<pre${idAttr(block.id, ctx)}${classAttr} style="${preStyle}"><code>${renderText(block.code, ctx.vars)}</code></pre>`;
 }
 
+// The author's HTML keeps its own word breaking: `word-break:normal` around it
+// undoes the body cell's `break-word` (see renderToHtml). Inherited by an
+// author's table, `break-word` lowers every cell's min-content width, and an
+// auto-layout table then squeezes short cells below their words: "Qua/ntity",
+// "$1,29/9.00" in a receipt, on desktop too (promotion audit, 2026-12-06). A
+// div of its own, inside any wrapper the block already had, so that wrapper is
+// unchanged, and marked `ee-html` so a read taken before this, sent back,
+// stays a read (web template.ts takes exactly this div back out, never an
+// author's own). Not when the block's own custom CSS sets `word-break`: the
+// author's choice reaches their HTML, as before 0.8.
+const HTML_BLOCK_WORD_BREAK_OPEN = '<div class="ee-html" style="word-break:normal">';
+const SETS_WORD_BREAK = /(?:^|;)\s*word-break\s*:/i;
+
 // Raw HTML escape hatch. The content IS markup, so we DON'T escape it — we
 // interpolate {{vars}} and emit verbatim. In editor mode we wrap it in a marked
 // div so the canvas/preview can map clicks back to the block; production sends
-// emit the content with a marginBottom-only wrapper (or bare if margin is 0).
+// emit the content with a marginBottom-only wrapper (or none if margin is 0),
+// around the word-break reset above.
 function renderHtmlBlock(block: HtmlBlock, ctx: RenderCtx): string {
   // Sanitize the raw HTML before emitting: strip forbidden actions (<script>,
   // event handlers, javascript: URLs, …) so unsafe markup never reaches the
@@ -864,11 +906,14 @@ function renderHtmlBlock(block: HtmlBlock, ctx: RenderCtx): string {
   // but the renderer is the last line before output. Interpolate first so any
   // markup injected via {{vars}} is sanitized too.
   // Library images resolve against the asset host, as an Image block's do.
-  const inner = resolveHtmlImageSrcs(
+  const markup = resolveHtmlImageSrcs(
     sanitizeEmailHtml(interpolate(block.html, ctx.vars)).html,
     ctx.assetBaseUrl,
   );
-  // HTML stays bare (no wrapper) unless it actually has spacing or a className —
+  const inner = SETS_WORD_BREAK.test(block.customCss ?? "")
+    ? markup
+    : `${HTML_BLOCK_WORD_BREAK_OPEN}${markup}</div>`;
+  // No outer wrapper unless the block actually has spacing or a className —
   // preserve that by only emitting margin/padding when non-zero.
   const marginCss = resolveMargin(block);
   const paddingCss = resolvePadding(block);
@@ -1227,6 +1272,10 @@ function renderColumn(block: ColumnBlock, ctx: RenderCtx): string {
       padding: resolvePadding(block),
       "vertical-align": "top",
       ...resolveBorder(block.border),
+      // Columns keep whole words (see the body cell in renderToHtml). Side by
+      // side, a lower min-content lets the table squeeze a narrow column below
+      // its longest word ("check-out", "24,1-80") in an email that fit before.
+      "word-break": "normal",
     },
     block.customCss,
     "ee-col",
@@ -1253,19 +1302,28 @@ function renderRow(block: RowBlock, ctx: RenderCtx): string {
   });
   // Table cells can't use CSS `gap`, so we insert fixed-width spacer <td>s
   // between columns to reproduce the canvas's columnGap in a cross-client way.
-  // The spacer carries `ee-gap` so the mobile stacking rules can hide it.
+  // Every spacer carries `ee-gap`, which the mobile stacking rules hide. In a
+  // row that stacks, the spacers BETWEEN two columns also carry
+  // `ee-gap-{gap}`: the same media query turns those into a full-width strip
+  // `gap` px tall, so stacked columns keep their gap vertically instead of
+  // touching (two bordered cards stacked into one double border, 2026-12-05).
+  // A class per size because the height can't come from the inline style:
+  // clients that ignore the media query (Outlook for Windows, Gmail with a
+  // non-Google account) keep the side-by-side table, byte for byte.
   const gap = block.columnGap ?? 0;
-  const spacer =
-    gap > 0
-      ? `<td class="ee-gap" style="width:${gap}px;font-size:1px;line-height:1px;" width="${gap}">&nbsp;</td>`
-      : "";
+  const spacerCell = (cls: string) =>
+    `<td class="${cls}" style="width:${gap}px;font-size:1px;line-height:1px;" width="${gap}">&nbsp;</td>`;
+  const stackGap = Boolean(block.stackOnMobile) && gap > 0 && block.columns.length > 1;
+  if (stackGap) ctx.stackGaps.add(gap);
+  const spacer = gap > 0 ? spacerCell(stackGap ? `ee-gap ee-gap-${gap}` : "ee-gap") : "";
   // Columns that add up to less than the row leave the rest empty: an empty
   // cell takes it, or table layout would stretch the columns to fill the row
-  // (one column at 50% rendered full width). It carries `ee-gap` too, so a row
-  // that stacks on mobile drops it.
+  // (one column at 50% rendered full width). It and the spacer before it carry
+  // `ee-gap` only, so a row that stacks on mobile drops both: no strip after
+  // its last column.
   const rest = rowEmptyShare(block.columns);
   const filler = rest
-    ? `${spacer}<td class="ee-gap" width="${rest}%" style="font-size:1px;line-height:1px;">&nbsp;</td>`
+    ? `${gap > 0 ? spacerCell("ee-gap") : ""}<td class="ee-gap" width="${rest}%" style="font-size:1px;line-height:1px;">&nbsp;</td>`
     : "";
   // Columns share what's left after the inset, the row's padding and the gaps (for VML sizing only).
   const inset = block.insetX ?? 0;
@@ -1307,6 +1365,19 @@ function renderRow(block: RowBlock, ctx: RenderCtx): string {
       `</td></tr></table>`,
     ].join(""),
   );
+}
+
+// One rule per column gap of the rows that stack (renderRow): the spacer
+// between two stacked columns shows as a full-width strip that tall. Two
+// classes, so it outranks the `.ee-gap` rule that hides the other gap cells.
+function stackGapCss(gaps: Set<number>): string {
+  return [...gaps]
+    .sort((a, b) => a - b)
+    .map(
+      (g) =>
+        `table.ee-cols .ee-gap.ee-gap-${g}{display:block !important;width:100% !important;height:${g}px !important;}`,
+    )
+    .join("");
 }
 
 function renderBlock(block: Block, ctx: RenderCtx): string {
@@ -1507,6 +1578,7 @@ export function renderToHtml(
     vars: variables,
     editor: options.editor ?? false,
     rules: [],
+    stackGaps: new Set(),
     assetBaseUrl: (options.assetBaseUrl ?? "").replace(/\/+$/, ""),
     buttonLinkFallback: options.buttonLinkFallback === true,
     // Dark mode ships with a send, never in the editor canvas (its preview
@@ -1654,13 +1726,14 @@ export function renderToHtml(
     `@media only screen and (max-width:600px){`,
     // Stack columns: the whole column table (table + row + cells) must become
     // block-level — turning only the <td>s into blocks leaves them wrapped in
-    // an anonymous table row, so they stay side-by-side. The gap spacer <td>
-    // is hidden (it would otherwise render as a stray 1px strip between the
-    // stacked columns). Scoped to `.ee-cols` so only rows that opted into
-    // stackOnMobile reflow.
+    // an anonymous table row, so they stay side-by-side. The filler cell of an
+    // under-full row, and the spacer before it, are hidden; a spacer between
+    // two columns becomes a strip as tall as the row's gap (renderRow).
+    // Scoped to `.ee-cols` so only rows that opted into stackOnMobile reflow.
     `table.ee-cols, table.ee-cols > tbody, table.ee-cols > tbody > tr, table.ee-cols > tr{display:block !important;width:100% !important;}`,
     `table.ee-cols .ee-col{display:block !important;width:100% !important;box-sizing:border-box !important;}`,
     `table.ee-cols .ee-gap{display:none !important;}`,
+    stackGapCss(ctx.stackGaps),
     `}`,
     twRules,
     ctx.editor
@@ -1713,8 +1786,23 @@ export function renderToHtml(
   // canvas and renderer"). resolveBodyPadding returns undefined for 0, and the
   // old `?? "24px"` turned every edge-to-edge template into a 24px-padded send
   // while the editor showed it flush. 24px stays the default only when unset.
+  //
+  // `word-break:break-word` on the two content cells (body and footer) is
+  // inherited by every block. A word longer than its line (a "copy this link"
+  // URL, a long domain or email address, an order id) breaks where it must
+  // instead of setting the table's min-content width, which held the card
+  // open on a phone just as a fixed width does (2026-12-05). Text that fits is
+  // laid out exactly as before; `overflow-wrap:break-word` alone would not
+  // do, since it doesn't lower min-content. MJML puts the same declaration on
+  // the cell around every block. Inline, so it holds where `<style>` is
+  // stripped. Headings and column cells reset it to `normal`: measured on the
+  // kit, a display heading broke mid-word ("DOUBL-E") and narrow side-by-side
+  // columns shrank below their longest word, in emails that used to fit. So
+  // does an Html block, around the author's own markup: their tables are laid
+  // out exactly as before 0.8 (renderHtmlBlock).
   const bodyTdStyle = inlineStyle({
     padding: resolveBodyPadding(theme) ?? (theme.bodyPadding === 0 ? "0" : "24px"),
+    "word-break": "break-word",
   });
 
   return [
@@ -1751,7 +1839,7 @@ export function renderToHtml(
     `<tr><td style="${bodyTdStyle}">`,
     body,
     `</td></tr>`,
-    footer ? `<tr><td style="padding:0;">${footer}</td></tr>` : "",
+    footer ? `<tr><td style="padding:0;word-break:break-word;">${footer}</td></tr>` : "",
     `</table>`,
     // "Sent with Unitpost": a sibling row on the outer backdrop, centered under
     // the body card. Constrained to the same content width so it aligns with the

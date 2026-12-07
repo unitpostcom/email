@@ -179,7 +179,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
       },
       {
         core: true,
-        text: "Email-safe CSS only. Layout comes from Section / Row / Column (tables), never display:flex or grid, position, float, gap, transform, calc(), CSS variables or negative margins — Gmail and Outlook drop them. custom-css is for touches that degrade gracefully: an inline-block pill, border-radius (square in Outlook), a gradient as `background:` over a solid background-color, vertical-align, a fixed px width on a column. Text over a picture uses `<Section background-image={{ src, size, position }}>` with a background-color it reads on, never a CSS background-image in custom-css.",
+        text: "Email-safe CSS only. Layout comes from Section / Row / Column (tables), never display:flex or grid, position, float, gap, transform, calc(), CSS variables or negative margins — Gmail and Outlook drop them. custom-css is for touches that degrade gracefully: an inline-block pill, border-radius (square in Outlook), a gradient as `background:` over a solid background-color, vertical-align, a fixed px width on a narrow icon column (anywhere else it holds a phone at that width). Text over a picture uses `<Section background-image={{ src, size, position }}>` with a background-color it reads on, never a CSS background-image in custom-css.",
         source: "https://www.caniemail.com/",
       },
     ],
@@ -200,6 +200,9 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
       {
         core: true,
         text: 'Every link is real: the user\'s URL, the Brand Kit website / core pages, or a {{variable}} such as {{cta_url}} that the user fills in. Never example.com, never "#".',
+      },
+      {
+        text: "A URL, email address or id printed as text (the link under a button, a tracking number) goes in a full-width Text block: body text breaks a long value to fit a phone, while headings and columns keep whole words and would hold the email wider than the screen.",
       },
     ],
   },
@@ -224,7 +227,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
         source: "https://www.caniemail.com/features/image-svg/",
       },
       {
-        text: "Set `width` on every image (536 for a full-width image inside the 32px gutters, 472 inside a panel) so Outlook doesn't render it at its natural size; round photos 10–12px. Crop each picture to its frame at the source (the exact width and ratio it shows at): object-fit and CSS background images don't survive classic Outlook.",
+        text: "Set `width` on every image (536 for a full-width image inside the 32px gutters, 472 inside a panel) so Outlook doesn't render it at its natural size (everywhere else the width is a cap, and a phone scales the picture down); round photos 10–12px. Crop each picture to its frame at the source (the exact width and ratio it shows at): object-fit and CSS background images don't survive classic Outlook.",
       },
       {
         text: "Keep each photo under about 200KB and the whole email under about 1MB of images; export at twice the display width.",

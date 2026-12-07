@@ -7,6 +7,7 @@ import {
   MARKETING_FOOTER_BAND_PADDING_Y,
   type ComponentFragment,
 } from "./schema";
+import { parseTsx } from "./codec";
 import { renderToHtml } from "./render";
 
 // A minimal marketing document with a single text block. The renderer appends
@@ -72,9 +73,9 @@ test("marketing footer renders as a SEPARATE full-width row with no padding", ()
     { unsubscribe_url: "https://x", company_name: "Acme", company_address: "1 St" },
     { marketingFooter: footer },
   );
-  // The footer sits in its own <td style="padding:0;"> row so it spans the full
-  // body width regardless of the body's own padding.
-  assert.match(html, /<tr><td style="padding:0;">/);
+  // The footer sits in its own <td style="padding:0;…"> row so it spans the
+  // full body width regardless of the body's own padding.
+  assert.match(html, /<tr><td style="padding:0;word-break:break-word;">/);
   // And the footer band's background is present (full-width black band).
   assert.match(html, /background-color:#000000/);
 });
@@ -94,7 +95,7 @@ test("body padding lives on the body row td, not the container table", () => {
     { marketingFooter: footer },
   );
   // The body content row carries the 32px padding.
-  assert.match(html, /<tr><td style="padding:32px">/);
+  assert.match(html, /<tr><td style="padding:32px;word-break:break-word">/);
 });
 
 test("normalizeMarketingFooterFragment strips a legacy leading spacer+divider rule", () => {
@@ -299,9 +300,48 @@ test("column table uses table-layout:fixed so % widths hold against the gap spac
   assert.match(html, /<table[^>]*class="ee-cols"[^>]*style="table-layout:fixed;">/);
 });
 
-test("gap spacer td carries ee-gap so mobile stacking can hide it", () => {
+test("gap spacer td carries ee-gap, plus its size when the row stacks", () => {
   const html = renderToHtml(rowDoc(), {}, {});
-  assert.match(html, /<td class="ee-gap"[^>]*width="16">/);
+  assert.match(html, /<td class="ee-gap ee-gap-16" style="width:16px;[^"]*" width="16">/);
+  // A row that never stacks keeps the plain spacer, and no strip rule ships.
+  const flat = renderToHtml(rowDoc({ stackOnMobile: false }), {}, {});
+  assert.match(flat, /<td class="ee-gap" style="width:16px;[^"]*" width="16">/);
+  assert.doesNotMatch(flat, /ee-gap-16/);
+});
+
+// 2026-12-05: stacked on a phone, two bordered cards touched (one double
+// border) because every gap cell was hidden. The gap between two stacked
+// columns is now a strip that tall; the filler of an under-full row still goes.
+test("stacked columns keep their gap as a strip that tall on phones", () => {
+  const html = renderToHtml(rowDoc(), {}, {});
+  // Inside the phone media query, after (and outranking) the rule that hides
+  // the gap cells; the strip rule closes the query.
+  const query = html.indexOf("@media only screen and (max-width:600px){");
+  const hide = html.indexOf("table.ee-cols .ee-gap{display:none !important;}");
+  const strip = html.indexOf(
+    "table.ee-cols .ee-gap.ee-gap-16{display:block !important;width:100% !important;height:16px !important;}}",
+  );
+  assert.ok(query > 0 && hide > query && strip > hide, "strip rule sits in the phone query");
+});
+
+test("one strip rule per gap size, and none for the spacer before a filler", () => {
+  const doc = parseTsx(
+    [
+      `<Row column-gap={16}><Column width={50}><Text>A</Text></Column><Column width={50}><Text>B</Text></Column></Row>`,
+      `<Row column-gap={16}><Column width={30}><Text>C</Text></Column><Column width={30}><Text>D</Text></Column></Row>`,
+      `<Row column-gap={24}><Column width={50}><Text>Logo</Text></Column></Row>`,
+    ].join(""),
+  );
+  const html = renderToHtml(doc);
+  assert.equal(html.match(/\.ee-gap\.ee-gap-16\{/g)?.length, 1);
+  // The half-width row has no column after its gap: no strip, no rule.
+  assert.doesNotMatch(html, /ee-gap-24/);
+  // C | gap | D | gap | filler: the gap between C and D stacks as a strip; the
+  // one before the filler stays hidden with it.
+  assert.match(
+    html,
+    /<td class="ee-gap ee-gap-16"[^>]*>&nbsp;<\/td><td class="ee-col" width="30%"[^>]*>[\s\S]*?<\/td><td class="ee-gap" style="width:16px;[^"]*" width="16">&nbsp;<\/td><td class="ee-gap" width="40%"/,
+  );
 });
 
 test("stackOnMobile:false omits the ee-cols stacking hook", () => {
@@ -314,7 +354,7 @@ test("stackOnMobile:false omits the ee-cols stacking hook", () => {
 test("stacking media query targets the whole ee-cols table, not bare td.ee-col", () => {
   // Flipping only the <td>s to display:block leaves them wrapped in an
   // anonymous table row — they stay side-by-side. The table + tr must become
-  // block-level too, and the gap spacer must be hidden.
+  // block-level too, and the filler cells must be hidden.
   const html = renderToHtml(rowDoc(), {}, {});
   assert.match(
     html,

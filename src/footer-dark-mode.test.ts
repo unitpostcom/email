@@ -35,20 +35,32 @@ function as070(html065: string): string {
     );
 }
 
+/**
+ * Output with 0.8.0's word-break declarations taken out (render.ts: the body
+ * and footer cells break a word too long for its line; headings and column
+ * cells keep whole words), so what remains can be held to 0.6.5 byte for byte.
+ */
+function without080WordBreak(html: string): string {
+  return html
+    .replace(/(<tr><td style="padding:[^";]*);word-break:break-word">/g, '$1">')
+    .replaceAll('<tr><td style="padding:0;word-break:break-word;">', '<tr><td style="padding:0;">')
+    .replace(/;word-break:normal(?=[;"])/g, "");
+}
+
 /** The managed footer row (inside the card, after the body row). */
 function footerRow(html: string): string {
-  const start = html.indexOf('<tr><td style="padding:0;">');
+  const start = html.search(/<tr><td style="padding:0;(?:word-break:break-word;)?">/);
   assert.ok(start > 0, "the email has a managed footer row");
   return html.slice(start, html.indexOf("</td></tr>\n</table>", start) + "</td></tr>".length);
 }
 
-describe("light-only emails: byte-for-byte as 0.6.5 apart from `light only`", () => {
+describe("light-only emails: byte-for-byte as 0.6.5 apart from `light only` and 0.8.0's word-break", () => {
   for (const c of FOOTER_SNAPSHOT_CASES) {
     test(c.name, () => {
       const before = FIXTURE[c.name];
       assert.ok(before, `fixture has ${c.name}`);
       assert.match(before, /<meta name="color-scheme" content="light" \/>/, "fixture is 0.6.5");
-      const now = renderFooterSnapshotCase(API, c);
+      const now = without080WordBreak(renderFooterSnapshotCase(API, c));
       assert.equal(now, as070(before));
       assert.equal(footerRow(now), footerRow(before), "the footer itself is untouched");
     });

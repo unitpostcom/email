@@ -462,4 +462,46 @@ describe("lintEmailDesign — spacing and email-safe CSS", () => {
       );
     }
   });
+
+  // 2026-12-05: a fixed px width holds every table around it open, so a phone
+  // shows the email at that width.
+  test("a fixed px width wider than a phone's column is flagged, except on a column", () => {
+    const wide = (h: { rule: string; message: string }) =>
+      h.rule === "unsafe-css" && /wide on a phone/.test(h.message);
+    for (const css of ["width: 400px", "min-width:300px", "display:inline-block; width: 520px"]) {
+      const hints = layout(band(`<Text margin-bottom={0} custom-css="${css}">A</Text>`));
+      assert.ok(hints.some(wide), css);
+      assert.ok(
+        hints.filter(wide).every((h) => h.severity === "check"),
+        css,
+      );
+    }
+    assert.ok(layout(`<Section custom-css="width: 560px"><Text>A</Text></Section>`).some(wide));
+    // Every declaration counts, and the hint names the widest.
+    for (const [css, named] of [
+      ["min-width: 0px; width: 536px", "width: 536px"],
+      ["width: 200px; min-width: 400px", "min-width: 400px"],
+      ["width: 300px; min-width: 500px; width: 250px", "min-width: 500px"],
+    ]) {
+      const hint = layout(band(`<Text margin-bottom={0} custom-css="${css}">A</Text>`)).find(wide);
+      assert.ok(hint?.message.includes(`"${named}"`), css);
+    }
+    for (const css of [
+      "width: 240px",
+      "max-width: 400px",
+      "width: 100%",
+      "line-width: 400px",
+      "width: 100px; min-width: 200px",
+    ]) {
+      assert.ok(
+        !layout(band(`<Text margin-bottom={0} custom-css="${css}">A</Text>`)).some(wide),
+        css,
+      );
+    }
+    assert.ok(
+      !layout(
+        `<Row stack-on-mobile={false}><Column custom-css="width: 300px"><Text margin-bottom={0}>A</Text></Column><Column><Text margin-bottom={0}>B</Text></Column></Row>`,
+      ).some(wide),
+    );
+  });
 });

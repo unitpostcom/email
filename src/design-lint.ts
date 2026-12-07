@@ -689,6 +689,11 @@ const UNSAFE_CSS =
 const UNSAFE_CLASS =
   /(^|\s)(sm:|md:|lg:)?(flex|inline-flex|grid|absolute|fixed|relative|sticky|float-\w+|gap-\S+|-?translate-\S+|z-\S+|-m[trblxy]?-\S+)(\s|$)/;
 
+// custom-css `width` / `min-width` in px, and the widest one that still fits a
+// 320px phone inside the 32px gutters (320 - 64 = 256, rounded down).
+const FIXED_WIDTH_CSS = /(?:^|;)\s*((?:min-)?width)\s*:\s*(\d+(?:\.\d+)?)px/gi;
+const PHONE_SAFE_WIDTH = 240;
+
 /** Spacing and CSS hints for the top-level band structure. */
 export function layoutHints(doc: EmailDocument): DesignHint[] {
   const out: DesignHint[] = [];
@@ -701,8 +706,24 @@ export function layoutHints(doc: EmailDocument): DesignHint[] {
   const bodyPad = doc.theme.bodyPaddingSides?.left ?? doc.theme.bodyPadding;
 
   // CSS anywhere in the tree.
-  const cssOf = (b: { id: string; customCss?: string; className?: string }) => {
+  const cssOf = (b: { id: string; type: string; customCss?: string; className?: string }) => {
     const css = b.customCss ?? "";
+    // A fixed px width wider than a phone's column: a table cell can't be
+    // narrower than its content, so the email stays that wide on a phone
+    // (2026-12-05: 536px image frames held 375px phones at 600px). Narrow icon
+    // and avatar columns are what a fixed width is for. Every declaration
+    // counts, not only the first (`width: 200px; min-width: 400px` holds 400).
+    const fixed = [...css.matchAll(FIXED_WIDTH_CSS)].reduce<RegExpMatchArray | null>(
+      (widest, w) => (!widest || Number(w[2]) > Number(widest[2]) ? w : widest),
+      null,
+    );
+    if (fixed && b.type !== "column" && Number(fixed[2]) > PHONE_SAFE_WIDTH)
+      add(
+        "unsafe-css",
+        "check",
+        `custom-css "${fixed[1]}: ${fixed[2]}px" keeps the email at least ${fixed[2]}px wide on a phone, since a table can't shrink below it. Give an image its width prop (it scales down to fit), set column widths on the Row, or use max-width.`,
+        b.id,
+      );
     const m = UNSAFE_CSS.exec(css);
     if (m)
       add(

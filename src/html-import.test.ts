@@ -188,7 +188,7 @@ describe("renderer: bodyPadding 0 is edge-to-edge (as the canvas shows it)", () 
       }),
     );
     const bodyCell = html.match(/class="ee-body[^"]*"[^>]*>\s*<tr><td style="([^"]*)"/)?.[1];
-    assert.equal(bodyCell, "padding:0");
+    assert.equal(bodyCell, "padding:0;word-break:break-word");
   });
 
   it("still pads 24px when bodyPadding is left at its default", () => {
@@ -196,7 +196,7 @@ describe("renderer: bodyPadding 0 is edge-to-edge (as the canvas shows it)", () 
       EmailDocumentSchema.parse({ blocks: [{ type: "text", id: "t", text: "Hi" }] }),
     );
     const bodyCell = html.match(/class="ee-body[^"]*"[^>]*>\s*<tr><td style="([^"]*)"/)?.[1];
-    assert.equal(bodyCell, "padding:24px");
+    assert.equal(bodyCell, "padding:24px;word-break:break-word");
   });
 });
 
