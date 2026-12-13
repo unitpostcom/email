@@ -128,7 +128,9 @@ export function hasPoweredByText(text: string): boolean {
 
 export function appendPoweredByText(text: string): string {
   if (hasPoweredByText(text)) return text;
-  return `${text.replace(/\s+$/, "")}\n\n${POWERED_BY_TEXT}\n`;
+  // trimEnd, not .replace(/\s+$/, ""): same characters, but the regex is
+  // quadratic in a run of inner whitespace (a send's own text part).
+  return `${text.trimEnd()}\n\n${POWERED_BY_TEXT}\n`;
 }
 
 export function appendPoweredBy(html: string, theme: Theme = DEFAULT_MARK_THEME): string {

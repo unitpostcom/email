@@ -379,6 +379,23 @@ export type Theme = z.infer<typeof ThemeSchema>;
 // Blocks (the starter set). Each has a discriminating `type`.
 // ---------------------------------------------------------------------------
 
+// Template language v2 (docs/product/DYNAMIC_TEMPLATES.md §3.2): a Condition
+// block shows the first of its branches whose condition holds, and a Loop
+// block shows its children once per item of a list. Both are containers with
+// no look of their own (no padding, border or wrapper in the email), so the
+// canvas and the sent email lay out the same. They're only read when the
+// document's `language` is "v2"; see the logic block schemas after Row.
+//
+//   { type: "loop", each: "order.items", as: "item", max: 20, children: [...] }
+//   { type: "condition", branches: [{ if: "order.discount_code != blank", children: [...] },
+//                                   { children: [...] }] }      ← no `if`: Otherwise
+//
+// `each` is a list expression (a path, optionally through filters:
+// `order.items | where: "status", "shipped"`); `if` is a condition in the same
+// language as {% if %}. Both are checked at save.
+export const LOOP_ITEM_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+export const LogicExpressionSchema = z.string().trim().min(1).max(1000);
+
 // Text / Paragraph — inline-formatted body copy. Content may contain
 // {{variables}} that are substituted at render time.
 export const TextBlockSchema = z.object({
@@ -668,7 +685,7 @@ export type LeafBlock = z.infer<typeof LeafBlockSchema>;
 // Section — a layout container holding leaf blocks (and, since v3, nested
 // Sections). It carries padding + background so the visual builder can group
 // content. `children` is recursive via z.lazy to allow Section-in-Section.
-export type SectionChild = LeafBlock | SectionBlock;
+export type SectionChild = LeafBlock | SectionBlock | LogicBlock;
 // A section's background picture (optional; additive since 0.6.0). The text
 // stays live text on top; `backgroundColor` is what shows wherever the image
 // doesn't (images off, Outlook.com, some webmail), so set one that the text
@@ -705,7 +722,7 @@ export const SectionBlockSchema: z.ZodType<SectionBlock> = z.lazy(() =>
     padding: BoxSpacingSchema.optional(),
     customCss: CustomCss.optional(),
     className: ClassName.optional(),
-    children: z.array(z.union([LeafBlockSchema, SectionBlockSchema])).default([]),
+    children: z.array(SectionChildSchema).default([]),
   }),
 );
 export type SectionBlock = {
@@ -724,6 +741,100 @@ export type SectionBlock = {
   children: SectionChild[];
 };
 
+// ---------------------------------------------------------------------------
+// Logic blocks (template language v2; see LogicExpressionSchema above).
+//
+// A Condition or a Loop holds what its parent may hold, so it can wrap any
+// run of blocks without changing the layout rules: at the top level anything,
+// in a section content and sections, in a column content only. That's why
+// each context has its own pair of schemas (a Loop in a column can't smuggle a
+// section in). The TypeScript type is the widest; the schemas narrow it.
+// ---------------------------------------------------------------------------
+// At most this many branches in one Condition (if, else if…, otherwise).
+export const MAX_CONDITION_BRANCHES = 10;
+
+export type ConditionBranch = {
+  // The condition, in the {% if %} language. Absent: "Otherwise" — shown when
+  // no branch before it holds. Only the last branch may leave it out.
+  if?: string;
+  children: Block[];
+};
+export type ConditionBlock = {
+  type: "condition";
+  id: string;
+  branches: ConditionBranch[];
+};
+export type LoopBlock = {
+  type: "loop";
+  id: string;
+  // The list: a path, optionally through filters.
+  each: string;
+  // What one item is called inside: {{ item.title }}.
+  as: string;
+  // Items shown at most (1–100); the renderer defaults to 20.
+  max?: number;
+  children: Block[];
+};
+export type LogicBlock = ConditionBlock | LoopBlock;
+export type ColumnChild = LeafBlock | LogicBlock;
+
+function logicBlockSchemas(child: () => z.ZodType<Block>) {
+  const children = z.array(z.lazy(child)).default([]);
+  const condition = z
+    .object({
+      type: z.literal("condition"),
+      id: z.string(),
+      branches: z
+        .array(z.object({ if: LogicExpressionSchema.optional(), children }))
+        .min(1, "A condition needs at least one branch.")
+        .max(
+          MAX_CONDITION_BRANCHES,
+          `A condition can have ${MAX_CONDITION_BRANCHES} branches at most.`,
+        ),
+    })
+    .superRefine((block, ctx) => {
+      block.branches.forEach((branch, i) => {
+        if (branch.if === undefined && i < block.branches.length - 1) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["branches", i, "if"],
+            message: "Only the last branch can be Otherwise (no condition). Give this one an if.",
+          });
+        }
+      });
+    });
+  const loop = z.object({
+    type: z.literal("loop"),
+    id: z.string(),
+    each: LogicExpressionSchema,
+    as: z
+      .string()
+      .regex(LOOP_ITEM_NAME_RE, "The item name can use letters, digits and underscores.")
+      .max(40)
+      .default("item"),
+    max: z.number().int().min(1).max(100).optional(),
+    children,
+  });
+  return { condition, loop };
+}
+
+// In a column: content blocks and logic blocks holding the same.
+export const ColumnChildSchema: z.ZodType<ColumnChild> = z.lazy(() =>
+  z.union([LeafBlockSchema, ColumnLogic.condition, ColumnLogic.loop]),
+) as unknown as z.ZodType<ColumnChild>;
+const ColumnLogic = logicBlockSchemas(() => ColumnChildSchema as unknown as z.ZodType<Block>);
+
+// In a section: content, sections, and logic blocks holding the same.
+export const SectionChildSchema: z.ZodType<SectionChild> = z.lazy(() =>
+  z.union([SectionBlockSchema, SectionLogic.condition, SectionLogic.loop, LeafBlockSchema]),
+) as unknown as z.ZodType<SectionChild>;
+const SectionLogic = logicBlockSchemas(() => SectionChildSchema as unknown as z.ZodType<Block>);
+
+// At the top level: anything, rows included.
+const TopLogic = logicBlockSchemas(() => BlockSchema);
+export const ConditionBlockSchema = TopLogic.condition as unknown as z.ZodType<ConditionBlock>;
+export const LoopBlockSchema = TopLogic.loop as unknown as z.ZodType<LoopBlock>;
+
 // Column — a vertical slice of a Row. Holds leaf blocks. `width` is a percentage
 // (1-100) of the row; columns in a row should sum to ~100. Email columns are
 // table cells, so this maps to a <td width="N%">.
@@ -741,8 +852,11 @@ export const ColumnBlockSchema = z.object({
   padding: BoxSpacingSchema.optional(),
   customCss: CustomCss.optional(),
   className: ClassName.optional(),
+  // A column can't sit in a Loop or a Condition (one more or one fewer <td>
+  // breaks the row's widths); its content can. Wrap the row, or the blocks in
+  // the column.
   componentRef: ComponentRefSchema.optional(),
-  children: z.array(LeafBlockSchema).default([]),
+  children: z.array(ColumnChildSchema).default([]),
 });
 export type ColumnBlock = z.infer<typeof ColumnBlockSchema>;
 
@@ -778,10 +892,12 @@ export type RowBlock = z.infer<typeof RowBlockSchema>;
 // A top-level block is either a container (Section / Row) or a leaf block placed
 // directly in the body. SectionBlockSchema is a z.lazy (recursive) schema, so we
 // use z.union rather than z.discriminatedUnion (which requires object schemas).
-export type Block = LeafBlock | SectionBlock | RowBlock;
+export type Block = LeafBlock | SectionBlock | RowBlock | LogicBlock;
 export const BlockSchema: z.ZodType<Block> = z.union([
   SectionBlockSchema,
   RowBlockSchema,
+  ConditionBlockSchema,
+  LoopBlockSchema,
   TextBlockSchema,
   HeadingBlockSchema,
   ListBlockSchema,
@@ -811,7 +927,11 @@ export const LEAF_BLOCK_TYPES = [
 ] as const;
 export type LeafBlockType = (typeof LEAF_BLOCK_TYPES)[number];
 
-export const BLOCK_TYPES = ["section", "row", ...LEAF_BLOCK_TYPES] as const;
+// The logic blocks (template language v2): containers with no look of their own.
+export const LOGIC_BLOCK_TYPES = ["condition", "loop"] as const;
+export type LogicBlockType = (typeof LOGIC_BLOCK_TYPES)[number];
+
+export const BLOCK_TYPES = ["section", "row", ...LOGIC_BLOCK_TYPES, ...LEAF_BLOCK_TYPES] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 // ---------------------------------------------------------------------------
@@ -1020,6 +1140,14 @@ export const EmailDocumentSchema = z.object({
   // Declared variables (typed). May be empty. Templates carry no per-variable
   // defaults — see the "Variable manifest" header block above.
   variables: z.array(VariableSchema).default([]),
+  // Template language (docs/product/DYNAMIC_TEMPLATES.md §8.2). Absent or "v1":
+  // flat {{name}} substitution, exactly as every template before v2. "v2":
+  // paths, filters, {% if %} / {% for %}, Condition and Loop blocks, JSON data.
+  // Optional with no default, so a v1 document parses and prints unchanged.
+  language: z.enum(["v1", "v2"]).optional(),
+  // Example data the editor previews and test-sends with (v2). Saved with the
+  // template so every author, the API and agents see the same example.
+  sampleData: z.record(z.string(), z.unknown()).optional(),
   // Optional Tailwind classes applied to the body container (the "paper"). Same
   // compile path as block className; lets authors set page-wide utilities.
   className: ClassName.optional(),

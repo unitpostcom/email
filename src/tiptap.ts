@@ -63,6 +63,12 @@ export const TIPTAP_NODE_TYPES = {
   markdown: "emailMarkdown",
   code: "emailCode",
   html: "emailHtml",
+  // Logic blocks (template language v2). A Condition holds one emailBranch per
+  // branch (the branch's `if` is its attr; no `if` = "Otherwise"); a Loop holds
+  // its children directly. Both are transparent in the rendered email.
+  condition: "emailCondition",
+  branch: "emailBranch",
+  loop: "emailLoop",
   // Lists use TipTap's own list machinery (toggle/split/lift commands come
   // free): a `list` block is a bulletList or orderedList of listItems, each
   // holding one emailText line.
@@ -86,6 +92,8 @@ const BLOCK_TO_NODE: Record<string, string> = {
   markdown: TIPTAP_NODE_TYPES.markdown,
   code: TIPTAP_NODE_TYPES.code,
   html: TIPTAP_NODE_TYPES.html,
+  condition: TIPTAP_NODE_TYPES.condition,
+  loop: TIPTAP_NODE_TYPES.loop,
 };
 const NODE_TO_BLOCK: Record<string, string> = {
   ...Object.fromEntries(Object.entries(BLOCK_TO_NODE).map(([block, node]) => [node, block])),
@@ -104,6 +112,8 @@ function dataAttrs(block: Block | ColumnBlock | SectionChild): Record<string, un
   const rest = { ...block } as Record<string, unknown>;
   delete rest.children;
   delete rest.columns;
+  // A Condition's branches are emailBranch child nodes.
+  delete rest.branches;
   const textField = textFieldFor(block.type);
   if (textField) delete rest[textField];
   // Inline runs live in ProseMirror inline content, not in data attrs.
@@ -328,6 +338,14 @@ function nodeFromBlock(block: Block | ColumnBlock | SectionChild): TiptapNode {
     node.content = block.columns.map(nodeFromBlock);
   } else if (block.type === "column") {
     node.content = block.children.map(nodeFromBlock);
+  } else if (block.type === "condition") {
+    node.content = block.branches.map((branch) => ({
+      type: TIPTAP_NODE_TYPES.branch,
+      attrs: { if: branch.if ?? null },
+      content: branch.children.map(nodeFromBlock),
+    }));
+  } else if (block.type === "loop") {
+    node.content = block.children.map(nodeFromBlock);
   } else {
     const textField = textFieldFor(block.type);
     if (textField) {
@@ -454,6 +472,17 @@ function blockFromNode(
     base.children = childNodes
       .map((n) => blockFromNode(n, mode))
       .filter((b): b is SectionChild => b != null && b.type !== "column");
+  } else if (blockType === "condition") {
+    const branches = childNodes
+      .filter((n) => n.type === TIPTAP_NODE_TYPES.branch)
+      .map((n) => {
+        const cond = n.attrs?.if;
+        const children = logicChildrenFromNodes(n.content ?? [], mode);
+        return typeof cond === "string" && cond.trim() ? { if: cond, children } : { children };
+      });
+    base.branches = branches.length ? branches : [{ children: [] }];
+  } else if (blockType === "loop") {
+    base.children = logicChildrenFromNodes(childNodes, mode);
   } else {
     const textField = textFieldFor(blockType);
     if (textField) {
@@ -465,7 +494,8 @@ function blockFromNode(
         // plain paragraphs stay plain (smaller docs, exact round-trip with old
         // data) but styled/variable runs are preserved.
         const needsRuns = runs.some((r) => r.marks || r.variable);
-        base.content = needsRuns ? runs : undefined;
+        if (needsRuns) base.content = runs;
+        else delete base.content;
       } else {
         base[textField] = runsToPlainText(readRuns(node));
       }
@@ -473,6 +503,16 @@ function blockFromNode(
   }
 
   return base as unknown as Block | ColumnBlock;
+}
+
+// The children of a branch or a loop. The canvas keeps one empty text line in
+// an empty logic block as its drop target (ProseMirror needs content there);
+// that line alone is the placeholder, not content, so it reads back as none.
+function logicChildrenFromNodes(nodes: TiptapNode[], mode: "simple" | "designed"): Block[] {
+  if (nodes.length === 1 && isEmptyTextNode(nodes[0])) return [];
+  return nodes
+    .map((n) => blockFromNode(n, mode))
+    .filter((b): b is Block => b != null && b.type !== "column");
 }
 
 // Convert a TipTap `doc` back into an EmailDocument. `prevDoc` supplies the
@@ -508,6 +548,11 @@ export function tiptapToDoc(json: TiptapDoc | TiptapNode, prevDoc: EmailDocument
     theme: prevDoc.theme,
     variables: prevDoc.variables,
     className: prevDoc.className,
+    // Template language v2 and its sample data live on the document, not in
+    // the canvas: an edit keeps them (without this a canvas edit turned a v2
+    // template back into v1).
+    ...(prevDoc.language !== undefined ? { language: prevDoc.language } : {}),
+    ...(prevDoc.sampleData !== undefined ? { sampleData: prevDoc.sampleData } : {}),
     blocks,
   });
 }

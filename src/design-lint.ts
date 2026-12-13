@@ -12,6 +12,7 @@
 // Pure: no I/O, no rendering. Every hint names the block it concerns.
 // ---------------------------------------------------------------------------
 
+import { isLogicBlock, logicChildren } from "./logic-blocks";
 import type {
   Block,
   ButtonBlock,
@@ -30,6 +31,7 @@ import {
   parseEmailIconUrl,
   type EmailIconName,
 } from "./email-assets";
+import { hasLintMarkdown, isLetterOrDash, removeAtRunStarts, trimEndChars } from "./linear-scans";
 
 export type DesignHintRule =
   | "no-heading"
@@ -54,6 +56,7 @@ export type DesignHintRule =
   | "variable-heavy"
   | "tight-spacing"
   | "loose-spacing"
+  | "loose-loop"
   | "spacing-doubled"
   | "edge-gutter"
   | "unsafe-css"
@@ -163,7 +166,10 @@ function walkChildren(
   containers: ContainerVisit,
 ): void {
   for (const child of children) {
-    if (child.type === "section") {
+    if (isLogicBlock(child)) {
+      // A Condition or a Loop has no look: its children sit on the same surface.
+      walkChildren(logicChildren(child) as SectionChild[], ctx, visit, containers);
+    } else if (child.type === "section") {
       containers(child);
       walkChildren(child.children, inside(ctx, child), visit, containers);
     } else visit(child, ctx);
@@ -172,20 +178,23 @@ function walkChildren(
 
 function walkBlocks(doc: EmailDocument, visit: Visit, containers: ContainerVisit): void {
   const root: Ctx = { bg: doc.theme.bodyColor, doc };
-  for (const block of doc.blocks as Block[]) {
-    if (block.type === "section") {
-      containers(block);
-      walkChildren(block.children, inside(root, block), visit, containers);
-    } else if (block.type === "row") {
-      containers(block);
-      const rowCtx = inside(root, block);
-      for (const col of block.columns) {
-        containers(col);
-        const colCtx = inside(rowCtx, col);
-        for (const leaf of col.children) visit(leaf, colCtx);
-      }
-    } else visit(block as LeafBlock, root);
-  }
+  const top = (blocks: Block[]) => {
+    for (const block of blocks) {
+      if (isLogicBlock(block)) top(logicChildren(block));
+      else if (block.type === "section") {
+        containers(block);
+        walkChildren(block.children, inside(root, block), visit, containers);
+      } else if (block.type === "row") {
+        containers(block);
+        const rowCtx = inside(root, block);
+        for (const col of block.columns) {
+          containers(col);
+          walkChildren(col.children, inside(rowCtx, col), visit, containers);
+        }
+      } else visit(block as LeafBlock, root);
+    }
+  };
+  top(doc.blocks as Block[]);
 }
 
 const plain = (text: string | undefined, content?: InlineRun[]) =>
@@ -238,21 +247,23 @@ export const STARTER_FILLER: readonly string[] = [
   ...STARTER_FILLER_LINES,
   ...STARTER_FILLER_OPENINGS,
 ];
-const norm = (t: string) =>
-  t
-    .trim()
-    .replace(/[.!?…]+$/, "")
-    .toLowerCase();
+// trimEndChars is .replace(/[.!?…]+$/, ""), which retried every position of a
+// long run that did not end the line.
+const norm = (t: string) => trimEndChars(t.trim(), ".!?…").toLowerCase();
 const FILLER_LINES = new Set(STARTER_FILLER_LINES.map(norm));
 // A quote band wraps its line in curly quotes; read the line inside them.
 const unquote = (t: string) => t.trim().replace(/^[“"]|[”"]$/g, "");
 const isStarterFiller = (t: string) =>
   FILLER_LINES.has(norm(unquote(t))) ||
   STARTER_FILLER_OPENINGS.some((o) => unquote(t).toLowerCase().startsWith(o.toLowerCase()));
-const MARKDOWN = /\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:[^)\s]+\)|^#{1,4}\s|^\s*[-*]\s+\S/m;
+// Markdown syntax in copy: hasLintMarkdown(t) is
+//   /\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:[^)\s]+\)|^#{1,4}\s|^\s*[-*]\s+\S/m.test(t)
+// in linear time (the link and list branches backtracked; linear-scans.ts).
 // The managed footer's own lines, not copy that merely mentions unsubscribing.
 const FOOTER_COPY =
   /\{\{\s*unsubscribe_url\s*\}\}|\byou(?:'| a)re receiving this (email|message)\b|^\s*(unsubscribe|manage (your )?(email )?preferences)\s*\.?$/i;
+
+const GRADIENT_RE = /[a-z-]*gradient\((?:[^()]|\([^()]*\))*\)/iy;
 
 /**
  * Design-quality hints for a Designed email, most severe first. Returns []
@@ -399,7 +410,11 @@ export function lintEmailDesign(doc: EmailDocument, opts: { max?: number } = {})
   const gradientShorthandWithoutColor = (css: string) => {
     const value = /(?:^|;)\s*background\s*:([^;]*)/i.exec(css)?.[1] ?? "";
     if (!value.includes("gradient(")) return false;
-    const rest = value.replace(/[a-z-]*gradient\((?:[^()]|\([^()]*\))*\)/gi, "");
+    // value.replace(/[a-z-]*gradient\((?:[^()]|\([^()]*\))*\)/gi, ""), tried only
+    // at the start of each [a-z-] run: "gradient(" has to end its run, so a
+    // start inside the run reads the same match. The regex rescanned the run
+    // from every position ("grad" 5,000 times took 250 ms).
+    const rest = removeAtRunStarts(value, GRADIENT_RE, isLetterOrDash);
     return !/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(/i.test(rest);
   };
 
@@ -484,7 +499,7 @@ export function lintEmailDesign(doc: EmailDocument, opts: { max?: number } = {})
         `Starter sample copy left in: "${t.slice(0, 50)}"; write it for this email (or delete the band).`,
         id,
       );
-    if (!opts.markdown && MARKDOWN.test(t))
+    if (!opts.markdown && hasLintMarkdown(t))
       add(
         "markdown-syntax",
         "fix",
@@ -963,5 +978,151 @@ export function layoutHints(doc: EmailDocument): DesignHint[] {
     spacer = 0;
     spacerBg = null;
   }
+  for (const h of loopSpacingHints(doc.blocks as unknown[], doc.theme.bodyColor)) out.push(h);
+  return out;
+}
+
+// ---- Loops: the space between repeated items ------------------------------------------------
+
+type Boxed = {
+  id: string;
+  type: string;
+  children?: unknown[];
+  columns?: unknown[];
+  branches?: { children?: unknown[] }[];
+  height?: number;
+  width?: number;
+  margin?: { top?: number; bottom?: number };
+  backgroundColor?: string;
+  backgroundImage?: string;
+  border?: { width?: number };
+} & Spaced;
+
+// Line items read as one list up to about this much space between them; the
+// store designs use 20 (a Row with padding-y 10 and no margin under its text).
+const LOOP_LINE_GAP = 32;
+// A card per item (a button, or an image wider than a thumbnail) can breathe more.
+const LOOP_CARD_GAP = 64;
+const THUMBNAIL_MAX = 120;
+
+// A box you can see (its own colour or a border) ends the space: padding
+// inside a tinted card is part of the card, not room between items.
+const visibleBox = (b: Boxed, page: string) =>
+  Boolean(
+    (b.backgroundColor && b.backgroundColor.toLowerCase() !== page) ||
+    b.backgroundImage ||
+    (b.border?.width ?? 0) > 0,
+  );
+
+/** The space a block keeps above its first content. */
+function spaceAbove(raw: unknown, page: string): number {
+  const b = raw as Boxed;
+  if (visibleBox(b, page)) return 0;
+  switch (b.type) {
+    case "condition":
+      return Math.max(
+        0,
+        ...(b.branches ?? []).map((br) =>
+          br.children?.length ? spaceAbove(br.children[0], page) : 0,
+        ),
+      );
+    case "loop":
+      return 0;
+    case "spacer":
+      return b.height ?? 0;
+    case "section":
+    case "column":
+      return padOf(b).top + (b.children?.length ? spaceAbove(b.children[0], page) : 0);
+    case "row":
+      return padOf(b).top + Math.max(0, ...(b.columns ?? []).map((c) => spaceAbove(c, page)));
+    default:
+      return b.margin?.top ?? 0;
+  }
+}
+
+/** The space a block keeps below its last content. */
+function spaceBelow(raw: unknown, page: string): number {
+  const b = raw as Boxed;
+  const last = (kids?: unknown[]) => (kids?.length ? spaceBelow(kids[kids.length - 1], page) : 0);
+  if (visibleBox(b, page)) return 0;
+  switch (b.type) {
+    case "condition":
+      return Math.max(0, ...(b.branches ?? []).map((br) => last(br.children)));
+    case "loop":
+      return 0;
+    case "spacer":
+      return b.height ?? 0;
+    case "section":
+    case "column":
+      return padOf(b).bottom + last(b.children);
+    case "row":
+      return padOf(b).bottom + Math.max(0, ...(b.columns ?? []).map((c) => spaceBelow(c, page)));
+    default:
+      return marginBottomOf(b);
+  }
+}
+
+/** An item that is a card (a button, or a picture bigger than a thumbnail), not a line. */
+function isCard(blocks: unknown[]): boolean {
+  return blocks.some((raw) => {
+    const b = raw as Boxed;
+    if (b.type === "button") return true;
+    if (b.type === "image") return !(b.width && b.width <= THUMBNAIL_MAX);
+    const kids = [
+      ...(b.children ?? []),
+      ...(b.columns ?? []),
+      ...(b.branches ?? []).flatMap((br) => br.children ?? []),
+    ];
+    return kids.length > 0 && isCard(kids);
+  });
+}
+
+const LOOP_TAG: Record<string, string> = { section: "Section", row: "Row", column: "Column" };
+
+/**
+ * A Loop repeats its blocks' outer space once per item. Wrapping each line
+ * item in the page's band padding (24 above, 24 below) plus a Text's 16px
+ * margin puts 64px between 24px lines, and the list reads as separate blocks
+ * (owner, 2026-12-11, the E2E abandoned-cart reminder). The hint reaches the
+ * dashboard editor, Unit's design saves and MCP template writes alike.
+ */
+export function loopSpacingHints(blocks: unknown[], bodyColor = ""): DesignHint[] {
+  const page = bodyColor.toLowerCase();
+  const out: DesignHint[] = [];
+  const walk = (list: unknown[]) => {
+    for (const raw of list) {
+      const b = raw as Boxed;
+      if (b.type === "loop" && b.children?.length) {
+        const items = b.children;
+        const first = items[0];
+        const lastBlock = items[items.length - 1];
+        const gap = spaceBelow(lastBlock, page) + spaceAbove(first, page);
+        const card = isCard(items);
+        if (gap > (card ? LOOP_CARD_GAP : LOOP_LINE_GAP)) {
+          const one = items.length === 1 ? (first as Boxed) : null;
+          const tag = one ? LOOP_TAG[one.type] : undefined;
+          const pad = one && tag ? padOf(one) : null;
+          const why =
+            one && tag && pad
+              ? `padding-y ${pad.top === pad.bottom ? pad.top : `${pad.top}/${pad.bottom}`} on each item's <${tag}>, plus ${gap - pad.top - pad.bottom}px of margins inside`
+              : "padding and margins around each item";
+          out.push({
+            rule: "loose-loop",
+            severity: card ? "check" : "fix",
+            message: card
+              ? `Each card this Loop repeats sits ${gap}px from the next (${why}); about ${LOOP_CARD_GAP / 2}px between cards is plenty.`
+              : `Each item this Loop repeats sits ${gap}px from the next (${why}), so the list reads as separate blocks, not lines. Make each item one <Row> with padding-y of about 8–12 and margin-bottom={0} on the last block in it (about 20px between items).`,
+            blockId: b.id,
+          });
+        }
+      }
+      walk([
+        ...(b.children ?? []),
+        ...(b.columns ?? []),
+        ...(b.branches ?? []).flatMap((br) => br.children ?? []),
+      ]);
+    }
+  };
+  walk(blocks);
   return out;
 }

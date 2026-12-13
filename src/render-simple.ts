@@ -29,6 +29,7 @@
 //     the one style `max-width:100%;height:auto` — nothing else (2026-10-12:
 //     a newsletter author pastes screenshots into plain, reads-as-text mail).
 
+import { expandLogic, HTML_METER } from "./logic-blocks";
 import type {
   Block,
   EmailDocument,
@@ -38,13 +39,23 @@ import type {
   ListBlock,
   TextBlock,
 } from "./schema";
-import { cssValue, escapeHtml, inlineStyle, interpolate, renderText } from "./util";
+import {
+  cssValue,
+  escapeHtml,
+  inlineStyle,
+  interpolate,
+  legacyFill,
+  renderText,
+  type Fill,
+} from "./util";
 import { safeUrl } from "./sanitize";
 import { resolveImageSrc } from "./library-image-url";
 import { expandSimpleBlocks } from "./simple";
 
 export type SimpleRenderOptions = {
   variables?: Record<string, string>;
+  /** Resolves the body's data (fill.ts); default: legacy over `variables`. The footer line always uses `variables`. */
+  fill?: Fill;
   /** Marketing footer text pieces; omitted / undefined ⇒ no footer line. */
   footer?: {
     unsubscribeUrl?: string;
@@ -71,10 +82,14 @@ const INDENT_STEP_PX = 40;
 const FOOTER_COLOR = "#888888";
 
 /** Inline runs → Gmail-shaped inline HTML: <b>/<i>/<u>/<strike>, <a>, span color/size. */
-export function renderSimpleRuns(runs: InlineRun[], variables: Record<string, string>): string {
+export function renderSimpleRuns(
+  runs: InlineRun[],
+  variables: Record<string, string> | Fill,
+): string {
+  const fill = asFill(variables);
   return runs
     .map((run) => {
-      let html = renderText(run.text, variables).replace(/\n/g, "<br>");
+      let html = fill.html(run.text).replace(/\n/g, "<br>");
       const m = run.marks ?? {};
       if (m.bold) html = `<b>${html}</b>`;
       if (m.italic) html = `<i>${html}</i>`;
@@ -91,7 +106,7 @@ export function renderSimpleRuns(runs: InlineRun[], variables: Record<string, st
         "font-size": m.fontSize ? `${m.fontSize}px` : undefined,
       });
       if (m.link) {
-        const href = escapeHtml(safeUrl(interpolate(m.link, variables)));
+        const href = escapeHtml(safeUrl(fill.text(m.link)));
         html = `<a href="${href}" target="_blank"${style ? ` style="${style}"` : ""}>${html}</a>`;
       } else if (style) {
         html = `<span style="${style}">${html}</span>`;
@@ -99,6 +114,12 @@ export function renderSimpleRuns(runs: InlineRun[], variables: Record<string, st
       return html;
     })
     .join("");
+}
+
+function asFill(v: Record<string, string> | Fill): Fill {
+  return typeof (v as Fill).text === "function"
+    ? (v as Fill)
+    : legacyFill(v as Record<string, string>);
 }
 
 function lineStyle(block: TextBlock | HeadingBlock): string {
@@ -113,38 +134,38 @@ function lineStyle(block: TextBlock | HeadingBlock): string {
   return parts.join(";");
 }
 
-function renderLine(block: TextBlock, variables: Record<string, string>): string {
+function renderLine(block: TextBlock, fill: Fill): string {
   const inner =
     block.content && block.content.length
-      ? renderSimpleRuns(block.content, variables)
-      : renderText(block.text, variables).replace(/\n/g, "<br>");
+      ? renderSimpleRuns(block.content, fill)
+      : fill.html(block.text).replace(/\n/g, "<br>");
   const style = lineStyle(block);
   // A blank line is `<div><br></div>` — Gmail's Enter-twice.
   if (inner.trim() === "") return `<div${style ? ` style="${style}"` : ""}><br></div>`;
   return `<div${style ? ` style="${style}"` : ""}>${inner}</div>`;
 }
 
-function renderHeadingLine(block: HeadingBlock, variables: Record<string, string>): string {
+function renderHeadingLine(block: HeadingBlock, fill: Fill): string {
   // A "heading" in a Simple email is just a bold line, a little larger — the
   // way you'd make a heading in Gmail (Ctrl+B + font size), not an <h1>.
   const inner =
     block.content && block.content.length
-      ? renderSimpleRuns(block.content, variables)
-      : renderText(block.text, variables);
+      ? renderSimpleRuns(block.content, fill)
+      : fill.html(block.text);
   const size = block.level === 1 ? "large" : block.level === 2 ? "medium" : undefined;
   const style = lineStyle(block);
   const body = size ? `<span style="font-size:${size}"><b>${inner}</b></span>` : `<b>${inner}</b>`;
   return `<div${style ? ` style="${style}"` : ""}>${body}</div>`;
 }
 
-function renderSimpleList(block: ListBlock, variables: Record<string, string>): string {
+function renderSimpleList(block: ListBlock, fill: Fill): string {
   const tag = block.ordered ? "ol" : "ul";
   const items = block.items
     .map((item) => {
       const inner =
         item.content && item.content.length
-          ? renderSimpleRuns(item.content, variables)
-          : renderText(item.text, variables).replace(/\n/g, "<br>");
+          ? renderSimpleRuns(item.content, fill)
+          : fill.html(item.text).replace(/\n/g, "<br>");
       return `<li>${inner.trim() === "" ? "<br>" : inner}</li>`;
     })
     .join("");
@@ -175,10 +196,10 @@ const LIBRARY_RELATIVE_SRC_RE =
  */
 export function simpleImageSrc(
   src: string,
-  variables: Record<string, string> = {},
+  variables: Record<string, string> | Fill = {},
   assetBaseUrl?: string,
 ): string | null {
-  const resolved = resolveImageSrc(interpolate(src ?? "", variables), assetBaseUrl).trim();
+  const resolved = resolveImageSrc(asFill(variables).text(src ?? ""), assetBaseUrl).trim();
   // oxlint-disable-next-line no-control-regex -- a URL with a control character is refused
   if (!resolved || /[\s\u0000-\u001f\u007f]/.test(resolved)) return null;
   if (/^https:\/\/[^/?#@\\]+(?:[/?#]|$)/i.test(resolved)) return resolved;
@@ -199,18 +220,18 @@ export function simpleImageWidth(width: unknown): number | null {
 // data: URI…) never emits a tag: its alt text stays as a line instead.
 function renderSimpleImage(
   block: ImageBlock,
-  variables: Record<string, string>,
+  fill: Fill,
   assetBaseUrl: string | undefined,
 ): string {
-  const alt = renderText((block.alt ?? "").replace(/\s+/g, " ").trim(), variables);
-  const rawHref = block.href ? safeUrl(interpolate(block.href, variables)).trim() : "";
+  const alt = fill.html((block.alt ?? "").replace(/\s+/g, " ").trim());
+  const rawHref = block.href ? safeUrl(fill.text(block.href)).trim() : "";
   const href = rawHref && rawHref !== "#" ? escapeHtml(rawHref) : "";
   const align = block.align === "center" || block.align === "right" ? block.align : "left";
   const line = (inner: string) =>
     `<div${align === "left" ? "" : ` style="text-align:${align}"`}>${inner}</div>`;
   const link = (inner: string) => (href ? `<a href="${href}" target="_blank">${inner}</a>` : inner);
 
-  const src = simpleImageSrc(block.src, variables, assetBaseUrl);
+  const src = simpleImageSrc(block.src, fill, assetBaseUrl);
   if (!src) {
     const label = alt || (href ? "Open image" : "");
     return label ? line(link(label)) : "";
@@ -224,20 +245,36 @@ function renderSimpleImage(
   );
 }
 
-function renderSimpleBlock(
-  block: Block,
-  variables: Record<string, string>,
-  assetBaseUrl?: string,
-): string {
+// `</ul><ul>` (or ol) side by side is one list split by a loop. Item text is
+// escaped, so the tags matched are only ever the renderer's own.
+function mergeAdjacentLists(html: string): string {
+  return html.replace(/<\/(ul|ol)><\1>/g, "");
+}
+
+function renderSimpleBlock(block: Block, fill: Fill, assetBaseUrl?: string): string {
   switch (block.type) {
+    case "condition":
+    case "loop":
+      // Its lines in its place (v2): the branch that holds, or once per item.
+      // A list line repeated per item is one list, as written: each item's
+      // own <ul> would space the bullets apart and restart a numbered list
+      // at 1. Only here: a document without logic renders as before.
+      return mergeAdjacentLists(
+        expandLogic(
+          block,
+          fill,
+          (child) => renderSimpleBlock(child, fill, assetBaseUrl),
+          HTML_METER,
+        ).join(""),
+      );
     case "text":
-      return renderLine(block, variables);
+      return renderLine(block, fill);
     case "heading":
-      return renderHeadingLine(block, variables);
+      return renderHeadingLine(block, fill);
     case "list":
-      return renderSimpleList(block, variables);
+      return renderSimpleList(block, fill);
     case "image":
-      return renderSimpleImage(block, variables, assetBaseUrl);
+      return renderSimpleImage(block, fill, assetBaseUrl);
     case "divider":
       // Gmail has no rule in the plain composer; a thin rule is the closest
       // honest equivalent and still reads as text.
@@ -249,7 +286,7 @@ function renderSimpleBlock(
         "text" in block && typeof (block as { text?: unknown }).text === "string"
           ? (block as { text: string }).text
           : "";
-      return text.trim() ? `<div>${renderText(text, variables)}</div>` : "";
+      return text.trim() ? `<div>${fill.html(text)}</div>` : "";
     }
   }
 }
@@ -297,13 +334,14 @@ function footerLine(opts: SimpleRenderOptions, variables: Record<string, string>
  */
 export function renderSimpleHtml(doc: EmailDocument, options: SimpleRenderOptions = {}): string {
   const variables = options.variables ?? {};
+  const fill = options.fill ?? legacyFill(variables);
   // A Simple document can still hold blocks this fragment can't draw (a
   // <Section> written by an agent, a document saved before the validator).
   // Expand them to lines rather than dropping them: on 2026-10-13 a Simple
   // template whose copy sat inside one <Section> sent as an EMPTY email.
   const blocks = expandSimpleBlocks(doc.blocks);
   const body = blocks
-    .map((b) => renderSimpleBlock(b, variables, options.assetBaseUrl))
+    .map((b) => renderSimpleBlock(b, fill, options.assetBaseUrl))
     .filter(Boolean)
     .join("");
   return `<div dir="ltr">${body}${footerLine(options, variables)}</div>`;

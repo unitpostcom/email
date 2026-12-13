@@ -23,6 +23,7 @@
 import type { Block, ColumnBlock, EmailDocument, SectionChild, Theme } from "./schema";
 import { compileClasses } from "./tw-compile";
 import { sanitizeEmailHtml, summarizeReport } from "./sanitize";
+import { isLogicBlock, logicChildren } from "./logic-blocks";
 
 export type DocumentWarningKind = "unknown-classes" | "unsafe-html";
 
@@ -115,6 +116,11 @@ function walk(
   theme: Theme | undefined,
   out: DocumentWarning[],
 ): void {
+  if (isLogicBlock(node)) {
+    // A Condition or Loop has no look of its own: inspect what it holds.
+    logicChildren(node).forEach((child) => walk(child, theme, out));
+    return;
+  }
   inspectNode(node, theme, out);
   if (node.type === "section") {
     node.children.forEach((child) => walk(child, theme, out));

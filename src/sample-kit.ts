@@ -331,6 +331,11 @@ export function withStableIds(prefix: string, blocks: BandBlock[]): Block[] {
       const out: BandBlock = { ...b, id: `${prefix}-${++n}` };
       if (Array.isArray(b.children)) out.children = walk(b.children as BandBlock[]);
       if (Array.isArray(b.columns)) out.columns = walk(b.columns as BandBlock[]);
+      if (Array.isArray(b.branches))
+        out.branches = (b.branches as { children: BandBlock[] }[]).map((br) => ({
+          ...br,
+          children: walk(br.children),
+        }));
       return out;
     });
   return walk(blocks) as unknown as Block[];

@@ -1,5 +1,14 @@
 import sanitizeHtmlLib from "sanitize-html";
 
+import {
+  DANGEROUS_CSS_DECL,
+  DANGEROUS_STYLE,
+  mapTagsAndText,
+  replaceStyleBlocks,
+  scanOpenTags,
+  stripDelimited,
+} from "./linear-scans";
+
 // ---------------------------------------------------------------------------
 // Email HTML safety — forbidden actions + unsafe URL schemes.
 //
@@ -167,9 +176,6 @@ function baseOptions(report: SanitizeReport): sanitizeHtmlLib.IOptions {
   };
 }
 
-const DANGEROUS_STYLE =
-  /(?:expression\s*\(|behaviou?r\s*:|javascript\s*:|vbscript\s*:|url\s*\(\s*['"]?\s*(?:javascript|vbscript|data:text\/html))/i;
-
 function stripDangerousStyle(style: string): string {
   return style
     .split(";")
@@ -202,8 +208,7 @@ function stripDangerousStyle(style: string): string {
 //   • @import                     — pulls a remote stylesheet (exfil/inject)
 //   • javascript: / vbscript:     — script URL schemes anywhere in the rule
 //   • url( javascript:|vbscript:|data:text/html ) — script-y url() targets
-const DANGEROUS_CSS_DECL =
-  /(?:expression\s*\(|(?:-(?:ms|moz|webkit)-)?behaviou?r\s*:|-moz-binding\s*:|javascript\s*:|vbscript\s*:|url\s*\(\s*['"]?\s*(?:javascript|vbscript|data:text\/html))/i;
+// (DANGEROUS_CSS_DECL, in linear-scans.ts with DANGEROUS_STYLE.)
 // `@import` is matched separately so we can drop the whole at-rule (including a
 // url()/string target) rather than a single declaration.
 const CSS_IMPORT_RE = /@import\b[^;{]*;?/gi;
@@ -211,7 +216,9 @@ const CSS_IMPORT_RE = /@import\b[^;{]*;?/gi;
 // block and let following text escape as markup — neutralize it.
 const CSS_STYLE_CLOSE_RE = /<\s*\/\s*style/gi;
 // CSS comments can hide payloads from a naive scan; strip them before checking.
-const CSS_COMMENT_RE = /\/\*[\s\S]*?\*\//g;
+// A scan, not /\/\*[\s\S]*?\*\//g: that regex rescanned to the end of the CSS
+// from every unclosed "/*" (linear-scans.ts).
+const stripCssComments = (css: string) => stripDelimited(css, "/*", "*/");
 
 // Sanitize the CSS text of a single <style> block. Returns the cleaned CSS and
 // whether anything was removed (so the caller can report it). Keeps @media,
@@ -219,7 +226,7 @@ const CSS_COMMENT_RE = /\/\*[\s\S]*?\*\//g;
 function sanitizeStyleCss(css: string): { css: string; changed: boolean } {
   const original = css;
   // 1) Strip comments (could conceal `</style` or expression()).
-  let out = css.replace(CSS_COMMENT_RE, "");
+  let out = stripCssComments(css);
   // 2) Drop @import at-rules wholesale.
   out = out.replace(CSS_IMPORT_RE, "");
   // 3) Neutralize any premature </style> close.
@@ -264,10 +271,12 @@ function stripDangerousCssDeclarations(css: string): string {
   return result;
 }
 
-// Match a whole <style ...>…</style> block (case-insensitive, multiline). The
-// content group excludes the closing tag. Non-greedy so adjacent blocks don't
-// merge.
-const STYLE_BLOCK_RE = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi;
+// A whole <style ...>…</style> block (case-insensitive, multiline) is what
+//   /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi
+// matches: the content group excludes the closing tag, and it is non-greedy so
+// adjacent blocks don't merge. `replaceStyleBlocks` (linear-scans.ts) reads the
+// same blocks in linear time; the regex rescanned to the end of the input from
+// every unclosed "<style" (200 KB of them took 6.6 s).
 // A placeholder we swap <style> blocks out for BEFORE sanitize-html runs (so it
 // never sees / strips them), then swap back AFTER. sanitize-html strips HTML
 // comments, so we use a bare alphanumeric text sentinel (no markup chars, so it
@@ -304,18 +313,20 @@ const STYLE_PLACEHOLDER_RE = /unitpoststyle([0-9a-z]{7}x[0-9a-z]{7}x[0-9a-z]{7})
 // block is used at most once.
 function reinjectStyleBlocks(html: string, blocks: string[], nonce: string): string {
   const used = new Set<number>();
-  return html.replace(/(<[^>]*>)|([^<]+)/g, (_m, tag?: string, text?: string) => {
-    if (tag !== undefined) {
-      return tag.replace(STYLE_PLACEHOLDER_RE, (p, n: string) => (n === nonce ? "" : p));
-    }
-    return (text ?? "").replace(STYLE_PLACEHOLDER_RE, (p, n: string, i: string) => {
-      if (n !== nonce) return p;
-      const idx = Number(i);
-      if (used.has(idx)) return "";
-      used.add(idx);
-      return blocks[idx] ?? "";
-    });
-  });
+  // The split is `mapTagsAndText` (linear-scans.ts), not a regex: the regex
+  // rescanned to the end of the input from every "<" after the last ">".
+  return mapTagsAndText(
+    html,
+    (tag) => tag.replace(STYLE_PLACEHOLDER_RE, (p, n: string) => (n === nonce ? "" : p)),
+    (text) =>
+      text.replace(STYLE_PLACEHOLDER_RE, (p, n: string, i: string) => {
+        if (n !== nonce) return p;
+        const idx = Number(i);
+        if (used.has(idx)) return "";
+        used.add(idx);
+        return blocks[idx] ?? "";
+      }),
+  );
 }
 
 // Pull every <style> block out of the HTML, returning the HTML with each block
@@ -328,8 +339,7 @@ function extractStyleBlocks(
   nonce: string,
 ): { html: string; blocks: string[] } {
   const blocks: string[] = [];
-  STYLE_BLOCK_RE.lastIndex = 0;
-  const replaced = html.replace(STYLE_BLOCK_RE, (_full, css: string) => {
+  const replaced = replaceStyleBlocks(html, (css) => {
     const { css: safe, changed } = sanitizeStyleCss(css);
     if (changed) report.styles.add(css);
     const idx = blocks.length;
@@ -411,8 +421,9 @@ function scanForRemovals(html: string, report: SanitizeReport): void {
 // ---------------------------------------------------------------------------
 
 const COLOR_SCHEME_META_NAMES = ["color-scheme", "supported-color-schemes"] as const;
-const META_TAG_RE = /<meta\b[^>]*>/gi;
-const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
+// Meta tags are /<meta\b[^>]*>/gi and comments /<!--[\s\S]*?-->/g, read by
+// `scanOpenTags` and `stripDelimited` (linear-scans.ts): both regexes rescanned
+// to the end of the input from every unclosed opener.
 
 const ATTR_RE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
@@ -459,7 +470,9 @@ function isColorSchemeMeta(tag: string): boolean {
 /** The first valid declaration per name, as the meta tags we re-emit. */
 function colorSchemeMetas(input: string): string {
   const found = new Map<string, string>();
-  for (const tag of input.replace(HTML_COMMENT_RE, "").match(META_TAG_RE) ?? []) {
+  const uncommented = stripDelimited(input, "<!--", "-->");
+  for (const [start, end] of scanOpenTags(uncommented, "meta")) {
+    const tag = uncommented.slice(start, end);
     const name = metaAttr(tag, "name");
     if (!name || found.has(name) || !isColorSchemeMeta(tag)) continue;
     const value = colorSchemeValue(metaAttr(tag, "content") ?? "");
@@ -488,9 +501,16 @@ export function sanitizeEmailHtml(input: string, options: SanitizeOptions = {}):
     if (metas) {
       // The declarations (and the line break after each) leave the body, so a
       // result fed back in comes out the same.
-      const rest = input.replace(/<meta\b[^>]*>(?:\r?\n)?/gi, (tag) =>
-        isColorSchemeMeta(tag) ? "" : tag,
-      );
+      // Each /<meta\b[^>]*>(?:\r?\n)?/gi match, dropped when it is a
+      // colour-scheme declaration.
+      let rest = "";
+      let copied = 0;
+      for (const [start, end] of scanOpenTags(input, "meta", true)) {
+        if (!isColorSchemeMeta(input.slice(start, end))) continue;
+        rest += input.slice(copied, start);
+        copied = end;
+      }
+      rest += input.slice(copied);
       const inner = sanitizeEmailHtml(rest);
       const html = metas + inner.html;
       return { html, report: inner.report, changed: inner.changed || html !== input };
@@ -529,7 +549,7 @@ export function hasForbiddenHtml(input: string): boolean {
   // doesn't read as a removed tag; but DO flag a block whose CSS carries a
   // dangerous construct (it'll be cleaned, which is a change worth surfacing).
   let styleNeedsClean = false;
-  const withoutStyles = input.replace(STYLE_BLOCK_RE, (_full, css: string) => {
+  const withoutStyles = replaceStyleBlocks(input, (css) => {
     if (sanitizeStyleCss(css).changed) styleNeedsClean = true;
     return "";
   });
@@ -630,6 +650,19 @@ function sanitizeBlockTree(node: unknown, report: SanitizeReport): unknown {
   }
   if (Array.isArray(block.columns)) {
     block.columns = block.columns.map((c) => sanitizeBlockTree(c, report));
+  }
+  // A Condition's blocks sit in its branches (a Loop's in `children`, above).
+  if (Array.isArray(block.branches)) {
+    block.branches = block.branches.map((b) =>
+      b && typeof b === "object" && Array.isArray((b as AnyBlock).children)
+        ? {
+            ...(b as AnyBlock),
+            children: ((b as AnyBlock).children as unknown[]).map((c) =>
+              sanitizeBlockTree(c, report),
+            ),
+          }
+        : b,
+    );
   }
   return block;
 }

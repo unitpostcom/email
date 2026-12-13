@@ -1,3 +1,11 @@
+import {
+  firstBackgroundValue,
+  firstOpenTag,
+  scanOpenTags,
+  scanOpenTagsOf,
+  stripDelimited,
+  stripDelimitedAsciiCi,
+} from "./linear-scans";
 import type { EmailDocument, Theme } from "./schema";
 
 // IMPORTED WHOLE-EMAIL HTML — the author already built the whole email.
@@ -28,7 +36,9 @@ const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 function stripNonLayout(html: string): string {
   // Media queries (in <style>) describe OTHER widths; comments hold MSO
   // conditionals and dead markup.
-  return html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<!--[\s\S]*?-->/g, "");
+  // .replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<!--[\s\S]*?-->/g, ""),
+  // as linear scans: both regexes rescanned to the end from every unclosed open.
+  return stripDelimited(stripDelimitedAsciiCi(html, "<style", "</style>"), "<!--", "-->");
 }
 
 function styleOf(tag: string): string {
@@ -41,10 +51,14 @@ function styleOf(tag: string): string {
 // em/rem at 16px (JSX email frameworks emit a `max-width:37.5em` container). Images are
 // not layout (a 2x retina image's width attribute is not the email's width);
 // values outside 320–1200px are ignored. null for a tag with no fixed width.
+const LAYOUT_TAGS = ["table", "td", "th", "div", "center"];
 function layoutWidths(html: string): (number | null)[] {
   const out: (number | null)[] = [];
-  for (const tag of stripNonLayout(html).matchAll(/<(?:table|td|th|div|center)\b[^>]*>/gi)) {
-    const t = tag[0];
+  // Each match of /<(?:table|td|th|div|center)\b[^>]*>/gi, by a linear scan:
+  // the regex rescanned to the end from every open tag with no ">" after it.
+  const stripped = stripNonLayout(html);
+  for (const [start, end] of scanOpenTagsOf(stripped, LAYOUT_TAGS)) {
+    const t = stripped.slice(start, end);
     const widths: number[] = [];
     const attr = t.match(/\swidth\s*=\s*["']?(\d{3,4})(?:px)?["']?(?=[\s>/])/i);
     if (attr) widths.push(Number(attr[1]));
@@ -92,16 +106,18 @@ export function detectHtmlBackground(html: string): string | null {
   const body = stripNonLayout(html);
   const pick = (tag: string | undefined): string | null => {
     if (!tag) return null;
-    const fromCss = styleOf(tag).match(
-      /(?:^|[;\s])background(?:-color)?\s*:\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]*\))/i,
-    )?.[1];
+    // Group 1 of /(?:^|[;\s])background(?:-color)?\s*:\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]*\))/i,
+    // linear (its rgb() branch rescanned to the end from each unclosed "(").
+    const fromCss = firstBackgroundValue(styleOf(tag));
     const fromAttr = tag.match(/\sbgcolor\s*=\s*["']?(#[0-9a-f]{3,8})\b/i)?.[1];
     return (fromCss && toHex(fromCss)) || (fromAttr && toHex(fromAttr)) || null;
   };
-  const fromBody = pick(body.match(/<body\b[^>]*>/i)?.[0]);
+  // The first /<body\b[^>]*>/i and each /<table\b[^>]*>/gi, by linear scans.
+  const bodyTag = firstOpenTag(body, "body");
+  const fromBody = pick(bodyTag ? body.slice(bodyTag[0], bodyTag[1]) : undefined);
   if (fromBody) return fromBody;
-  const fullWidthTable = [...body.matchAll(/<table\b[^>]*>/gi)]
-    .map((m) => m[0])
+  const fullWidthTable = scanOpenTags(body, "table")
+    .map(([start, end]) => body.slice(start, end))
     .find((t) => /\swidth\s*=\s*["']?100%|width\s*:\s*100%/i.test(t));
   return pick(fullWidthTable);
 }

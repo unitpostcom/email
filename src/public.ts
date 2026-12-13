@@ -78,3 +78,70 @@ export * from "./tw-compile";
 // Hosted-asset URL helpers for library images referenced by documents.
 export * from "./library-image-refs";
 export * from "./library-image-url";
+
+// Template language v2 (docs/product/DYNAMIC_TEMPLATES.md): loops, conditions
+// and filters in subjects, bodies and SMS; whole-document rendering and
+// checking. The language's own API is also under `templateLanguage`.
+export * from "./fill";
+export * from "./dynamic";
+export * as templateLanguage from "./template-language";
+export {
+  renderTemplate,
+  validateTemplate,
+  compileTemplate,
+  compileExpression,
+  hasTemplateSyntax,
+  inferDataSchema,
+  templateLanguageGuide,
+  TemplateError,
+  SkipSignal,
+  RenderSession,
+  LIMITS as TEMPLATE_LIMITS,
+  FILTERS as TEMPLATE_FILTERS,
+  TAGS as TEMPLATE_TAGS,
+  CONDITION_SYNTAX as TEMPLATE_CONDITION_SYNTAX,
+  CONDITION_OPERATORS,
+  TEMPLATE_CONDITION_OPERATORS,
+  conditionOperatorsFor,
+  conditionOperatorLabel,
+  conditionRowsToExpression,
+  expressionToConditionRows,
+  isConditionField,
+  isConditionRowGroup,
+  type ConditionRow,
+  type ConditionRowGroup,
+  type ConditionOperatorSpec,
+  type ConditionValueKind,
+  type TemplateConditionOperator,
+  type RenderOutcome,
+  type RenderResult as TemplateRenderResult,
+  type RenderOptions as TemplateRenderOptions,
+  type DataSchema,
+  type DataPath,
+  type DataType,
+  type JsonSchema,
+  type MissingPath,
+  type TemplateErrorJSON,
+  type TemplateErrorCode,
+  type FilterSpec,
+  type TagSpec,
+  type GuideFormat,
+} from "./template-language";
+export * from "./template-send";
+export {
+  upgradeToLogic,
+  isLogicUpgraded,
+  readV1Content,
+  hasNewLogic,
+  hasLogicBlocks,
+} from "./upgrade";
+export type { LogicUpgrade, LogicUpgradeProblem } from "./upgrade";
+// Condition and Loop blocks: walking them, and what a canvas shows of them for some data.
+export {
+  isLogicBlock,
+  logicChildren,
+  forEachBlockDeep,
+  flattenLogic,
+  mapLogicChildren,
+} from "./logic-blocks";
+export { previewLogic, type LogicPreview } from "./logic-preview";

@@ -13,6 +13,7 @@
 // Pure; no I/O.
 
 import type { Block, EmailDocument } from "./schema";
+import { flattenLogic } from "./logic-blocks";
 
 type Tally = { images: string[]; buttons: number; bands: number };
 
@@ -20,16 +21,24 @@ function tally(doc: EmailDocument): Tally {
   const out: Tally = { images: [], buttons: 0, bands: 0 };
   const walk = (blocks: readonly unknown[]) => {
     for (const raw of blocks) {
-      const b = raw as Block & { children?: unknown[]; columns?: unknown[] };
+      const b = raw as Block & {
+        children?: unknown[];
+        columns?: unknown[];
+        branches?: { children?: unknown[] }[];
+      };
       if (b.type === "image" && typeof b.src === "string" && b.src.trim())
         out.images.push(b.src.trim());
       else if (b.type === "button") out.buttons += 1;
       if (b.children) walk(b.children);
       if (b.columns) walk(b.columns);
+      if (b.branches) for (const branch of b.branches) walk(branch.children ?? []);
     }
   };
   walk(doc.blocks);
-  out.bands = doc.blocks.filter((b) => b.type === "section" || b.type === "row").length;
+  // A section inside a top-level Condition or Loop is still a band of the page.
+  out.bands = flattenLogic(doc.blocks).filter(
+    (b) => b.type === "section" || b.type === "row",
+  ).length;
   return out;
 }
 

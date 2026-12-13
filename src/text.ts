@@ -9,9 +9,13 @@ import {
   type InlineRun,
   type LeafBlock,
   type SectionChild,
+  type ColumnChild,
 } from "./schema";
+import { replaceListMarkers, replaceMarkdownLinks } from "./linear-scans";
 import { safeUrl, sanitizeEmailHtml } from "./sanitize";
-import { interpolate } from "./util";
+import { interpolate, legacyFill, type Fill } from "./util";
+import { documentFill, type TemplateLogic } from "./fill";
+import { expandLogic, isLogicBlock, TEXT_METER } from "./logic-blocks";
 
 type Vars = Record<string, string>;
 
@@ -26,6 +30,8 @@ export type TextRenderOptions = {
   // line, for an email whose one action is that link (a team invite). The
   // marketing footer and the powered-by line are unaffected.
   links?: TextLinks;
+  // Template language v2: the message's session (RenderOptions.logic).
+  logic?: TemplateLogic;
 };
 
 export type TextLinks = boolean | "action";
@@ -161,12 +167,12 @@ export function htmlToPlainText(input: string): string {
   );
 }
 
-function inlineRunsToText(runs: InlineRun[], vars: Vars, links: TextLinks): string {
+function inlineRunsToText(runs: InlineRun[], fill: Fill, links: TextLinks): string {
   return runs
     .map((run) => {
-      const label = interpolate(run.text, vars);
+      const label = fill.text(run.text);
       if (links !== true) return label;
-      const href = run.marks?.link ? safeUrl(interpolate(run.marks.link, vars)).trim() : "";
+      const href = run.marks?.link ? safeUrl(fill.text(run.marks.link)).trim() : "";
       if (!href || href === "#" || href === label) return label || href;
       return label ? `${label} (${href})` : href;
     })
@@ -174,56 +180,62 @@ function inlineRunsToText(runs: InlineRun[], vars: Vars, links: TextLinks): stri
 }
 
 function markdownToText(markdown: string, links: TextLinks): string {
+  // Links, bullets and numbers are scans (linear-scans.ts), in the order the
+  // regexes ran: /\[([^\]]+)\]\(([^)\s]+)\)/g, then the headings, then
+  // /^\s*[-*+]\s+/gm and /^\s*(\d+)\.\s+/gm. Those three rescanned a run of
+  // "[" or of blank lines from every position in it.
+  const linked = replaceMarkdownLinks(markdown, (text, href) =>
+    links === true ? `${text} (${href})` : text,
+  );
+  const unheaded = linked.replace(/^\s{0,3}#{1,6}\s+/gm, "");
+  const bulleted = replaceListMarkers(unheaded, "bullet", () => "• ");
+  const numbered = replaceListMarkers(bulleted, "numbered", (n) => `${n}. `);
   return cleanLines(
-    markdown
-      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, links === true ? "$1 ($2)" : "$1")
-      .replace(/^\s{0,3}#{1,6}\s+/gm, "")
-      .replace(/^\s*[-*+]\s+/gm, "• ")
-      .replace(/^\s*(\d+)\.\s+/gm, "$1. ")
+    numbered
       .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, "$1$2")
       .replace(/\*([^*]+)\*|_([^_]+)_/g, "$1$2")
       .replace(/`([^`]+)`/g, "$1"),
   );
 }
 
-function leafToText(block: LeafBlock, vars: Vars, links: TextLinks): string {
+function leafToText(block: LeafBlock, fill: Fill, links: TextLinks): string {
   switch (block.type) {
     case "text":
     case "heading":
       return block.content?.length
-        ? inlineRunsToText(block.content, vars, links)
-        : interpolate(block.text, vars);
+        ? inlineRunsToText(block.content, fill, links)
+        : fill.text(block.text);
     case "list":
       return block.items
         .map((item, i) => {
           const line = item.content?.length
-            ? inlineRunsToText(item.content, vars, links)
-            : interpolate(item.text, vars);
+            ? inlineRunsToText(item.content, fill, links)
+            : fill.text(item.text);
           return `${block.ordered ? `${i + 1}.` : "•"} ${line}`;
         })
         .join("\n");
     case "button": {
-      const label = interpolate(block.text, vars).trim();
+      const label = fill.text(block.text).trim();
       if (links === false) return label;
-      const href = safeUrl(interpolate(block.href, vars)).trim();
+      const href = safeUrl(fill.text(block.href)).trim();
       if (!href || href === "#" || href === label) return label || href;
       if (links === "action") return label ? `${label}: ${href}` : href;
       return label ? `${label}\n${href}` : href;
     }
     case "link": {
-      const label = interpolate(block.text, vars).trim();
+      const label = fill.text(block.text).trim();
       if (links !== true) return label;
-      const href = safeUrl(interpolate(block.href, vars)).trim();
+      const href = safeUrl(fill.text(block.href)).trim();
       if (!href || href === "#" || href === label) return label || href;
       return label ? `${label} (${href})` : href;
     }
     case "image": {
       // Same "[image: alt]" convention as the HTML-to-text path (Gmail parity)
       // so a designed image and a raw <img> read identically in text/plain.
-      const alt = interpolate(block.alt, vars).replace(/\s+/g, " ").trim();
+      const alt = fill.text(block.alt).replace(/\s+/g, " ").trim();
       const label = alt ? `[image: ${alt}]` : "";
       if (links !== true) return label;
-      const target = block.href ? safeUrl(interpolate(block.href, vars)).trim() : "";
+      const target = block.href ? safeUrl(fill.text(block.href)).trim() : "";
       if (!target || target === "#") return label;
       return label ? `${label} (${target})` : target;
     }
@@ -232,20 +244,20 @@ function leafToText(block: LeafBlock, vars: Vars, links: TextLinks): string {
     case "spacer":
       return "";
     case "markdown":
-      return markdownToText(interpolate(block.markdown, vars), links);
+      return markdownToText(fill.text(block.markdown), links);
     case "code":
-      return interpolate(block.code, vars);
+      return fill.text(block.code);
     case "html":
-      return htmlToPlainText(interpolate(block.html, vars));
+      return htmlToPlainText(fill.markup(block.html));
   }
 }
 
 // A Simple image is content the author pasted (a screenshot of a table, a
 // photo), not decoration, so it always leaves its own line: Gmail's
 // "[image: alt]", "[image]" when it has no alt, and the link it opens.
-function simpleImageText(block: ImageBlock, vars: Vars, links: TextLinks): string {
-  const alt = interpolate(block.alt, vars).replace(/\s+/g, " ").trim();
-  const target = block.href ? safeUrl(interpolate(block.href, vars)).trim() : "";
+function simpleImageText(block: ImageBlock, fill: Fill, links: TextLinks): string {
+  const alt = fill.text(block.alt).replace(/\s+/g, " ").trim();
+  const target = block.href ? safeUrl(fill.text(block.href)).trim() : "";
   const link = links === true && target && target !== "#" ? target : "";
   // An empty placeholder (no picture, no words, no link) leaves nothing.
   if (!block.src.trim() && !alt && !link) return "";
@@ -253,22 +265,43 @@ function simpleImageText(block: ImageBlock, vars: Vars, links: TextLinks): strin
   return link ? `${label} (${link})` : label;
 }
 
-function nodeToParts(block: Block | SectionChild, vars: Vars, links: TextLinks = true): string[] {
+function nodeToParts(
+  block: Block | SectionChild | ColumnChild,
+  fill: Fill,
+  links: TextLinks = true,
+  // A Simple email's image line reads as a placeholder, not a designed image.
+  simple = false,
+): string[] {
+  // A Condition or a Loop (v2): its children's parts in its place.
+  if (isLogicBlock(block)) {
+    return expandLogic(
+      block,
+      fill,
+      (child) => nodeToParts(child, fill, links, simple),
+      TEXT_METER,
+    ).flat();
+  }
+  if (simple && block.type === "image") {
+    const text = simpleImageText(block, fill, links);
+    return text ? [text] : [];
+  }
   if (block.type === "section") {
-    return block.children.flatMap((child) => nodeToParts(child, vars, links));
+    return block.children.flatMap((child) => nodeToParts(child, fill, links));
   }
   if (block.type === "row") {
     return block.columns.flatMap((column) =>
-      column.children.flatMap((child) => nodeToParts(child, vars, links)),
+      column.children.flatMap((child) => nodeToParts(child, fill, links)),
     );
   }
-  const text = cleanLines(leafToText(block, vars, links));
+  const text = cleanLines(leafToText(block, fill, links));
   return text ? [text] : [];
 }
 
+// Our footer tokens, not the customer's data: always legacy.
 function fragmentToText(fragment: ComponentFragment, vars: Vars): string[] {
+  const fill = legacyFill(vars);
   return normalizeMarketingFooterFragment(fragment).blocks.flatMap((block) =>
-    nodeToParts(block, vars),
+    nodeToParts(block, fill),
   );
 }
 
@@ -286,11 +319,8 @@ export function renderToText(
 ): string {
   const simple = doc.compositionMode === "simple";
   const links = options.links ?? true;
-  const parts = doc.blocks.flatMap((block) =>
-    simple && block.type === "image"
-      ? [simpleImageText(block, variables, links)].filter(Boolean)
-      : nodeToParts(block, variables, links),
-  );
+  const fill = documentFill(doc, variables, options);
+  const parts = doc.blocks.flatMap((block) => nodeToParts(block, fill, links, simple));
 
   if (simple) {
     // Simple: the footer is ONE line, mirroring the HTML fragment's single

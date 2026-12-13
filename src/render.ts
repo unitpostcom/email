@@ -2,6 +2,7 @@ import { poweredByHtml } from "./brand-mark";
 import type {
   Block,
   ButtonBlock,
+  LogicBlock,
   CodeBlock,
   ColumnBlock,
   ComponentFragment,
@@ -28,14 +29,27 @@ import {
   inlineStyle,
   interpolate,
   isNullBackground,
-  renderText,
+  legacyFill,
   renderInlineRuns,
+  type Fill,
 } from "./util";
+import { expandLogic, forEachBlockDeep, HTML_METER, isLogicBlock } from "./logic-blocks";
+import { LIMITS } from "./template-language";
 import { sanitizeEmailHtml, safeUrl, safeImageUrl } from "./sanitize";
-import { compileClasses, rulesToCss, type CssRule } from "./tw-compile";
+import { compileClasses, rulesToCss, type CompiledClasses, type CssRule } from "./tw-compile";
 import { resolveHtmlImageSrcs, resolveImageSrc } from "./library-image-url";
 import { renderSimpleHtml } from "./render-simple";
+import {
+  matchMarkdownLine,
+  parseBackgroundDecl,
+  replaceMarkdownLinks,
+  stripTags,
+  trimEndChars,
+  trimTrailingSeparator,
+} from "./linear-scans";
 import { rowEmptyShare } from "./blocks";
+import { documentFill, usesTemplateLogic, type TemplateLogic } from "./fill";
+import { documentRequiredNames } from "./document-logic";
 import {
   CONDITIONAL_BG_RE,
   DARK_BG_CLASS,
@@ -83,6 +97,10 @@ export type RenderOptions = {
   // on marketing AND transactional email alike — it's a brand mark, not a
   // compliance element.
   showPoweredBy?: boolean;
+  // Design → Code (modes.ts): a Condition or a Loop prints as the {% if %} /
+  // {% for %} tags it stands for around its children, each branch once, so
+  // the HTML keeps the logic. Only with a document shown as written.
+  logicAsTags?: boolean;
   // Reserved system/branding tokens the FOOTER fragment references but the body
   // usually does not: {{unsubscribe_url}}, {{company_name}}, {{company_address}}.
   // The document-level variable scan (collectVariables → resolveVariables) only
@@ -105,11 +123,67 @@ export type RenderOptions = {
   // to copy, for an email whose one action is that link (a team invite). Off
   // by default; customer emails never set it.
   buttonLinkFallback?: boolean;
+  // Template language v2 (fill.ts): the message's session, from
+  // createTemplateLogic(data). Pass one to render a v2 document strictly (a
+  // template or data problem throws, and the session gathers missing data
+  // across subject, HTML and text). Without it a v2 document renders
+  // leniently from `variables`, a failing part shown as written.
+  logic?: TemplateLogic;
 };
+
+// A className compiled once per render, however many times it renders (a
+// Loop renders its blocks once per item: a 995 KB className over 38 items
+// took 2.9 s, verifier round 3 N3). Keyed by theme as well, though no child
+// ctx changes it. `pushedTo`: the rules array its hoisted rules went into;
+// pushing them again added only duplicates, which dedupeRules dropped, so the
+// output is unchanged.
+type ClassCacheEntry = { compiled: CompiledClasses; pushedTo: CssRule[] | null };
+type ClassCache = WeakMap<Theme, Map<string, ClassCacheEntry>>;
+
+// A customCss read once per render, however many times it renders (verifier
+// round 4, N3b: in dark mode a Loop parsed a 990 KB customCss again for each
+// of 36 items, 1.6 s). Both parts depend on the text alone.
+type CustomCssEntry = {
+  // Its background declarations, in order (paintsOwnBackground).
+  bg?: ReturnType<typeof parseBackgroundDecl>[];
+  // What withCustom appends.
+  extra?: string;
+};
+
+function customCssEntry(ctx: RenderCtx, customCss: string): CustomCssEntry {
+  let entry = ctx.customCssCache.get(customCss);
+  if (!entry) {
+    entry = {};
+    ctx.customCssCache.set(customCss, entry);
+  }
+  return entry;
+}
+
+function compiledClassesFor(ctx: RenderCtx, className: string): ClassCacheEntry {
+  let byTheme = ctx.classCache.get(ctx.theme);
+  if (!byTheme) {
+    byTheme = new Map();
+    ctx.classCache.set(ctx.theme, byTheme);
+  }
+  let entry = byTheme.get(className);
+  if (!entry) {
+    entry = { compiled: compileClasses(className, ctx.theme), pushedTo: null };
+    byTheme.set(className, entry);
+  }
+  return entry;
+}
 
 type RenderCtx = {
   theme: Theme;
+  // Shared by every ctx a render spreads from its root (compiledClassesFor,
+  // customCssEntry).
+  classCache: ClassCache;
+  customCssCache: Map<string, CustomCssEntry>;
   vars: Vars;
+  logicAsTags?: boolean;
+  // Resolves data in every text (fill.ts): legacy {{name}} swaps, or the
+  // template language for a v2 document. The footer always gets legacy.
+  fill: Fill;
   editor: boolean;
   // Hoisted CSS rules (responsive / pseudo) collected from block className
   // compilation; written into <head><style> at the end of the render.
@@ -163,8 +237,6 @@ function darkLinkClass(ctx: RenderCtx): string | undefined {
 function onBackground(ctx: RenderCtx, themeText: boolean): string | undefined {
   return themeText && ctx.dark && !ctx.offSurface ? ctx.theme.textColor : undefined;
 }
-
-const CUSTOM_BG_DECL_RE = /^\s*(background(?:-color|-image)?)\s*:\s*(.*?)\s*(!important)?\s*$/i;
 
 // The colour and image parts of a `background` shorthand (verifier on #1056:
 // the whole value read as a colour, so `background:none no-repeat` painted).
@@ -236,7 +308,7 @@ function paintsOwnBackground(
   ctx: RenderCtx,
   block: { backgroundColor?: string | null; className?: string; customCss?: string | null },
 ): boolean {
-  const inline = block.className ? compileClasses(block.className, ctx.theme).inline : {};
+  const inline = block.className ? compiledClassesFor(ctx, block.className).compiled.inline : {};
   type Layer = { value: string | undefined; important: boolean };
   const color: Layer = {
     value: inline["background-color"] == null ? undefined : String(inline["background-color"]),
@@ -252,18 +324,26 @@ function paintsOwnBackground(
     layer.value = value;
     layer.important = important;
   };
-  for (const decl of (block.customCss ?? "").split(";")) {
-    const m = CUSTOM_BG_DECL_RE.exec(decl);
+  let decls: ReturnType<typeof parseBackgroundDecl>[] = [];
+  if (block.customCss) {
+    const entry = customCssEntry(ctx, block.customCss);
+    entry.bg ??= block.customCss
+      .split(";")
+      .map(parseBackgroundDecl)
+      .filter((m) => m !== null);
+    decls = entry.bg;
+  }
+  for (const m of decls) {
     if (!m) continue;
-    const prop = m[1]!.toLowerCase();
-    const important = Boolean(m[3]);
+    const prop = m[0].toLowerCase();
+    const important = m[2];
     // The shorthand sets both parts (an unset one to its initial value).
     if (prop === "background") {
-      const parts = isNullBackground(m[2]!) ? {} : splitBackgroundShorthand(m[2]!);
+      const parts = isNullBackground(m[1]) ? {} : splitBackgroundShorthand(m[1]);
       set(color, parts.color, important);
       set(image, parts.image, important);
-    } else if (prop === "background-color") set(color, m[2], important);
-    else set(image, m[2], important);
+    } else if (prop === "background-color") set(color, m[1], important);
+    else set(image, m[1], important);
   }
   const paints = (v: string | undefined) => Boolean(v && v.trim() && !isNullBackground(v));
   return paints(color.value) || paints(image.value);
@@ -293,8 +373,8 @@ function surfaceCtx(
 // company line when its {{company_name}}/{{company_address}} tokens resolved to
 // nothing (so recipients don't see a stray " · ").
 function isEffectivelyEmpty(html: string): boolean {
-  const text = html
-    .replace(/<[^>]*>/g, "") // strip tags
+  // stripTags is .replace(/<[^>]*>/g, ""), linear (linear-scans.ts).
+  const text = stripTags(html)
     .replace(/&[a-z]+;|&#\d+;/gi, " ") // collapse entities to space
     .replace(/[·|•\-–—,;:/\\]+/g, "") // drop separator punctuation
     .replace(/\s+/g, "") // drop whitespace
@@ -308,9 +388,11 @@ function isEffectivelyEmpty(html: string): boolean {
 // 2026-10-09). Tags around the text are kept.
 const SEP = String.raw`(?:\s|&nbsp;)*[·|•](?:\s|&nbsp;)*`;
 const LEADING_SEP = new RegExp(`^((?:<[^>]+>)*)${SEP}`);
-const TRAILING_SEP = new RegExp(`${SEP}((?:</[^>]+>)*)$`);
+// The trailing trim is a scan (linear-scans.ts): its regex,
+// `${SEP}((?:</[^>]+>)*)$`, was quadratic on a long space run (F-33). The
+// leading one is anchored, so it stays a regex.
 export function trimDanglingSeparators(html: string): string {
-  return html.trim().replace(LEADING_SEP, "$1").replace(TRAILING_SEP, "$1");
+  return trimTrailingSeparator(html.trim().replace(LEADING_SEP, "$1"));
 }
 
 // `data-block-id="<id>"` attribute string (only in editor mode), with a leading
@@ -344,7 +426,8 @@ function composeStyle(
   // mode. Defaults to themeDefaults.color.
   themeColor?: string,
 ): { style: string; classAttr: string; themeText: boolean } {
-  const compiled = compileClasses(className, ctx.theme);
+  const entry = className ? compiledClassesFor(ctx, className) : null;
+  const compiled = entry ? entry.compiled : compileClasses(className, ctx.theme);
   // Layer order (lowest → highest): theme defaults, className inline, schema.
   const merged: Record<string, string | number | undefined | null> = {};
   if (themeDefaults) {
@@ -357,8 +440,11 @@ function composeStyle(
     if (v !== undefined && v !== null && v !== "") merged[k] = v;
   }
   let style = inlineStyle(merged);
-  style = withCustom(style, customCss);
-  if (compiled.rules.length) ctx.rules.push(...compiled.rules);
+  style = withCustom(style, customCss, ctx);
+  if (compiled.rules.length && (!entry || entry.pushedTo !== ctx.rules)) {
+    ctx.rules.push(...compiled.rules);
+    if (entry) entry.pushedTo = ctx.rules;
+  }
   // Dark mode: the theme's own text colour (nothing set it otherwise) can be
   // swapped for the dark palette's.
   const themeTextColor = themeDefaults?.color ?? themeColor;
@@ -382,14 +468,22 @@ function composeStyle(
 // The declarations stay inside the style="…" attribute: characters that end it
 // or open markup (" < >), open a rule ({ }) or hide one (\) are dropped —
 // `color:red" onmouseover="…` used to add an event handler (2026-10-13).
-function withCustom(base: string, customCss?: string): string {
-  if (!customCss || !customCss.trim()) return base;
-  const extra = customCss
-    .replace(/["<>{}\\]/g, "")
-    .trim()
-    .replace(/;?\s*$/, "");
+function withCustom(base: string, customCss?: string, ctx?: RenderCtx): string {
+  if (!customCss) return base;
+  const entry = ctx ? customCssEntry(ctx, customCss) : {};
+  entry.extra ??= customCssExtra(customCss);
+  const extra = entry.extra;
   if (!extra) return base;
   return base ? `${base};${extra}` : extra;
+}
+
+function customCssExtra(customCss: string): string {
+  if (!customCss.trim()) return "";
+  let extra = customCss.replace(/["<>{}\\]/g, "").trim();
+  // Drop one trailing ";" (the text is trimmed, so nothing follows it). Was
+  // .replace(/;?\s*$/, ""), which is quadratic in a run of inner whitespace.
+  if (extra.endsWith(";")) extra = extra.slice(0, -1);
+  return extra;
 }
 
 // ---------------------------------------------------------------------------
@@ -533,12 +627,12 @@ function renderTextBlock(block: TextBlock, ctx: RenderCtx): string {
     block.content && block.content.length
       ? renderInlineRuns(
           block.content,
-          ctx.vars,
+          ctx.fill,
           ctx.theme.linkColor,
           darkLinkClass(ctx),
           onBackground(ctx, themeText),
         )
-      : renderText(block.text, ctx.vars).replace(/\n/g, "<br />");
+      : ctx.fill.html(block.text).replace(/\n/g, "<br />");
   // Footer band only: a company line with one side empty ("Acme · " when no
   // postal address is set) loses its dangling separator.
   const inner = ctx.dropEmptyText ? trimDanglingSeparators(resolved) : resolved;
@@ -580,12 +674,12 @@ function renderHeadingBlock(block: HeadingBlock, ctx: RenderCtx): string {
     block.content && block.content.length
       ? renderInlineRuns(
           block.content,
-          ctx.vars,
+          ctx.fill,
           ctx.theme.linkColor,
           darkLinkClass(ctx),
           onBackground(ctx, themeText),
         )
-      : renderText(block.text, ctx.vars).replace(/\n/g, "<br />");
+      : ctx.fill.html(block.text).replace(/\n/g, "<br />");
   return `<${tag}${idAttr(block.id, ctx)}${classAttr} style="${style}">${inner}</${tag}>`;
 }
 
@@ -618,12 +712,12 @@ function renderListBlock(block: ListBlock, ctx: RenderCtx): string {
         item.content && item.content.length
           ? renderInlineRuns(
               item.content,
-              ctx.vars,
+              ctx.fill,
               ctx.theme.linkColor,
               darkLinkClass(ctx),
               onBackground(ctx, themeText),
             )
-          : renderText(item.text, ctx.vars).replace(/\n/g, "<br />");
+          : ctx.fill.html(item.text).replace(/\n/g, "<br />");
       return `<li style="margin:0 0 4px 0;">${inner.trim() === "" ? "&nbsp;" : inner}</li>`;
     })
     .join("");
@@ -660,12 +754,12 @@ function renderButtonBlock(block: ButtonBlock, ctx: RenderCtx): string {
     "text-decoration": "none",
     "border-radius": `${block.borderRadius}px`,
   });
-  const href = escapeHtml(safeUrl(interpolate(block.href, ctx.vars)));
+  const href = escapeHtml(safeUrl(ctx.fill.text(block.href)));
   return [
     `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}">`,
     `<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="display:inline-table;">`,
     `<tr><td style="${cellStyle}" align="center">`,
-    `<a href="${href}" target="_blank" style="${linkStyle}">${renderText(block.text, ctx.vars)}</a>`,
+    `<a href="${href}" target="_blank" style="${linkStyle}">${ctx.fill.html(block.text)}</a>`,
     `</td></tr></table>`,
     ctx.buttonLinkFallback && href && href !== "#"
       ? buttonLinkFallback(href, block.align, ctx)
@@ -764,9 +858,9 @@ function renderImageBlock(block: ImageBlock, ctx: RenderCtx): string {
   // base before sanitizing. Absolute URLs, `{{variables}}`, and external CDNs
   // pass through unchanged. Variable interpolation runs first so a `{{var}}`
   // that expands to a relative path is still resolved.
-  const resolvedSrc = resolveImageSrc(interpolate(block.src, ctx.vars), ctx.assetBaseUrl);
+  const resolvedSrc = resolveImageSrc(ctx.fill.text(block.src), ctx.assetBaseUrl);
   const imgTag = (src: string) =>
-    `<img src="${escapeHtml(safeImageUrl(src))}" alt="${renderText(block.alt, ctx.vars)}"${widthAttr}${heightAttr} style="${imgStyle}" />`;
+    `<img src="${escapeHtml(safeImageUrl(src))}" alt="${ctx.fill.html(block.alt)}"${widthAttr}${heightAttr} style="${imgStyle}" />`;
   let frame = `<span style="${frameStyle}">${imgTag(resolvedSrc)}</span>`;
   // One of our `ink` icons on the theme's card would vanish when dark mode
   // darkens the card (images are never recoloured), so its white copy rides
@@ -791,7 +885,7 @@ function renderImageBlock(block: ImageBlock, ctx: RenderCtx): string {
     // natural width, or collapse it with images off. The link stays exactly
     // as big as the frame, as it was.
     const linkWidth = block.width ? frameWidth : { "max-width": "100%" };
-    frame = `<a href="${escapeHtml(safeUrl(interpolate(block.href, ctx.vars)))}" target="_blank" style="${inlineStyle({ display: "inline-block", ...linkWidth })}">${frame}</a>`;
+    frame = `<a href="${escapeHtml(safeUrl(ctx.fill.text(block.href)))}" target="_blank" style="${inlineStyle({ display: "inline-block", ...linkWidth })}">${frame}</a>`;
   }
   return `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}">${frame}</div>`;
 }
@@ -831,13 +925,13 @@ function renderLinkBlock(block: LinkBlock, ctx: RenderCtx): string {
     // an explicit `false` removes it, `true` forces it.
     "text-decoration": block.underline === false ? "none" : "underline",
   });
-  const href = escapeHtml(safeUrl(interpolate(block.href, ctx.vars)));
+  const href = escapeHtml(safeUrl(ctx.fill.text(block.href)));
   // A standalone link in the theme's link colour is swapped in dark mode like
   // an inline one; an explicitly coloured link keeps its colour (#1056),
   // except the managed footer's unsubscribe link on the card (footerTones).
   const darkLink = block.color && !ctx.footerTones ? undefined : darkLinkClass(ctx);
   const linkClass = darkLink ? ` class="${darkLink}"` : "";
-  return `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}"><a href="${href}" target="_blank"${linkClass} style="${linkStyle}">${renderText(block.text, ctx.vars)}</a></div>`;
+  return `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}"><a href="${href}" target="_blank"${linkClass} style="${linkStyle}">${ctx.fill.html(block.text)}</a></div>`;
 }
 
 function renderSpacerBlock(block: SpacerBlock, ctx: RenderCtx): string {
@@ -878,7 +972,7 @@ function renderCodeBlock(block: CodeBlock, ctx: RenderCtx): string {
     block.customCss,
   );
   // Interpolate (so {{vars}} work) then escape — code is shown verbatim.
-  return `<pre${idAttr(block.id, ctx)}${classAttr} style="${preStyle}"><code>${renderText(block.code, ctx.vars)}</code></pre>`;
+  return `<pre${idAttr(block.id, ctx)}${classAttr} style="${preStyle}"><code>${ctx.fill.html(block.code)}</code></pre>`;
 }
 
 // The author's HTML keeps its own word breaking: `word-break:normal` around it
@@ -907,7 +1001,7 @@ function renderHtmlBlock(block: HtmlBlock, ctx: RenderCtx): string {
   // markup injected via {{vars}} is sanitized too.
   // Library images resolve against the asset host, as an Image block's do.
   const markup = resolveHtmlImageSrcs(
-    sanitizeEmailHtml(interpolate(block.html, ctx.vars)).html,
+    sanitizeEmailHtml(ctx.fill.markup(block.html)).html,
     ctx.assetBaseUrl,
   );
   const inner = SETS_WORD_BREAK.test(block.customCss ?? "")
@@ -961,7 +1055,7 @@ function renderMarkdownBlock(block: MarkdownBlock, ctx: RenderCtx): string {
   // Interpolate variables BEFORE markdown compilation so values participate in
   // formatting; the compiler escapes all literal text internally.
   const html = compileMarkdown(
-    interpolate(block.markdown, ctx.vars),
+    ctx.fill.text(block.markdown),
     ctx.theme,
     darkLinkClass(ctx),
     onBackground(ctx, themeText),
@@ -989,14 +1083,15 @@ function compileInline(
   // text too, like a highlight (verifier on #1056: near-white on #f4f4f5).
   const codeColor = onBackgroundColor ? `color:${cssValue(onBackgroundColor)};` : "";
   return (
-    escaped
-      // links [text](href) — href is already escaped; quotes became &#39;/&quot;.
-      // Guard the scheme too so a javascript:/vbscript: link can't slip through.
-      .replace(
-        /\[([^\]]+)\]\(([^)\s]+)\)/g,
-        (_m, text: string, href: string) =>
-          `<a href="${safeUrl(href)}" target="_blank"${cls} style="color:${cssValue(theme.linkColor)};text-decoration:underline;">${text}</a>`,
-      )
+    // links [text](href) — href is already escaped; quotes became &#39;/&quot;.
+    // Guard the scheme too so a javascript:/vbscript: link can't slip through.
+    // A scan for /\[([^\]]+)\]\(([^)\s]+)\)/g (linear-scans.ts): the regex
+    // rescanned a run of "[" from every position in it.
+    replaceMarkdownLinks(
+      escaped,
+      (text, href) =>
+        `<a href="${safeUrl(href)}" target="_blank"${cls} style="color:${cssValue(theme.linkColor)};text-decoration:underline;">${text}</a>`,
+    )
       // bold **text**
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       // italic *text*
@@ -1045,7 +1140,10 @@ function compileMarkdown(
       closeList();
       continue;
     }
-    const heading = /^(#{1,3})\s+(.*)$/.exec(line);
+    // matchMarkdownLine is the exec of /^(#{1,3})\s+(.*)$/, /^[-*]\s+(.*)$/ and
+    // /^\d+\.\s+(.*)$/ in linear time (each retried every split of the
+    // whitespace after the marker; linear-scans.ts).
+    const heading = matchMarkdownLine(line, "heading");
     if (heading) {
       flushParagraph();
       closeList();
@@ -1056,8 +1154,8 @@ function compileMarkdown(
       );
       continue;
     }
-    const ul = /^[-*]\s+(.*)$/.exec(line);
-    const ol = /^\d+\.\s+(.*)$/.exec(line);
+    const ul = matchMarkdownLine(line, "bullet");
+    const ol = matchMarkdownLine(line, "number");
     if (ul || ol) {
       flushParagraph();
       const want: "ul" | "ol" = ul ? "ul" : "ol";
@@ -1080,7 +1178,37 @@ function compileMarkdown(
 }
 
 function renderSectionChild(child: SectionChild, ctx: RenderCtx): string {
+  if (isLogicBlock(child))
+    return renderLogic(child, ctx, (c) => renderSectionChild(c as SectionChild, ctx));
   return child.type === "section" ? renderSection(child, ctx) : renderLeaf(child, ctx);
+}
+
+// A Condition or a Loop (template language v2, logic-blocks.ts): its children
+// in the parent's flow, rendered the way the parent renders its own. A legacy
+// document never holds one; shown "as written", every branch renders once.
+function renderLogic(block: LogicBlock, ctx: RenderCtx, renderChild: (c: Block) => string): string {
+  if (ctx.logicAsTags) return logicAsTags(block, renderChild);
+  return expandLogic(block, ctx.fill, renderChild, HTML_METER).join("\n");
+}
+
+function logicAsTags(block: LogicBlock, renderChild: (c: Block) => string): string {
+  const inner = (children: Block[]) => children.map(renderChild).join("\n");
+  if (block.type === "loop") {
+    const limit = ` limit: ${block.max ?? LIMITS.defaultRepeatItems}`;
+    return `{% for ${block.as || "item"} in ${block.each}${limit} %}\n${inner(block.children)}\n{% endfor %}`;
+  }
+  const [first, ...rest] = block.branches;
+  if (!first) return "";
+  if (first.if === undefined) return inner(first.children);
+  return [
+    `{% if ${first.if} %}`,
+    inner(first.children),
+    ...rest.flatMap((b) => [
+      b.if === undefined ? "{% else %}" : `{% elsif ${b.if} %}`,
+      inner(b.children),
+    ]),
+    "{% endif %}",
+  ].join("\n");
 }
 
 /** Left + right padding of a container, in px (the per-side box wins, as in resolvePadding). */
@@ -1179,7 +1307,7 @@ function renderImageSection(block: SectionBlock, ctx: RenderCtx, url: string): s
 function sectionBackgroundUrl(block: SectionBlock, ctx: RenderCtx): string | null {
   if (!block.backgroundImage?.src) return null;
   const url = safeImageUrl(
-    resolveImageSrc(interpolate(block.backgroundImage.src, ctx.vars), ctx.assetBaseUrl),
+    resolveImageSrc(ctx.fill.text(block.backgroundImage.src), ctx.assetBaseUrl),
   );
   return url && url !== "#" && url !== "about:blank" ? url : null;
 }
@@ -1280,9 +1408,12 @@ function renderColumn(block: ColumnBlock, ctx: RenderCtx): string {
     block.customCss,
     "ee-col",
   );
-  const inner = block.children
-    .map((c) => renderLeaf(c, narrowed(surfaceCtx(ctx, block), horizontalPadding(block))))
-    .join("\n");
+  const leafCtx = narrowed(surfaceCtx(ctx, block), horizontalPadding(block));
+  const renderColumnChild = (c: Block): string =>
+    isLogicBlock(c)
+      ? renderLogic(c, leafCtx, renderColumnChild)
+      : renderLeaf(c as LeafBlock, leafCtx);
+  const inner = block.children.map(renderColumnChild).join("\n");
   // Empty columns still render their <td> so the row keeps its shape.
   return `<td${classAttr} width="${block.width}%" valign="top"${idAttr(block.id, ctx)} style="${cellStyle}">${inner || "&nbsp;"}</td>`;
 }
@@ -1381,6 +1512,7 @@ function stackGapCss(gaps: Set<number>): string {
 }
 
 function renderBlock(block: Block, ctx: RenderCtx): string {
+  if (isLogicBlock(block)) return renderLogic(block, ctx, (c) => renderBlock(c, ctx));
   if (block.type === "section") return renderSection(block, ctx);
   if (block.type === "row") return renderRow(block, ctx);
   return renderLeaf(block, ctx);
@@ -1410,9 +1542,9 @@ function dedupeRules(rules: CssRule[]): CssRule[] {
 // for. Carry a stable marker attribute so that scanner can recognize and
 // exempt exactly this one element instead of flagging every template that
 // sets a preview text (see content-risk.ts's stripKnownPreheader).
-function previewSpan(previewText: string, vars: Vars): string {
+function previewSpan(previewText: string, fill: Fill): string {
   if (!previewText.trim()) return "";
-  const text = renderText(previewText, vars);
+  const text = fill.html(previewText);
   const style = "display:none;overflow:hidden;line-height:1px;opacity:0;max-height:0;max-width:0;";
   const filler = "&#847;&zwnj;&nbsp;".repeat(60);
   return `<div data-unitpost-preheader="true" style="${style}">${text}${filler}</div>`;
@@ -1486,12 +1618,9 @@ export function fragmentHasUnsubscribeLink(fragment: ComponentFragment): boolean
       scan(b.href);
     }
   };
-  const scanNode = (b: Block | SectionChild) => {
-    if (b.type === "section") b.children.forEach(scanNode);
-    else if (b.type === "row") b.columns.forEach((col) => col.children.forEach(scanLeaf));
-    else scanLeaf(b);
-  };
-  fragment.blocks.forEach(scanNode);
+  forEachBlockDeep(fragment.blocks, (b) => {
+    if (b.type !== "section" && b.type !== "row" && !isLogicBlock(b)) scanLeaf(b);
+  });
   return found;
 }
 
@@ -1554,11 +1683,13 @@ export function renderToHtml(
   // mail-client fragment (render-simple.ts) so they arrive looking like a
   // message typed in Gmail / Outlook / Spark. The footer collapses to one
   // muted text line (marketing only) and the Powered-by mark to a text link.
+  const fill = documentFill(doc, variables, options);
   if (doc.compositionMode === "simple") {
     const fv = { ...variables, ...(options.footerVars ?? {}) };
     const unsub = fv.unsubscribe_url;
     return renderSimpleHtml(doc, {
       variables,
+      fill,
       footer: needsUnsubscribeFooter(doc)
         ? {
             unsubscribeUrl: unsub && unsub !== "{{unsubscribe_url}}" ? unsub : undefined,
@@ -1575,11 +1706,15 @@ export function renderToHtml(
   const theme = doc.theme;
   const ctx: RenderCtx = {
     theme,
+    classCache: new WeakMap(),
+    customCssCache: new Map(),
     vars: variables,
+    logicAsTags: options.logicAsTags,
+    fill,
     editor: options.editor ?? false,
     rules: [],
     stackGaps: new Set(),
-    assetBaseUrl: (options.assetBaseUrl ?? "").replace(/\/+$/, ""),
+    assetBaseUrl: trimEndChars(options.assetBaseUrl ?? "", "/"), // .replace(/\/+$/, "")
     buttonLinkFallback: options.buttonLinkFallback === true,
     // Dark mode ships with a send, never in the editor canvas (its preview
     // frame would follow the author's OS theme mid-edit).
@@ -1664,19 +1799,22 @@ export function renderToHtml(
   // `dropEmptyText` so a company line that resolved to nothing vanishes instead
   // of shipping a bare separator. The unsubscribe LINK is a link block, so it's
   // never dropped — it always ships (compliance).
+  // Default the company tokens to "" so an unset name/address collapses the
+  // line to just its separator (caught by dropEmptyText) instead of shipping a
+  // literal `{{company_name}}`. unsubscribe_url is intentionally NOT defaulted
+  // to "" — a blank href would break the (never-dropped) unsubscribe link; a
+  // caller that omits it is a bug we'd rather surface than silently blank.
+  const footerVars: Vars = {
+    company_name: "",
+    company_address: "",
+    ...ctx.vars,
+    ...(options.footerVars ?? {}),
+  };
   const footerCtx: RenderCtx = {
     ...ctx,
-    // Default the company tokens to "" so an unset name/address collapses the
-    // line to just its separator (caught by dropEmptyText) instead of shipping a
-    // literal `{{company_name}}`. unsubscribe_url is intentionally NOT defaulted
-    // to "" — a blank href would break the (never-dropped) unsubscribe link; a
-    // caller that omits it is a bug we'd rather surface than silently blank.
-    vars: {
-      company_name: "",
-      company_address: "",
-      ...ctx.vars,
-      ...(options.footerVars ?? {}),
-    },
+    vars: footerVars,
+    // Our tokens, not the customer's data: always legacy, even under v2.
+    fill: legacyFill(footerVars),
     dropEmptyText: true,
   };
   // Dark mode: a footer band in the card's own colour (the default white
@@ -1822,7 +1960,7 @@ export function renderToHtml(
     headStyle,
     `</head>`,
     `<body${bgClass} style="${outerStyle}">`,
-    previewSpan(doc.previewText, variables),
+    previewSpan(doc.previewText, ctx.fill),
     `<table role="presentation"${bgClass} width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color:${cssValue(theme.backgroundColor)};">`,
     `<tr><td align="center" style="padding:24px 0;">`,
     ...(msoOpen ? [msoOpen] : []),
@@ -1879,6 +2017,9 @@ export function collectVariables(
   doc: EmailDocument,
   extraTexts: (string | undefined)[] = [],
 ): string[] {
+  // Template language v2: the names the template needs, read from its data
+  // schema (a regex would take `{{ x | money }}` and loop items for names).
+  if (usesTemplateLogic(doc)) return documentRequiredNames(doc, extraTexts);
   const found = new Set<string>();
   const scan = (s: string | undefined) => {
     if (!s) return;
@@ -1924,17 +2065,12 @@ export function collectVariables(
   };
   // Also scan document-level fields (preview text can carry variables).
   scan(doc.previewText);
-  const scanNode = (b: Block | SectionChild) => {
-    if (b.type === "section") {
-      // A background image interpolates {{vars}} like an <img> src
-      // (renderImageSection), so its tokens are referenced too.
-      scan(b.backgroundImage?.src);
-      b.children.forEach(scanNode);
-    } else if (b.type === "row") {
-      b.columns.forEach((col) => col.children.forEach(scanLeaf));
-    } else scanLeaf(b);
-  };
-  doc.blocks.forEach(scanNode);
+  forEachBlockDeep(doc.blocks, (b) => {
+    // A background image interpolates {{vars}} like an <img> src
+    // (renderImageSection), so its tokens are referenced too.
+    if (b.type === "section") scan(b.backgroundImage?.src);
+    else if (b.type !== "row" && !isLogicBlock(b)) scanLeaf(b);
+  });
   extraTexts.forEach(scan);
   return [...found].sort();
 }
@@ -2081,6 +2217,9 @@ export function resolveVariablesWithContact(
 // Also true when the marketing unsubscribe footer is needed, since the
 // per-recipient {{unsubscribe_url}} is itself contact-scoped.
 export function documentHasPerRecipientVariables(doc: EmailDocument): boolean {
+  // A v2 template can read any contact field (`contact.*`, a bare name) and
+  // branch on it: always render it per recipient.
+  if (usesTemplateLogic(doc)) return true;
   const referenced = new Set(collectVariables(doc));
   const contactScoped = doc.variables.some((v) => v.source === "contact" && referenced.has(v.name));
   if (contactScoped) return true;

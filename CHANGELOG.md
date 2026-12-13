@@ -2,6 +2,29 @@
 
 Notable changes to `@unitpost/email`. A change to the HTML a published document renders to is a breaking change.
 
+## 0.9.0
+
+Publishes when this version reaches `main` (`publish-email.yml`). It includes 0.8.1, which never published. No rendered HTML or plain-text part changes from 0.8.0 for a document without template logic: every golden render is byte-for-byte the same.
+
+### Added
+
+- **Template logic:** loops, conditions and filters in a document's subject, preview text and blocks, Liquid-compatible (`{% for item in order.items %}`, `{% if order.discount_code %}`, `{{ order.total | money: "USD" }}`), rendered from JSON data. `renderTemplate`, `validateTemplate`, `compileTemplate`, `inferDataSchema` and `templateLanguageGuide`, with the whole language under `templateLanguage`.
+- **Loop and Condition blocks** in the design schema: a Loop repeats its blocks per item of a list, a Condition shows the first branch whose condition holds. `isLogicBlock`, `forEachBlockDeep`, `flattenLogic` and `previewLogic` walk and preview them. In a `tsx` body, `<Loop>`, `<Condition>` and `<Branch>` are these blocks.
+- **`upgradeToLogic`:** turns a document written without logic into one that renders the same with it (an Html block's `{{name}}` becomes `{{name | raw}}`, literal tag text is wrapped in `{% raw %}`), and `hasNewLogic` tells whether a document adds logic of its own.
+
+### Fixed
+
+- **Rendering no longer slows down sharply on long runs of spaces.** Six patterns on the render path backtracked on a long whitespace run in a document's own text or custom CSS. A Simple document with an unclosed tag ("<a", 4,000 spaces, "<>") took 13.5 s to read, and 8,000 spaces in a dark-mode document's custom CSS about 100 s to render. Each one is now a linear scan that reads exactly what the pattern read:
+  - Simple text's tag recognition;
+  - the dark-mode check for a background in custom CSS (`background`, `background-color`, `background-image`, with or without `!important`);
+  - the trailing `;` trim when custom CSS is merged into a block's style;
+  - the marketing footer's trim of a separator left hanging at the end of the company line;
+  - the "Powered by" line's trim of the plain-text part;
+  - the trailing-space run of a Simple document's text.
+- **Sanitizing HTML no longer slows down sharply on unclosed tags.** `sanitizeEmailHtml` and `hasForbiddenHtml` reread the rest of the input from every unclosed `<style`, `<meta`, `<!--` or `/*`, and from every `<` after the last `>`: 200 KB of unclosed `<style` took 6.6 s. The check for script-capable CSS reread a long space run after `url(` the same way: 100,000 spaces in one `style` attribute took 7.5 s. Each is now one pass that reads exactly what the pattern read, and the same HTML, report and `changed` flag come out.
+- **Markdown blocks no longer slow down sharply on long runs of `[` or blank lines.** The link pattern reread up to the next `]` from every `[` before it, and the bullet and number patterns reread a run of blank lines from every line start in it, in the HTML, the plain-text part and a conversion to Simple. Each is now one pass that reads exactly what the pattern read.
+- **Importing a template, linting a design and reading Simple text no longer slow down sharply on unclosed tags or long runs.** `parseTsx` and `htmlToBlocks` (inline runs, list items, attributes, comments, doctype, tag strips, layout and background detection, image sources), `lintEmailDesign` (sentence ends, markdown, gradients), Simple text (attributes, `!important`, list, image and link lines) and a few smaller patterns reread a run from every position in it; on a 1,000,000-character template that took minutes. Each is now one pass that reads exactly what the pattern read: the same blocks, hints, warnings and HTML come out.
+
 ## 0.8.0
 
 Publishes when this version reaches `main` (`publish-email.yml`). **Breaking:** the HTML of every document differs from 0.7.0, in up to four places, and nowhere else; no plain-text part changed:

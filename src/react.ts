@@ -10,6 +10,7 @@ import {
   ButtonBlockSchema,
   CodeBlockSchema,
   ColumnBlockSchema,
+  ConditionBlockSchema,
   DividerBlockSchema,
   EmailDocumentSchema,
   HeadingBlockSchema,
@@ -17,6 +18,7 @@ import {
   ImageBlockSchema,
   LinkBlockSchema,
   ListBlockSchema,
+  LoopBlockSchema,
   MarkdownBlockSchema,
   RowBlockSchema,
   SpacerBlockSchema,
@@ -27,6 +29,7 @@ import {
   type InlineRun,
   type LeafBlock,
   type ListBlock,
+  type LogicBlock,
   type SectionBlock,
   type TemplateCategory,
   type TextBlock,
@@ -51,7 +54,7 @@ import { applyDocumentAttrs } from "./document-attrs";
 
 const HOST = Symbol.for("unitpost.email.host");
 
-type HostType = Block["type"] | "column";
+type HostType = Block["type"] | "column" | "branch";
 
 type HostComponent<P> = FunctionComponent<P> & {
   [HOST]: HostType;
@@ -142,6 +145,13 @@ export type HtmlProps = WithChildren<Omit<AuthorProps<typeof HtmlBlockSchema>, "
   html?: string;
 };
 
+// Logic blocks (template language v2). They render nothing of their own: a
+// Loop repeats its children once per item, a Condition shows the first branch
+// whose `if` holds. Same tags and attributes as the TSX dialect.
+export type LoopProps = { each: string; as?: string; max?: number; children?: ReactNode };
+export type ConditionProps = { if?: string; children?: ReactNode };
+export type BranchProps = { if?: string; children?: ReactNode };
+
 export const Section = host<SectionProps>("Section", "section");
 export const Row = host<RowProps>("Row", "row");
 export const Column = host<ColumnProps>("Column", "column");
@@ -156,6 +166,9 @@ export const Spacer = host<SpacerProps>("Spacer", "spacer");
 export const Markdown = host<MarkdownProps>("Markdown", "markdown");
 export const Code = host<CodeProps>("Code", "code");
 export const Html = host<HtmlProps>("Html", "html");
+export const Loop = host<LoopProps>("Loop", "loop");
+export const Condition = host<ConditionProps>("Condition", "condition");
+export const Branch = host<BranchProps>("Branch", "branch");
 
 // The document element: wraps the whole email and carries its page-level
 // settings — the theme, inbox preview text and category — the same attributes
@@ -329,25 +342,99 @@ function expand(node: ReactNode): ReactNode[] {
   return [node];
 }
 
-function leafBlocks(children: ReactNode): LeafBlock[] {
-  const out: LeafBlock[] = [];
+// Where a block sits: what it may hold follows its parent (a Loop or Condition
+// holds what its own parent may).
+type Where = "top" | "section" | "column";
+
+function hostKind(n: ReactNode): HostType | null {
+  return isValidElement(n) && isHost(n.type) ? n.type[HOST] : null;
+}
+
+// The blocks of `children` read in `where`: plain strings become text blocks.
+function childBlocks(children: ReactNode, where: Where): Block[] {
+  const out: Block[] = [];
   for (const n of expand(children)) {
     if (typeof n === "string" || typeof n === "number") {
       const t = String(n).trim();
       if (t) out.push(createBlock("text", { text: t }) as TextBlock);
       continue;
     }
-    if (isValidElement(n) && isHost(n.type)) {
-      const kind = n.type[HOST];
-      if (kind === "section" || kind === "row" || kind === "column") {
-        throw new JsxRenderError(
-          containerInColumn(kind === "section" ? "Section" : kind === "row" ? "Row" : "Column"),
-        );
-      }
-    }
-    out.push(toBlock(n) as LeafBlock);
+    out.push(blockIn(n, where));
   }
   return out;
+}
+
+function blockIn(n: ReactNode, where: Where): Block {
+  const kind = hostKind(n);
+  if (kind === "loop" || kind === "condition") return toLogic(n, where);
+  if (kind === "branch") throw new JsxRenderError(BRANCH_OUTSIDE_CONDITION);
+  if (where === "column" && (kind === "section" || kind === "row" || kind === "column")) {
+    throw new JsxRenderError(
+      containerInColumn(kind === "section" ? "Section" : kind === "row" ? "Row" : "Column"),
+    );
+  }
+  if (where === "section" && kind === "row") throw new JsxRenderError(ROW_IN_SECTION);
+  return toBlock(n);
+}
+
+function leafBlocks(children: ReactNode): (LeafBlock | LogicBlock)[] {
+  return childBlocks(children, "column") as (LeafBlock | LogicBlock)[];
+}
+
+const BRANCH_OUTSIDE_CONDITION = "<Branch> goes directly inside a <Condition>, one per case.";
+
+function toLogic(node: ReactNode, where: Where): LogicBlock {
+  const el = node as ReactElement<{ children?: ReactNode } & Record<string, unknown>>;
+  const kind = hostKind(el);
+  const { children, ...props } = el.props;
+  if (kind === "loop") {
+    const each = typeof props.each === "string" ? props.each : "";
+    if (!each.trim()) {
+      throw new JsxRenderError(
+        '<Loop> needs each="…": the list to repeat for, like <Loop each="order.items" as="item">.',
+      );
+    }
+    const parsed = LoopBlockSchema.safeParse({
+      type: "loop",
+      id: newBlockId(),
+      each,
+      ...(typeof props.as === "string" ? { as: props.as } : {}),
+      ...(typeof props.max === "number" ? { max: props.max } : {}),
+      children: childBlocks(children, where),
+    });
+    if (!parsed.success) {
+      throw new JsxRenderError(`<Loop>: ${parsed.error.issues.map((i) => i.message).join(" ")}`);
+    }
+    return parsed.data;
+  }
+  const cond = typeof props.if === "string" ? props.if : undefined;
+  const kids = expand(children).filter((c) => !(typeof c === "string" && !c.trim()));
+  const isBranch = (c: ReactNode) => hostKind(c) === "branch";
+  let branches: { if?: string; children: Block[] }[];
+  if (cond === undefined && kids.length > 0 && isBranch(kids[0])) {
+    // The <Branch> form: only branches inside.
+    branches = kids.map((c) => {
+      if (!isBranch(c)) {
+        throw new JsxRenderError(
+          "A <Condition> written with <Branch>es holds only <Branch> elements: put the blocks inside a <Branch>.",
+        );
+      }
+      const b = (c as ReactElement<BranchProps>).props;
+      return {
+        ...(typeof b.if === "string" ? { if: b.if } : {}),
+        children: childBlocks(b.children, where),
+      };
+    });
+  } else {
+    branches = [
+      { ...(cond !== undefined ? { if: cond } : {}), children: childBlocks(children, where) },
+    ];
+  }
+  const parsed = ConditionBlockSchema.safeParse({ type: "condition", id: newBlockId(), branches });
+  if (!parsed.success) {
+    throw new JsxRenderError(`<Condition>: ${parsed.error.issues.map((i) => i.message).join(" ")}`);
+  }
+  return parsed.data;
 }
 
 function toColumn(node: ReactNode): ColumnBlock {
@@ -395,6 +482,8 @@ function toBlock(node: ReactNode): Block {
     );
   }
   const kind = hostType[HOST];
+  if (kind === "loop" || kind === "condition") return toLogic(el, "top");
+  if (kind === "branch") throw new JsxRenderError(BRANCH_OUTSIDE_CONDITION);
   const { children, ...rest } = el.props;
   const attrs = normalizeBorderAttrs(kind, { ...rest });
 
@@ -402,15 +491,7 @@ function toBlock(node: ReactNode): Block {
   if (kind === "section") {
     return createBlock("section", {
       ...attrs,
-      children: expand(children).flatMap((c) => {
-        if (typeof c === "string" || typeof c === "number") {
-          const t = String(c).trim();
-          return t ? [createBlock("text", { text: t })] : [];
-        }
-        if (isValidElement(c) && isHost(c.type) && c.type[HOST] === "row")
-          throw new JsxRenderError(ROW_IN_SECTION);
-        return [toBlock(c)];
-      }),
+      children: childBlocks(children, "section"),
     });
   }
   if (kind === "row") {

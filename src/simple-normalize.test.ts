@@ -333,3 +333,61 @@ test("a normalized document renders the same fragment the expanded original did,
     renderSimpleHtml(raw, { variables: vars }),
   );
 });
+
+// Template logic (language v2) rides on a Simple line: saving a template runs
+// every Simple document through this normalizer, which rebuilt each line and
+// dropped its Repeat and Show if (found by the template-logic wire test).
+test("Loop and Condition blocks survive normalizing, with text, list and image lines inside", () => {
+  const doc = parseDocument({
+    compositionMode: "simple",
+    language: "v2",
+    blocks: [
+      {
+        type: "loop",
+        id: "r",
+        each: "order.items",
+        as: "item",
+        max: 5,
+        children: [{ type: "text", id: "t", text: "{{ item.title }}" }],
+      },
+      {
+        type: "loop",
+        id: "r2",
+        each: "lines",
+        as: "line",
+        children: [{ type: "list", id: "l", items: [{ text: "{{ line }}" }] }],
+      },
+      {
+        type: "condition",
+        id: "c",
+        branches: [
+          { if: "code", children: [{ type: "text", id: "ct", text: "Code {{ code }}" }] },
+          { children: [{ type: "image", id: "i", src: "https://example.com/a.png", alt: "" }] },
+        ],
+      },
+    ],
+  });
+  const { doc: out } = normalizeSimpleDocument(doc);
+  const byId = new Map(out.blocks.map((b) => [b.id, b]));
+  const loop = byId.get("r") as {
+    each: string;
+    as: string;
+    max?: number;
+    children: { id: string }[];
+  };
+  assert.deepEqual([loop.each, loop.as, loop.max], ["order.items", "item", 5]);
+  assert.deepEqual(
+    loop.children.map((c) => c.id),
+    ["t"],
+  );
+  assert.equal((byId.get("r2") as { children: { type: string }[] }).children[0].type, "list");
+  const cond = byId.get("c") as { branches: { if?: string; children: { id: string }[] }[] };
+  assert.deepEqual(
+    cond.branches.map((b) => [b.if, b.children.map((c) => c.id)]),
+    [
+      ["code", ["ct"]],
+      [undefined, ["i"]],
+    ],
+  );
+  assert.equal(normalizeSimpleDocument(out).changed, false, "idempotent");
+});

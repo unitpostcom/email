@@ -1,9 +1,13 @@
 import { createBlock } from "./blocks";
+import { documentAsWritten } from "./dynamic";
+import { usesTemplateLogic } from "./fill";
+import { decodeTagEntities } from "./template-language";
 import { htmlToBlocks } from "./codec";
 import { fitImportedHtml, isWholeEmailHtml } from "./html-import";
 import { renderToHtml } from "./render";
 import { BRAND_THEME } from "./samples";
 import { EmailDocumentSchema, type EmailDocument } from "./schema";
+import { lineLogicBlocks } from "./simple-text";
 import {
   designEmailDocument,
   normalizeSimpleDocument,
@@ -59,21 +63,29 @@ function plural(n: number, word: string): string {
 // "Sent with" mark — the managed footer, the preview text and the mark are
 // still added at send from the document, so baking them in would double them.
 // {{variables}} stay literal and fill at send.
+// A v2 design converts as written (documentAsWritten): its tags stay in the
+// HTML and still run, as the document keeps its language, and each Condition
+// or Loop block becomes the {% if %} / {% for %} tags around its blocks' HTML.
 function designToCode(doc: EmailDocument): TemplateConversion {
   const html = renderToHtml(
-    EmailDocumentSchema.parse({ ...doc, category: "transactional", previewText: "" }),
+    documentAsWritten(
+      EmailDocumentSchema.parse({ ...doc, category: "transactional", previewText: "" }),
+    ),
     {},
-    { showPoweredBy: false },
+    { showPoweredBy: false, logicAsTags: usesTemplateLogic(doc) },
   );
   const next = fitImportedHtml(
-    EmailDocumentSchema.parse({ ...doc, blocks: [createBlock("html", { html })] }),
+    EmailDocumentSchema.parse({
+      ...doc,
+      blocks: [
+        createBlock("html", { html: usesTemplateLogic(doc) ? decodeTagEntities(html) : html }),
+      ],
+    }),
   );
-  return {
-    doc: next,
-    warnings: [
-      "Turned the design into HTML (Code). It looks the same, but it's no longer editable block by block; converting back to Design rebuilds it as components only where it can.",
-    ],
-  };
+  const warnings = [
+    "Turned the design into HTML (Code). It looks the same, but it's no longer editable block by block; converting back to Design rebuilds it as components only where it can.",
+  ];
+  return { doc: next, warnings };
 }
 
 // Code -> Design, best effort (htmlToBlocks): headings, paragraphs, lists,
@@ -97,7 +109,11 @@ function codeToDesign(doc: EmailDocument): TemplateConversion {
     // Components get the brand shell; a whole email kept as HTML keeps the
     // stepped-aside fit so it isn't cropped.
     theme: keptWhole ? doc.theme : { ...doc.theme, ...BRAND_THEME, bodyBorder: undefined },
-    blocks: imported.blocks,
+    // A v2 template's {% for %} / {% if %} on lines of their own (how Design
+    // prints a Loop or a Condition block) come back as those blocks: each
+    // block's text is read on its own, so a tag left on a line of its own
+    // would never close.
+    blocks: usesTemplateLogic(doc) ? lineLogicBlocks(imported.blocks) : imported.blocks,
   });
   const warnings = [
     `Rebuilt ${plural(imported.rebuilt, "part")} of the HTML as components; their inline styling (fonts, spacing, backgrounds) wasn't kept.`,

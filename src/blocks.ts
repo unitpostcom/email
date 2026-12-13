@@ -1,5 +1,7 @@
 import {
   ButtonBlockSchema,
+  ConditionBlockSchema,
+  LoopBlockSchema,
   CodeBlockSchema,
   ColumnBlockSchema,
   DividerBlockSchema,
@@ -16,6 +18,7 @@ import {
   type Block,
   type BlockType,
   type ColumnBlock,
+  type ConditionBlock,
 } from "./schema";
 
 // Generate a stable-ish unique id for a new block. Uses crypto.randomUUID when
@@ -110,6 +113,12 @@ export function createBlock(type: BlockType, overrides: Record<string, unknown> 
       return CodeBlockSchema.parse(withOverrides({}));
     case "html":
       return HtmlBlockSchema.parse(withOverrides({ html: "<!-- Paste or write HTML here -->" }));
+    case "condition":
+      // One branch with no condition yet: it shows, like Otherwise, until an
+      // `if` is set. The editor puts a first line inside.
+      return ConditionBlockSchema.parse(withOverrides({ branches: [{ children: [] }] }));
+    case "loop":
+      return LoopBlockSchema.parse(withOverrides({ each: "items", as: "item", children: [] }));
   }
 }
 
@@ -128,6 +137,13 @@ export function regenerateBlockIds<T extends Block | ColumnBlock>(block: T): T {
       regenerateBlockIds(c),
     );
   }
+  // A Condition's branches hold the children.
+  if (Array.isArray((block as { branches?: unknown }).branches)) {
+    next.branches = (block as unknown as ConditionBlock).branches.map((b) => ({
+      ...b,
+      children: b.children.map((c) => regenerateBlockIds(c)),
+    }));
+  }
   return next as unknown as T;
 }
 
@@ -135,6 +151,8 @@ export function regenerateBlockIds<T extends Block | ColumnBlock>(block: T): T {
 export const BLOCK_LABELS: Record<BlockType, string> = {
   section: "Section",
   row: "Columns",
+  condition: "Condition",
+  loop: "Loop",
   text: "Text",
   heading: "Heading",
   list: "List",

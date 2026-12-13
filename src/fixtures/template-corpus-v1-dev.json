@@ -1,0 +1,189 @@
+{
+  "renderedBy": "dev 4b87f1ca8 (before M1)",
+  "cases": {
+    "welcome (Simple) #0": {
+      "outcome": "rendered",
+      "html": "d099c586fa93ec50eb824e38",
+      "text": "02fbe44f6757a37803fe1f13",
+      "subject": "db4c72aabb5433ac6c117fbe",
+      "fromName": null,
+      "missing": []
+    },
+    "welcome (Simple) #1": {
+      "outcome": "rendered",
+      "html": "e15926dc771dad9a46fc9b3f",
+      "text": "908a393abee74f4788947ca5",
+      "subject": "026bf5827c2f7faf5f4b8ae4",
+      "fromName": null,
+      "missing": []
+    },
+    "password reset (Design: heading, code, button link) #0": {
+      "outcome": "rendered",
+      "html": "25d2799c3e82df1337805f9f",
+      "text": "7111c1506311d211c77b9a15",
+      "subject": "926ad89ff36cc37026552102",
+      "fromName": null,
+      "missing": []
+    },
+    "receipt with dotted names (Design) #0": {
+      "outcome": "rendered",
+      "html": "965a06f641c1d9b92c0ca941",
+      "text": "2b54eda361d114b8c0d578f0",
+      "subject": "10ae7825794f13a54a75eb7f",
+      "fromName": null,
+      "missing": []
+    },
+    "newsletter (Design: image, markdown, list) #0": {
+      "outcome": "rendered",
+      "html": "5377116722f3ddb360800398",
+      "text": "ce4862235ba82ea34b816171",
+      "subject": "611afde51ecbd63a108d9a3f",
+      "fromName": null,
+      "missing": []
+    },
+    "Code template: values in HTML stay HTML #0": {
+      "outcome": "rendered",
+      "html": "1d5b6401d1687ef7ba984cfa",
+      "text": "e124497ddefcb3490245c58a",
+      "subject": "aba1de0534506893a009c3fa",
+      "fromName": null,
+      "missing": []
+    },
+    "imported Handlebars (SendGrid) prints as written #0": {
+      "outcome": "missing_data",
+      "missing": [
+        "promo_html"
+      ]
+    },
+    "Mailchimp merge tags print as written (Simple) #0": {
+      "outcome": "rendered",
+      "html": "57e3134fae07a3fc04916c85",
+      "text": "072846a68237e299491a2596",
+      "subject": "c145afd59311a9f467974d83",
+      "fromName": null,
+      "missing": []
+    },
+    "Liquid-looking text in a v1 template prints as written #0": {
+      "outcome": "rendered",
+      "html": "4bfbb8b87c0f8ccde242069e",
+      "text": "00c351b911fe908fa6ee8203",
+      "subject": "647ba19077a41db2ec04d1b5",
+      "fromName": null,
+      "missing": []
+    },
+    "contact fields with workspace defaults #0": {
+      "outcome": "missing_data",
+      "missing": [
+        "company"
+      ]
+    },
+    "contact fields with workspace defaults #1": {
+      "outcome": "rendered",
+      "html": "2c24c458eac346742138828e",
+      "text": "006dcc22f17185a965ae7568",
+      "subject": "c65224c34e8e3a5e2cf1f6ef",
+      "fromName": null,
+      "missing": []
+    },
+    "campaign fallbacks fill only what the contact lacks #0": {
+      "outcome": "rendered",
+      "html": "f17fb8730f4bdcb7226b8d89",
+      "text": "ca7c54bb71aa3d78ace94088",
+      "subject": "b95561c3fae81c73307c910e",
+      "fromName": null,
+      "missing": []
+    },
+    "campaign fallbacks fill only what the contact lacks #1": {
+      "outcome": "rendered",
+      "html": "eef9a1a0f61115fe7eae2c25",
+      "text": "cff021fbe18048b2fe381822",
+      "subject": "b95561c3fae81c73307c910e",
+      "fromName": null,
+      "missing": []
+    },
+    "declared variables: an input and a mapped contact field #0": {
+      "outcome": "rendered",
+      "html": "04b15ff936af8b25ec710ffd",
+      "text": "0fcc3b6664c3dacb566c79f3",
+      "subject": "b322d6a30c94255caec8cdf9",
+      "fromName": null,
+      "missing": []
+    },
+    "subject, preview text and From name with tokens and emoji #0": {
+      "outcome": "rendered",
+      "html": "c571a64353d0b8d68ed1066e",
+      "text": "e9c448917951338a5f16465e",
+      "subject": "e21d4d76a1be9106124d3d1f",
+      "fromName": "8859640222943c998c6fe5c0",
+      "missing": []
+    },
+    "numbers and booleans print as sent #0": {
+      "outcome": "rendered",
+      "html": "417bc7797f1ed6c599f12d3d",
+      "text": "bfc666c6f74490b05e2d2bf3",
+      "subject": "0caa3a694d7820885909fcfb",
+      "fromName": null,
+      "missing": []
+    },
+    "a missing value refuses the send #0": {
+      "outcome": "missing_data",
+      "missing": [
+        "code"
+      ]
+    },
+    "a missing value refuses the send #1": {
+      "outcome": "missing_data",
+      "missing": [
+        "first_name"
+      ]
+    },
+    "marketing email linking unsubscribe in the body #0": {
+      "outcome": "rendered",
+      "html": "4ac0b7cee1d7d7c8fd7c716b",
+      "text": "3b0c825feca0649c650ba106",
+      "subject": "01ebe8120defb923ade5bba1",
+      "fromName": null,
+      "missing": []
+    },
+    "rows, columns, divider and button text with tokens #0": {
+      "outcome": "rendered",
+      "html": "53919119e744f24239a1a7f6",
+      "text": "57599b8fb357fc0b2540baf1",
+      "subject": "8e8de385c1fc53e976efe7e7",
+      "fromName": null,
+      "missing": []
+    },
+    "an HTML block in a Design email takes HTML values #0": {
+      "outcome": "rendered",
+      "html": "7d8c2eb7f0e016f820a9db24",
+      "text": "313924e9139619a83818b044",
+      "subject": "1305821e52ea6ddaab228720",
+      "fromName": null,
+      "missing": []
+    },
+    "braces around and next to tokens #0": {
+      "outcome": "rendered",
+      "html": "98fa5c9e478baaa182971850",
+      "text": "6ae7a86c12b2cd755b0096c8",
+      "subject": "81249264b52a62f1e611f882",
+      "fromName": null,
+      "missing": []
+    },
+    "Brevo-style params names #0": {
+      "outcome": "rendered",
+      "html": "a55c559313421f990f44c8f4",
+      "text": "90452c8a06e6a70bca117c3a",
+      "subject": "18b2bdd4a129133f36fba5e8",
+      "fromName": null,
+      "missing": []
+    },
+    "values that look like template code stay text #0": {
+      "outcome": "rendered",
+      "html": "aee9d9ffbb560081be6899eb",
+      "text": "d8c5304b519baa8f315d96b7",
+      "subject": "3d5ece323cdc505267b7c325",
+      "fromName": null,
+      "missing": []
+    }
+  }
+}

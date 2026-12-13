@@ -93,9 +93,51 @@ export type RenderInlineRun = {
 // inline tags / inline styles. A linked run wraps in <a>; visual marks add a
 // <span style>. Plain runs emit just escaped text. `linkColor` styles links
 // when the run doesn't set its own color.
+// How a renderer resolves data in a text (fill.ts): legacy swaps flat
+// {{name}} strings; template language v2 runs a RenderSession.
+export type Fill = {
+  // Tags resolved, nothing escaped: URLs, markdown source, plain text.
+  text(source: string): string;
+  // A plain-text field shown in HTML: resolved, then escaped.
+  html(source: string): string;
+  // HTML the author wrote (an HTML block): data escaped, the markup kept.
+  markup(source: string): string;
+  // Template language v2 (logic-blocks.ts). A Loop block's renders, one per
+  // item of the list (`each`), the item in scope under `as`; a Condition's
+  // branch: the index of the first condition that holds (an absent one is
+  // Otherwise, always true), -1 for none. Legacy has neither: every branch
+  // and every child render once, as written.
+  loop?: <T>(spec: LoopSpec, render: () => T) => T[];
+  pick?: (conditions: readonly (string | undefined)[]) => number;
+  // Template language v2: what a logic block's children rendered, counted as
+  // they render (RenderSession.blockOutput), so a Loop of static blocks is
+  // work and the page is bounded while it is built. `add` throws past the
+  // limit; `total` is the count so far.
+  output?: {
+    add(part: OutputPart, chars: number): void;
+    total(part: OutputPart): number;
+  };
+};
+
+// The part of the message a renderer builds (logic-blocks.ts OutputMeter).
+export type OutputPart = "html" | "text";
+
+// A Loop block's list (schema.ts LoopBlock).
+export type LoopSpec = { each: string; as: string; max?: number };
+
+// Each method is exactly the call the renderers made before v2, so a legacy
+// template renders byte for byte as it did.
+export function legacyFill(vars: Record<string, string> = {}): Fill {
+  return {
+    text: (s) => interpolate(s, vars),
+    html: (s) => renderText(s, vars),
+    markup: (s) => interpolate(s, vars),
+  };
+}
+
 export function renderInlineRuns(
   runs: RenderInlineRun[],
-  variables: Record<string, string> = {},
+  variables: Record<string, string> | Fill = {},
   linkColor?: string,
   // Class for a link in the THEME's link colour (dark mode, dark-mode.ts); a
   // link with its own colour never gets it.
@@ -107,10 +149,11 @@ export function renderInlineRuns(
   // (verifier on #1056: a white highlight went near-white on white).
   onBackgroundColor?: string,
 ): string {
+  const fill = isFill(variables) ? variables : legacyFill(variables);
   return runs
     .map((run) => {
       // Soft line breaks (Shift+Enter) live as "\n" in run text → <br />.
-      let html = renderText(run.text, variables).replace(/\n/g, "<br />");
+      let html = fill.html(run.text).replace(/\n/g, "<br />");
       const m = run.marks ?? {};
       if (m.bold) html = `<strong>${html}</strong>`;
       if (m.italic) html = `<em>${html}</em>`;
@@ -125,7 +168,7 @@ export function renderInlineRuns(
         "font-size": m.fontSize ? `${m.fontSize}px` : undefined,
       });
       if (m.link) {
-        const href = escapeHtml(safeUrl(interpolate(m.link, variables)));
+        const href = escapeHtml(safeUrl(fill.text(m.link)));
         const aStyle = inlineStyle({
           color: m.color ?? linkColor,
           "background-color": m.background,
@@ -142,6 +185,10 @@ export function renderInlineRuns(
       return html;
     })
     .join("");
+}
+
+function isFill(v: Record<string, string> | Fill): v is Fill {
+  return typeof (v as Fill).text === "function" && typeof (v as Fill).html === "function";
 }
 
 // Concatenate run text into a plain string (for the `text` fallback field and

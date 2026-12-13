@@ -5,6 +5,7 @@ import { parseTsx } from "./codec";
 import { lintEmailDesign, type DesignHintRule } from "./design-lint";
 import { emailIconUrl, emailPlaceholderUrl } from "./email-assets";
 import { SAMPLE_TEMPLATES } from "./samples";
+import { STORE_SAMPLE_TEMPLATES } from "./samples-store";
 import { SECTION_LAYOUTS } from "./layouts";
 import { EmailDocumentSchema } from "./schema";
 
@@ -21,6 +22,7 @@ const LAYOUT_RULES = new Set<DesignHintRule>([
   "spacing-doubled",
   "tight-spacing",
   "loose-spacing",
+  "loose-loop",
   "edge-gutter",
 ]);
 // Most tests are about copy, colour and structure; spacing has its own tests below.
@@ -503,5 +505,103 @@ describe("lintEmailDesign — spacing and email-safe CSS", () => {
         `<Row stack-on-mobile={false}><Column custom-css="width: 300px"><Text margin-bottom={0}>A</Text></Column><Column><Text margin-bottom={0}>B</Text></Column></Row>`,
       ).some(wide),
     );
+  });
+});
+
+// A Loop repeats its items' outer space: the 12-11 E2E abandoned-cart reminder
+// wrapped each line in a 24px band plus a 16px Text margin, 64px between lines.
+describe("lintEmailDesign — space between a Loop's items", () => {
+  const lint = (tsx: string) =>
+    lintEmailDesign(
+      EmailDocumentSchema.parse({
+        ...parseTsx(
+          `<Heading level={1}>Your cart</Heading>${tsx}<Button href="https://x.example">Go</Button>`,
+        ),
+        language: "v2",
+        previewText: "x",
+      }),
+    ).filter((h) => h.rule === "loose-loop");
+  const LINE = `<Text margin-bottom={0}><strong>{{ item.title }}</strong> · Qty {{ item.quantity }}</Text>`;
+
+  test("a padded Section per line item is a fix that names the numbers and the way out", () => {
+    const [hint, ...rest] = lint(
+      `<Loop each="event.line_items" as="item"><Section padding-x={24} padding-y={24}><Text margin-bottom={16}>{{ item.title }}</Text></Section></Loop>`,
+    );
+    assert.equal(rest.length, 0);
+    assert.equal(hint?.severity, "fix");
+    assert.match(hint!.message, /sits 64px from the next/);
+    assert.match(hint!.message, /padding-y 24 on each item's <Section>, plus 16px of margins/);
+    assert.match(hint!.message, /one <Row> with padding-y of about 8–12 and margin-bottom=\{0\}/);
+  });
+
+  test("a bare Text per item with its default margin is fine (16px)", () => {
+    assert.deepEqual(lint(`<Loop each="items" as="item"><Text>{{ item.title }}</Text></Loop>`), []);
+  });
+
+  test("one Row per item, padding-y 10 and no margin under the text, is fine (20px)", () => {
+    assert.deepEqual(
+      lint(
+        `<Loop each="items" as="item"><Row padding-x={32} padding-y={10}><Column width={75}>${LINE}</Column><Column width={25}><Text align="right" margin-bottom={0}>{{ item.price }}</Text></Column></Row></Loop>`,
+      ),
+      [],
+    );
+  });
+
+  test("a thin band per item (6 + 6 + a 16px margin, 28px) is fine", () => {
+    assert.deepEqual(
+      lint(
+        `<Loop each="items" as="item"><Section padding-x={24} padding-y={6}><Text margin-bottom={16}>{{ item.title }}</Text></Section></Loop>`,
+      ),
+      [],
+    );
+  });
+
+  test("a Condition inside the Loop counts its widest branch", () => {
+    const hints = lint(
+      `<Loop each="items" as="item"><Condition><Branch if="item.image_url != blank"><Row padding-y={10}><Column width={100}>${LINE}</Column></Row></Branch><Branch><Section padding-y={24}><Text>{{ item.title }}</Text></Section></Branch></Condition></Loop>`,
+    );
+    assert.equal(hints.length, 1);
+    assert.match(hints[0]!.message, /sits 64px/);
+  });
+
+  test("cards (a button or a full-width picture) may breathe: 64px passes, more is only a check", () => {
+    const card = (py: number) =>
+      `<Loop each="products" as="item"><Section padding-y={${py}}><Image src="{{ item.image_url }}" alt="{{ item.title }}" /><Text>{{ item.title }}</Text><Button href="{{ item.url }}" margin-bottom={0}>Shop</Button></Section></Loop>`;
+    assert.deepEqual(lint(card(32)), []);
+    const [hint] = lint(card(40));
+    assert.equal(hint?.severity, "check");
+    assert.match(hint!.message, /Each card this Loop repeats sits 80px/);
+  });
+
+  test("padding inside a tinted or bordered card is the card's, not space between items", () => {
+    assert.deepEqual(
+      lint(
+        `<Loop each="items" as="item"><Section padding-y={6}><Section background-color="#f4f4f5" padding-y={22}><Text>{{ item.title }}</Text></Section></Section></Loop>`,
+      ),
+      [],
+    );
+  });
+
+  test("a small thumbnail doesn't make a line item a card", () => {
+    const [hint] = lint(
+      `<Loop each="items" as="item"><Section padding-y={24}><Image src="{{ item.image_url }}" alt="" width={64} /><Text>{{ item.title }}</Text></Section></Loop>`,
+    );
+    assert.equal(hint?.severity, "fix");
+  });
+
+  test("a Loop nested in a Section is checked too", () => {
+    assert.equal(
+      lint(
+        `<Section padding-y={24}><Loop each="items" as="item"><Text margin-bottom={48}>{{ item.title }}</Text></Loop></Section>`,
+      ).length,
+      1,
+    );
+  });
+
+  test("the store designs' loops pass", () => {
+    for (const t of STORE_SAMPLE_TEMPLATES) {
+      const hints = lintEmailDesign(t.design).filter((h) => h.rule === "loose-loop");
+      assert.deepEqual(hints, [], `${t.key}: ${hints.map((h) => h.message).join(" / ")}`);
+    }
   });
 });

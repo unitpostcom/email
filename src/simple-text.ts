@@ -21,7 +21,9 @@
 // are kept as text — the renderer interpolates them.
 
 import {
+  ConditionBlockSchema,
   EmailDocumentSchema,
+  LoopBlockSchema,
   ImageBlockSchema,
   ListBlockSchema,
   TextBlockSchema,
@@ -31,7 +33,19 @@ import {
   type InlineRun,
 } from "./schema";
 import { newBlockId } from "./blocks";
+import {
+  hasMarkdownLinkStart,
+  isLetterOrDash,
+  matchAtRunStarts,
+  matchSimpleImageLine,
+  matchSimpleListLine,
+  scanTags,
+  stripTrailingImportant,
+  type TagMatch,
+} from "./linear-scans";
 import { renderSimpleHtml } from "./render-simple";
+import { readForHead, readTagLine } from "./logic-scans";
+import { LIMITS } from "./template-language/limits";
 import {
   SIMPLE_EMAIL_MAX_CHARS,
   SIMPLE_EMAIL_THEME,
@@ -44,6 +58,9 @@ import {
 export type SimpleTextOptions = {
   previewText?: string;
   category?: "transactional" | "marketing";
+  // Template logic (language v2): a loop or condition written across lines
+  // becomes a Loop or Condition block around the lines it wraps.
+  logic?: boolean;
 };
 
 /**
@@ -73,8 +90,11 @@ export type SimpleTextResult = {
 
 // ----- markup recognition -----------------------------------------------------
 
-const TAG_RE = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[^<>]*?)?)\s*(\/?)>/g;
-const ATTR_RE = /([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
+// One attribute. Sticky, and tried only at the start of each [a-zA-Z-] run
+// (matchAtRunStarts): the name must end where its run ends. As a global
+// regex it rescanned the run from every position in it (a 20,000-char
+// attribute run took 650 ms).
+const ATTR_RE = /([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/y;
 
 // Real HTML elements (and the @unitpost/email TSX components). A tag-shaped
 // token that is neither — "<your name>" — is ordinary text and stays.
@@ -98,7 +118,7 @@ const TSX_COMPONENTS = new Set(
 function attrsOf(raw: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!raw) return out;
-  for (const m of raw.matchAll(ATTR_RE))
+  for (const m of matchAtRunStarts(raw, ATTR_RE, isLetterOrDash))
     out[m[1]!.toLowerCase()] = unescape((m[2] ?? m[3] ?? m[4] ?? "").trim());
   return out;
 }
@@ -120,10 +140,8 @@ function marksFromStyle(style: string, warn: Warn): InlineMark {
     const i = decl.indexOf(":");
     if (i < 0) continue;
     const prop = decl.slice(0, i).trim().toLowerCase();
-    const value = decl
-      .slice(i + 1)
-      .trim()
-      .replace(/\s*!important$/i, "");
+    // stripTrailingImportant is .replace(/\s*!important$/i, ""), linear.
+    const value = stripTrailingImportant(decl.slice(i + 1).trim());
     if (!prop || !value) continue;
     if (prop === "color" || prop === "background-color" || prop === "background") {
       if (!isSimpleColor(value)) {
@@ -214,7 +232,7 @@ const VOID_ELEMENTS = new Set(["img", "hr", "input", "meta", "link", "col"]);
 function pairedTagOffsets(text: string): Set<number> {
   const open = new Map<string, number[]>();
   const paired = new Set<number>();
-  for (const m of text.matchAll(TAG_RE)) {
+  for (const m of scanTags(text)) {
     const name = m[2]!.toLowerCase();
     if (m[1] !== "/") {
       if (m[4] !== "/") open.set(name, [...(open.get(name) ?? []), m.index!]);
@@ -231,7 +249,7 @@ function pairedTagOffsets(text: string): Set<number> {
 }
 
 // Is this tag occurrence markup (to interpret or remove) rather than text?
-function isMarkupTag(m: RegExpMatchArray, paired: Set<number>): boolean {
+function isMarkupTag(m: TagMatch, paired: Set<number>): boolean {
   const name = m[2]!;
   const tag = name.toLowerCase();
   if (!HTML_ELEMENTS.has(tag) && !TSX_COMPONENTS.has(name)) return false;
@@ -248,7 +266,7 @@ function escapeLiteralTags(text: string): string {
   const paired = pairedTagOffsets(text);
   let out = "";
   let last = 0;
-  for (const m of text.matchAll(TAG_RE)) {
+  for (const m of scanTags(text)) {
     const name = m[2]!;
     if (!HTML_ELEMENTS.has(name.toLowerCase()) && !TSX_COMPONENTS.has(name)) continue;
     if (isMarkupTag(m, paired)) continue;
@@ -304,7 +322,7 @@ export function parseSimpleInline(
   const toggle = (key: "bold" | "italic" | "underline" | "strike", closing: boolean) => {
     state[key] = Math.max(0, state[key] + (closing ? -1 : 1));
   };
-  for (const m of line.matchAll(TAG_RE)) {
+  for (const m of scanTags(line)) {
     const name = m[2]!;
     const tag = name.toLowerCase();
     if (!HTML_ELEMENTS.has(tag) && !TSX_COMPONENTS.has(name)) continue; // plain text
@@ -330,11 +348,14 @@ export function parseSimpleInline(
   return runs;
 }
 
-const BULLET_RE = /^\s*[-*•]\s+(.*)$/;
-const NUMBER_RE = /^\s*\d+[.)]\s+(.*)$/;
+// List lines: matchSimpleListLine(line, "bullet") is /^\s*[-*•]\s+(.*)$/.exec
+// and "number" is /^\s*\d+[.)]\s+(.*)$/.exec, in linear time; the regexes
+// retried every split of the whitespace after the marker (165 ms at the cap).
 const ALIGN_LINE_RE =
   /^\s*<div\s+(?:style\s*=\s*["']\s*text-align\s*:\s*(left|center|right)\s*;?\s*["']|align\s*=\s*["']?(left|center|right)["']?)\s*>([\s\S]*)<\/div>\s*$/i;
-const IMAGE_LINE_RE = /^\s*(?:<a(\s[^<>]*)>\s*)?<img(\s[^<>]*?)\s*\/?>\s*(?:<\/a>)?\s*$/i;
+// An image alone on its line: matchSimpleImageLine is the exec of
+//   /^\s*(?:<a(\s[^<>]*)>\s*)?<img(\s[^<>]*?)\s*\/?>\s*(?:<\/a>)?\s*$/i
+// in linear time (its whitespace runs backtracked: 220 ms at the cap).
 // A src the Simple renderer can send: a hosted library image, an https URL, or
 // a {{variable}} that becomes one.
 const SENDABLE_SRC_RE = /^(?:https:\/\/[^\s/?#@\\]+|\/img\/[0-9a-fA-F-]{8,}|\{\{\s*[\w.]+\s*\}\})/;
@@ -342,7 +363,8 @@ const SENDABLE_SRC_RE = /^(?:https:\/\/[^\s/?#@\\]+|\/img\/[0-9a-fA-F-]{8,}|\{\{
 function markdownWarnings(line: string, warn: Warn) {
   if (/\*\*[^*\n]+\*\*|__[^_\n]+__/.test(line))
     warn("Markdown **bold** isn't rendered — use <b>…</b>.");
-  if (/\[[^\]\n]+\]\((?:https?:|mailto:|\/|\{\{)/.test(line))
+  // /\[[^\]\n]+\]\((?:https?:|mailto:|\/|\{\{)/.test(line), linear.
+  if (hasMarkdownLinkStart(line))
     warn('Markdown [links](url) aren\'t rendered — use <a href="…">…</a>.');
   if (/^\s{0,3}#{1,6}\s+\S/.test(line))
     warn(
@@ -416,8 +438,8 @@ export function parseSimpleText(text: string, options: SimpleTextOptions = {}): 
   };
   for (const raw of lines) {
     markdownWarnings(raw, warn);
-    const bullet = BULLET_RE.exec(raw);
-    const number = bullet ? null : NUMBER_RE.exec(raw);
+    const bullet = matchSimpleListLine(raw, "bullet");
+    const number = bullet ? null : matchSimpleListLine(raw, "number");
     if (bullet || number) {
       const ordered = Boolean(number);
       const content = parseSimpleInline((bullet ?? number)![1]!, warn, { literalsEscaped: true });
@@ -433,7 +455,7 @@ export function parseSimpleText(text: string, options: SimpleTextOptions = {}): 
       | "center"
       | "right";
     const body = aligned ? aligned[3]! : raw;
-    const image = IMAGE_LINE_RE.exec(body);
+    const image = matchSimpleImageLine(body);
     if (image) {
       blocks.push(imageBlock(image[2] ?? "", image[1], align, warn));
       continue;
@@ -451,18 +473,163 @@ export function parseSimpleText(text: string, options: SimpleTextOptions = {}): 
     );
   }
   flushList();
+  const out = options.logic ? lineLogicBlocks(blocks) : blocks;
   // Trim leading/trailing blank lines — a compose box ends where the text ends.
-  while (blocks.length && isBlankLine(blocks[0]!)) blocks.shift();
-  while (blocks.length && isBlankLine(blocks[blocks.length - 1]!)) blocks.pop();
+  while (out.length && isBlankLine(out[0]!)) out.shift();
+  while (out.length && isBlankLine(out[out.length - 1]!)) out.pop();
 
   const doc = EmailDocumentSchema.parse({
     compositionMode: "simple",
     theme: SIMPLE_EMAIL_THEME,
     category: options.category ?? "transactional",
     previewText: options.previewText ?? "",
-    blocks,
+    blocks: out,
   });
   return { doc, warnings: [...warnings] };
+}
+
+// ----- TEMPLATE LOGIC ACROSS LINES (language v2) -------------------------------
+// Each line of a Simple email is its own block, and a block's tags are read on
+// their own. So a loop or a condition written across lines, the way Liquid is
+// usually written,
+//
+//   {% for item in order.items %}
+//   {{ item.quantity }} × {{ item.title }}
+//   {% endfor %}
+//
+// becomes what the editor shows for those lines: a Loop block (or a Condition
+// block, with a branch per {% elsif %} / {% else %}) holding the lines between,
+// and the tag lines go. A tag line must hold the tag alone, unformatted. What a
+// block can't say ({% case %}, a loop's {% else %}, offset:, reversed, a range)
+// is left as written, and the save names the tag that isn't closed.
+
+// Tag lines are read without backtracking regexes (logic-scans.ts): a line can
+// hold a long run of spaces.
+const OPEN_KEYWORDS = ["for", "if", "unless"] as const;
+const TAG_CLOSE_RE = /^\{%-?\s*end(for|if|unless)\s*-?%\}$/;
+const TAG_ELSE_RE = /^\{%-?\s*else\s*-?%\}$/;
+const TAG_OTHER_RE = /^\{%-?\s*(when|case|endcase)\b/;
+// A Loop block with no max shows 20; a {% for %} with no limit shows up to 100.
+const LOOP_DEFAULT_MAX = LIMITS.defaultRepeatItems;
+const FOR_DEFAULT_LIMIT = LIMITS.maxItemsPerLoop;
+
+// The tag a line holds alone, or null.
+function loneTag(block: Block): string | null {
+  if (block.type !== "text") return null;
+  if (block.content?.some((r) => r.marks && Object.keys(r.marks).length)) return null;
+  const t = block.text.trim();
+  if (!t.startsWith("{%") || !t.endsWith("%}")) return null;
+  // One tag: no other tag or {{ }} inside it.
+  if (t.indexOf("%}") !== t.length - 2 || t.lastIndexOf("{%") !== 0 || t.includes("{{")) {
+    return null;
+  }
+  return t;
+}
+
+type LineFrame =
+  | { kind: "for"; parent: Block[]; children: Block[]; each: string; as: string; max?: number }
+  | {
+      kind: "if" | "unless";
+      parent: Block[];
+      branches: { if?: string; children: Block[] }[];
+    };
+
+// The lines with each tag-line pair turned into a Loop or a Condition block;
+// the lines unchanged when a tag can't be (see above). Code → Design uses it
+// too: a Loop block printed as `{% for … limit: N %}` comes back a Loop.
+export function lineLogicBlocks(blocks: Block[]): Block[] {
+  const top: Block[] = [];
+  let out = top;
+  const stack: LineFrame[] = [];
+  for (const block of blocks) {
+    const tag = loneTag(block);
+    if (tag === null) {
+      out.push(block);
+      continue;
+    }
+    const frame = stack[stack.length - 1];
+    const open = readTagLine(tag, OPEN_KEYWORDS);
+    if (open) {
+      const head = open.head.trim();
+      if (open.keyword === "for") {
+        const m = readForHead(head);
+        // reversed, offset: and ranges (1..5) have no Loop setting: as written.
+        if (!m || /\s(reversed|offset:)|\.\./.test(m[1])) return blocks;
+        const limit = m[2] === undefined ? FOR_DEFAULT_LIMIT : Number(m[2]);
+        if (limit < 1 || limit > FOR_DEFAULT_LIMIT) return blocks;
+        const next: LineFrame = {
+          kind: "for",
+          parent: out,
+          children: [],
+          each: m[1].trim(),
+          as: m[0],
+          max: limit,
+        };
+        stack.push(next);
+        out = next.children;
+      } else {
+        const cond = open.keyword === "unless" ? `not (${head})` : head;
+        const next: LineFrame = {
+          kind: open.keyword,
+          parent: out,
+          branches: [{ if: cond, children: [] }],
+        };
+        stack.push(next);
+        out = next.branches[0]!.children;
+      }
+      continue;
+    }
+    const elsif = readTagLine(tag, ["elsif"]);
+    if (elsif) {
+      if (!frame || frame.kind !== "if") return blocks;
+      const last = frame.branches[frame.branches.length - 1]!;
+      if (last.if === undefined) return blocks;
+      const branch = { if: elsif.head.trim(), children: [] as Block[] };
+      frame.branches.push(branch);
+      out = branch.children;
+      continue;
+    }
+    if (TAG_ELSE_RE.test(tag)) {
+      // A loop's {% else %} (shown when the list is empty) has no block form.
+      if (!frame || frame.kind === "for") return blocks;
+      const last = frame.branches[frame.branches.length - 1]!;
+      if (last.if === undefined) return blocks;
+      const branch = { children: [] as Block[] };
+      frame.branches.push(branch);
+      out = branch.children;
+      continue;
+    }
+    const close = TAG_CLOSE_RE.exec(tag);
+    if (close) {
+      if (!frame || frame.kind !== close[1]) return blocks;
+      stack.pop();
+      out = frame.parent;
+      const built =
+        frame.kind === "for"
+          ? LoopBlockSchema.safeParse({
+              type: "loop",
+              id: newBlockId(),
+              each: frame.each,
+              as: frame.as,
+              max: frame.max,
+              children: frame.children,
+            })
+          : ConditionBlockSchema.safeParse({
+              type: "condition",
+              id: newBlockId(),
+              branches: frame.branches,
+            });
+      // One its block can't hold (a list or condition over 1,000 characters,
+      // an item name over 40, more than 10 branches) is left as written too.
+      // It threw, and a save answered 500.
+      if (!built.success) return blocks;
+      out.push(built.data);
+      continue;
+    }
+    if (TAG_OTHER_RE.test(tag)) return blocks;
+    out.push(block);
+  }
+  return stack.length ? blocks : top;
 }
 
 /** parseSimpleText without the warnings. */
@@ -527,7 +694,11 @@ function printSimpleRuns(text: string, content: InlineRun[] | undefined): string
   const runs = content?.length ? content : [{ text }];
   const line = runs.map(printSimpleRun).join("");
   // The parser trims a line's end; a space there survives inside a bare span.
-  return line.replace(/[ \t]+$/, (ws) => `<span>${ws}</span>`);
+  // A scan, not /[ \t]+$/: same run, but the regex is quadratic in a run of
+  // spaces that doesn't end the line (40k spaces took 957 ms).
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === " " || line[end - 1] === "\t")) end -= 1;
+  return end === line.length ? line : `${line.slice(0, end)}<span>${line.slice(end)}</span>`;
 }
 
 function alignLine(line: string, align: string | undefined): string {
@@ -543,36 +714,80 @@ function alignLine(line: string, align: string | undefined): string {
  */
 export function printSimpleText(doc: EmailDocument): string | null {
   const lines: string[] = [];
-  for (const block of doc.blocks) {
-    if (block.type === "text") {
-      let line = printSimpleRuns(block.text, block.content);
-      // A line that starts like a list item would come back as one.
-      if (BULLET_RE.test(line) || NUMBER_RE.test(line)) line = `<span>${line}</span>`;
-      lines.push(alignLine(line, block.align));
-    } else if (block.type === "list") {
-      block.items.forEach((item, i) => {
+  // Template logic (v2): a Loop or a Condition block prints as the tag lines
+  // lineLogicBlocks reads back.
+  const logic = doc.language === "v2";
+  const print = (blocks: Block[]): boolean => {
+    for (const block of blocks) {
+      if (block.type === "loop") {
+        if (!logic) return false;
+        const max = block.max ?? LOOP_DEFAULT_MAX;
+        const limit = max === FOR_DEFAULT_LIMIT ? "" : ` limit: ${max}`;
+        lines.push(`{% for ${block.as || "item"} in ${block.each}${limit} %}`);
+        if (!print(block.children)) return false;
+        lines.push("{% endfor %}");
+        continue;
+      }
+      if (block.type === "condition") {
+        if (!logic) return false;
+        const [first, ...rest] = block.branches;
+        // A condition not set yet always shows: no tag says that.
+        if (!first || first.if === undefined) return false;
+        lines.push(`{% if ${first.if} %}`);
+        if (!print(first.children)) return false;
+        for (const branch of rest) {
+          lines.push(branch.if === undefined ? "{% else %}" : `{% elsif ${branch.if} %}`);
+          if (!print(branch.children)) return false;
+        }
+        lines.push("{% endif %}");
+        continue;
+      }
+      if (block.type === "text") {
+        let line = printSimpleRuns(block.text, block.content);
+        // A line that starts like a list item would come back as one.
+        if (matchSimpleListLine(line, "bullet") || matchSimpleListLine(line, "number"))
+          line = `<span>${line}</span>`;
+        lines.push(alignLine(line, block.align));
+      } else if (block.type === "list") {
+        block.items.forEach((item, i) => {
+          lines.push(
+            `${block.ordered ? `${i + 1}.` : "-"} ${printSimpleRuns(item.text, item.content)}`,
+          );
+        });
+      } else if (block.type === "image") {
+        const attrs = [
+          `src="${escapeSimpleAttr(block.src)}"`,
+          `alt="${escapeSimpleAttr(block.alt)}"`,
+        ];
+        if (block.width) attrs.push(`width="${block.width}"`);
+        const img = `<img ${attrs.join(" ")}>`;
         lines.push(
-          `${block.ordered ? `${i + 1}.` : "-"} ${printSimpleRuns(item.text, item.content)}`,
+          alignLine(
+            block.href ? `<a href="${escapeSimpleAttr(block.href)}">${img}</a>` : img,
+            block.align,
+          ),
         );
-      });
-    } else if (block.type === "image") {
-      const attrs = [
-        `src="${escapeSimpleAttr(block.src)}"`,
-        `alt="${escapeSimpleAttr(block.alt)}"`,
-      ];
-      if (block.width) attrs.push(`width="${block.width}"`);
-      const img = `<img ${attrs.join(" ")}>`;
-      lines.push(
-        alignLine(
-          block.href ? `<a href="${escapeSimpleAttr(block.href)}">${img}</a>` : img,
-          block.align,
-        ),
-      );
-    } else {
-      return null;
+      } else {
+        return false;
+      }
     }
-  }
-  return lines.join("\n");
+    return true;
+  };
+  return print(doc.blocks) ? lines.join("\n") : null;
+}
+
+// The shape of a document's logic blocks (lists, item names, maxes, branch
+// conditions, what holds what), which a render without data can't see.
+function lineLogicKey(doc: EmailDocument): string {
+  const key = (blocks: Block[]): unknown[] =>
+    blocks.map((b) =>
+      b.type === "loop"
+        ? ["loop", b.each, b.as, b.max ?? LOOP_DEFAULT_MAX, key(b.children)]
+        : b.type === "condition"
+          ? ["if", b.branches.map((br) => [br.if ?? null, key(br.children)])]
+          : 0,
+    );
+  return JSON.stringify(key(doc.blocks));
 }
 
 /**
@@ -587,8 +802,13 @@ export function simpleDocumentText(doc: EmailDocument): string | null {
     const again = parseSimpleText(text, {
       category: doc.category,
       previewText: doc.previewText,
+      logic: doc.language === "v2",
     }).doc;
-    return renderSimpleHtml(again) === renderSimpleHtml(doc) ? text : null;
+    // The render without data can't see a Loop or a Condition: compare them too.
+    return renderSimpleHtml(again) === renderSimpleHtml(doc) &&
+      lineLogicKey(again) === lineLogicKey(doc)
+      ? text
+      : null;
   } catch {
     return null;
   }

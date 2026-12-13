@@ -16,6 +16,17 @@ export * from "./ops";
 export * from "./tiptap";
 export * from "./diagnostics";
 export { designRemovals } from "./design-diff";
+// The proof the template-logic backfill checks before it writes.
+export {
+  proveLogicUpgrade,
+  upgradeProbeValue,
+  UPGRADE_PROBE_CONTACT,
+  type LogicUpgradeProof,
+  type UpgradeProbe,
+  type UpgradeSample,
+} from "./upgrade-proof";
+// The one sentence on spacing a Loop's items, for Unit, MCP and parity tests.
+export { LOOP_ITEM_SPACING } from "./template-language/guide";
 export {
   renderSimpleHtml,
   renderSimpleRuns,
@@ -58,3 +69,14 @@ export {
   POWERED_BY_SENTINEL,
   POWERED_BY_TEXT,
 } from "./render";
+
+// "For your store" samples (M3): the data-bound library variants a workspace
+// with a connected store sees. Internal only, like the editor machinery above.
+export {
+  STORE_SAMPLE_TEMPLATES,
+  STORE_SAMPLE_FULFILLED_ORDER,
+  STORE_SAMPLE_ORDER,
+  STORE_SAMPLE_CHECKOUT,
+  getStoreSampleTemplate,
+  type StoreSampleTemplate,
+} from "./samples-store";

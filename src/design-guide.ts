@@ -16,6 +16,7 @@
 // which governs the Unitpost app UI, not the emails our customers send.
 
 import * as bands from "./bands";
+import { LOOP_ITEM_SPACING } from "./template-language/guide";
 import {
   BAND_GUTTER,
   brandPalette,
@@ -24,6 +25,7 @@ import {
   type BrandPalette,
 } from "./bands";
 import { printTsx } from "./codec";
+import { trimEndChars } from "./linear-scans";
 import { EmailDocumentSchema, FONT_STACKS, type Block, type EmailDocument } from "./schema";
 
 // ------------------------------------------------------------- tokens --
@@ -86,6 +88,10 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
       {
         core: true,
         text: "Inside a band, blocks space with margin-bottom: overline → heading 8, heading → body 12, paragraph → paragraph 16, body → button 24, rows 20 apart; inside a card 20–32 padding. The LAST block in a band or card has margin-bottom={0}, or its margin stacks on the padding. Every band keeps its 32px side padding: nothing sits directly in an edge-to-edge card.",
+      },
+      {
+        // Not core: Unit's prompt already prints it in the per-send data rule (policy.ts).
+        text: `Repeated items (an order's lines, a cart): ${LOOP_ITEM_SPACING}`,
       },
       {
         text: "Rows (`<Row>`) only for genuinely parallel content: label/value lines, 2–3 stats, two product tiles, icon + text. Side-by-side text columns stack on phones; keep label/value and icon rows `stack-on-mobile={false}`.",
@@ -1260,7 +1266,7 @@ export function emailFontStack(font?: string | null): string {
 }
 
 function linkFor(website: string | null | undefined): BuildCtx["link"] {
-  const site = website?.trim().replace(/\/+$/, "");
+  const site = website == null ? undefined : trimEndChars(website.trim(), "/"); // .replace(/\/+$/, "")
   const ok = site && /^https:\/\/[^\s/]+\.[^\s/]+/i.test(site);
   return (path, variable) => (ok ? `${site}${path}` : `{{${variable}}}`);
 }
@@ -1325,6 +1331,11 @@ function withIds(blocks: BandBlock[]): BandBlock[] {
     const out: BandBlock = { ...b, id: b.id || `starter-${++starterId}` };
     if (Array.isArray(b.children)) out.children = withIds(b.children as BandBlock[]);
     if (Array.isArray(b.columns)) out.columns = withIds(b.columns as BandBlock[]);
+    if (Array.isArray(b.branches))
+      out.branches = (b.branches as { children: BandBlock[] }[]).map((br) => ({
+        ...br,
+        children: withIds(br.children),
+      }));
     return out;
   });
 }

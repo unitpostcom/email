@@ -1,6 +1,8 @@
 import {
   BlockSchema,
   ButtonBlockSchema,
+  ConditionBlockSchema,
+  LoopBlockSchema,
   CodeBlockSchema,
   ColumnBlockSchema,
   DividerBlockSchema,
@@ -23,12 +25,25 @@ import {
   type LeafBlock,
   type SectionBlock,
   type SectionChild,
+  type ConditionBlock,
+  type LogicBlock,
 } from "./schema";
 import { newBlockId } from "./blocks";
+import { isLogicBlock } from "./logic-blocks";
 import { normalizeBorderAttrs } from "./border-attrs";
 import { dedentText } from "./dedent";
 import { applyDocumentAttrs, printDocumentOpenTag } from "./document-attrs";
 import { decodeCharacterReferences, escapeTsxAttr, escapeTsxText } from "./entities";
+import {
+  isWordOrDash,
+  matchAtRunStarts,
+  scanInlineTokens,
+  scanListItems,
+  stripDelimited,
+  stripDoctypes,
+  stripElements,
+  stripTags,
+} from "./linear-scans";
 import {
   COLUMN_OUTSIDE_ROW,
   ROW_CHILD_NOT_COLUMN,
@@ -63,6 +78,8 @@ import {
 // document-attrs.ts. It is lifted off before the blocks are parsed.
 
 const TAG_TO_TYPE: Record<string, Block["type"] | "column"> = {
+  Condition: "condition",
+  Loop: "loop",
   Section: "section",
   Row: "row",
   Column: "column",
@@ -79,6 +96,8 @@ const TAG_TO_TYPE: Record<string, Block["type"] | "column"> = {
 };
 
 const TYPE_TO_TAG: Record<Block["type"] | "column", string> = {
+  condition: "Condition",
+  loop: "Loop",
   section: "Section",
   row: "Row",
   column: "Column",
@@ -101,10 +120,21 @@ const TYPE_TO_TAG: Record<Block["type"] | "column", string> = {
 // keep matching CASE-INSENSITIVELY against this set so `<text>` still maps to
 // the Text block, but truly unknown tags (`<div>`, `<table>`, ...) fall back to
 // an `html` block instead of throwing.
-const KNOWN_TAGS = new Set(Object.keys(TAG_TO_TYPE));
+// <Branch> is known too, but only inside a <Condition> (consumeCondition).
+// The logic tags (M1) match only as written: `<loop>` or `<condition>` in an
+// older template was raw HTML and stays raw HTML.
+const LOGIC_TAGS = new Set(["Condition", "Loop", "Branch"]);
+const KNOWN_TAGS = new Set([...Object.keys(TAG_TO_TYPE), "Branch"]);
+// Off while parseTsxDocument reads a body for template language v1 (its
+// `logic: false`): the logic tags are then raw HTML, as before M1. The parse
+// is synchronous, so the flag never outlives the call.
+let logicTagsOn = true;
 function resolveKnownTag(tag: string): string | null {
+  if (!logicTagsOn && LOGIC_TAGS.has(tag)) return null;
   if (KNOWN_TAGS.has(tag)) return tag;
-  const match = [...KNOWN_TAGS].find((t) => t.toLowerCase() === tag.toLowerCase());
+  const match = [...KNOWN_TAGS].find(
+    (t) => !LOGIC_TAGS.has(t) && t.toLowerCase() === tag.toLowerCase(),
+  );
   return match ?? null;
 }
 
@@ -172,7 +202,9 @@ function parseInlineRuns(html: string): InlineRun[] {
   const stack: Active[] = [];
   const merged = (): Active => Object.assign({}, ...stack);
 
-  const re = /<\/?([a-zA-Z][\w-]*)([^>]*)>|([^<]+)/g;
+  // The tokens of /<\/?([a-zA-Z][\w-]*)([^>]*)>|([^<]+)/g, read by a scan
+  // (linear-scans.ts): the regex rescanned to the end from every "<" with no
+  // ">" after it.
   // A soft line break ("\n" in a run's text) folds into the neighbouring run
   // with the same marks, as the editor stores it (tiptap.ts readRuns).
   const sameMarks = (a: InlineRun["marks"], b: InlineRun["marks"]) =>
@@ -188,9 +220,7 @@ function parseInlineRuns(html: string): InlineRun[] {
   };
   // Whitespace next to a <br> is the markup's formatting, not text.
   let afterBreak = false;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(html))) {
-    const [whole, tagName, attrs, textChunk] = m;
+  for (const [whole, tagName, attrs, textChunk] of scanInlineTokens(html)) {
     if (textChunk != null) {
       let text = decodeInline(textChunk).replace(/\s+/g, " ");
       if (afterBreak) text = text.replace(/^ /, "");
@@ -199,7 +229,7 @@ function parseInlineRuns(html: string): InlineRun[] {
       continue;
     }
     const isClose = whole.startsWith("</");
-    const tag = tagName.toLowerCase();
+    const tag = tagName!.toLowerCase();
     if (tag === "br") {
       // <br>, <br/>, <br /> (and a stray </br>): a line break, never a mark.
       if (isClose) continue;
@@ -434,6 +464,9 @@ function findBalancedBraceEnd(input: string, openIdx: number): number {
   return -1;
 }
 
+// One `key: value` pair of parseObjectLiteral (sticky: see matchAtRunStarts).
+const PAIR_RE = /([\w-]+)\s*:\s*(?:"([^"]*)"|'([^']*)'|(-?\d+(?:\.\d+)?)|(\w+))\s*,?/y;
+
 // A JSX attribute value can be a plain scalar (`{600}`, `{true}`) OR a small
 // inline object literal (`border={{ style: "solid", width: 1, radius: 12 }}`)
 // — the natural way to author a nested prop like `border`/`margin`/`padding`.
@@ -445,10 +478,11 @@ function parseObjectLiteral(expr: string): Record<string, unknown> | null {
   if (!expr.startsWith("{") || !expr.endsWith("}")) return null;
   const body = expr.slice(1, -1);
   const out: Record<string, unknown> = {};
-  const pairRe = /([\w-]+)\s*:\s*(?:"([^"]*)"|'([^']*)'|(-?\d+(?:\.\d+)?)|(\w+))\s*,?/g;
-  let m: RegExpExecArray | null;
   let matched = false;
-  while ((m = pairRe.exec(body))) {
+  // Tried only at the start of each `[\w-]` run (matchAtRunStarts): the key
+  // must end where its run ends, so a start inside a run reads the same
+  // tail. The global regex rescanned the run from every position in it.
+  for (const m of matchAtRunStarts(body, PAIR_RE, isWordOrDash)) {
     matched = true;
     const key = kebabToCamel(m[1]);
     // String values decode references, like string attributes.
@@ -537,7 +571,7 @@ function tokenize(input: string): Token[] {
       continue;
     }
 
-    const gt = input.indexOf(">", lt);
+    const gt = tagEnd(input, lt);
     if (gt === -1) {
       // No closing '>': treat the rest as raw text (don't throw — Tier 2).
       pushText(tokens, input.slice(lt));
@@ -565,6 +599,28 @@ function tokenize(input: string): Token[] {
     i = gt + 1;
   }
   return tokens;
+}
+
+// The `>` that closes the tag opening at `lt`. In a real tag (`<Name`, `</`)
+// a `>` inside a quoted attribute value is part of the value, as in JSX, so
+// `<Condition if="order.total > 100">` reads whole. A quote that never closes
+// falls back to the first `>` (the old reading), so stray text can't swallow
+// the rest of the input.
+function tagEnd(input: string, lt: number): number {
+  const first = input.indexOf(">", lt);
+  if (!/[A-Za-z/]/.test(input[lt + 1] ?? "")) return first;
+  let quote: string | null = null;
+  for (let i = lt + 1; i < input.length; i++) {
+    const ch = input[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === ">") return i;
+    else if (ch === "<") break;
+  }
+  return first;
 }
 
 function pushText(tokens: Token[], raw: string) {
@@ -641,10 +697,8 @@ function attrsToBlock(tag: string, attrs: Record<string, unknown>, text: string 
 // Anything outside <li> tags is ignored.
 function parseListItems(inner: string): Array<{ text: string; content?: InlineRun[] }> {
   const items: Array<{ text: string; content?: InlineRun[] }> = [];
-  const re = /<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(inner))) {
-    const body = m[1] ?? "";
+  // Each body of /<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/gi (a linear scan).
+  for (const body of scanListItems(inner)) {
     if (/<[a-zA-Z]/.test(body)) {
       const runs = parseInlineRuns(body.trim());
       const text = runs.map((r) => r.text).join("");
@@ -703,6 +757,22 @@ export function parseTsx(code: string, base?: EmailDocument): EmailDocument {
 export function parseTsxDocument(
   code: string,
   base?: EmailDocument,
+  // `logic: false`: a body for template language v1, where <Loop>,
+  // <Condition> and <Branch> are kept as raw HTML, as they were before M1.
+  options: { logic?: boolean } = {},
+): { doc: EmailDocument; warnings: string[] } {
+  if (options.logic !== false) return parseTsxBody(code, base);
+  logicTagsOn = false;
+  try {
+    return parseTsxBody(code, base);
+  } finally {
+    logicTagsOn = true;
+  }
+}
+
+function parseTsxBody(
+  code: string,
+  base?: EmailDocument,
 ): { doc: EmailDocument; warnings: string[] } {
   const lifted = liftDocumentElement(tokenize(code));
   const tokens = lifted.tokens;
@@ -742,7 +812,7 @@ export function parseTsxDocument(
     // so one bad attribute on a top-level Text can't fail the whole document.
     // Containers (section/row) were already lenient-parsed by consumeNode.
     blocks.push(
-      result.block.type === "section" || result.block.type === "row"
+      result.block.type === "section" || result.block.type === "row" || isLogicBlock(result.block)
         ? result.block
         : lenientParse<Block>(BlockSchema, result.block as unknown as Record<string, unknown>),
     );
@@ -799,7 +869,7 @@ function pushHtmlChild(children: SectionChild[], raw: string) {
     }),
   );
 }
-function pushHtmlLeaf(children: LeafBlock[], raw: string) {
+function pushHtmlLeaf(children: (LeafBlock | LogicBlock)[], raw: string) {
   const html = raw.trim();
   if (!html) return;
   const last = children[children.length - 1];
@@ -843,7 +913,7 @@ function consumeRawElement(tokens: Token[], start: number): { html: string; next
 }
 
 function consumeElement(tokens: Token[], start: number): { block: Block; next: number } {
-  const r = consumeNode(tokens, start);
+  const r = consumeNode(tokens, start, "top");
   if (r.block.type === "column") {
     throw new TsxParseError(COLUMN_OUTSIDE_ROW);
   }
@@ -852,10 +922,23 @@ function consumeElement(tokens: Token[], start: number): { block: Block; next: n
 
 // Like consumeElement but also permits returning a Column node (used internally
 // when parsing the children of a <Row>).
-function consumeNode(tokens: Token[], start: number): { block: Block | ColumnBlock; next: number } {
+function consumeNode(
+  tokens: Token[],
+  start: number,
+  // Where the element sits: a <Condition> or <Loop> holds what its parent may.
+  where: NestingContext = "top",
+): { block: Block | ColumnBlock; next: number } {
   const open = tokens[start];
   if (open.kind !== "open") {
     throw new TsxParseError("Expected an opening tag.");
+  }
+
+  if (open.tag === "Loop") return consumeLoop(tokens, start, where);
+  if (open.tag === "Condition") return consumeCondition(tokens, start, where);
+  if (open.tag === "Branch") {
+    throw new TsxParseError(
+      '<Branch> is only valid inside a <Condition>: <Condition><Branch if="…">…</Branch><Branch>…</Branch></Condition>.',
+    );
   }
 
   if (open.selfClose) {
@@ -893,11 +976,11 @@ function consumeNode(tokens: Token[], start: number): { block: Block | ColumnBlo
         i = raw.next;
         continue;
       }
-      const child = consumeNode(tokens, i);
+      const child = consumeNode(tokens, i, "section");
       if (child.block.type === "column") throw new TsxParseError(COLUMN_OUTSIDE_ROW);
       if (child.block.type === "row") throw new TsxParseError(ROW_IN_SECTION);
-      // A Section child is either a nested Section or a leaf block.
-      if (child.block.type === "section") {
+      // A Section child is a nested Section, a logic block or a leaf block.
+      if (child.block.type === "section" || isLogicBlock(child.block)) {
         children.push(child.block);
       } else {
         children.push(
@@ -949,7 +1032,7 @@ function consumeNode(tokens: Token[], start: number): { block: Block | ColumnBlo
 
   // <Column> — container of leaf blocks (only reached via <Row>).
   if (open.tag === "Column") {
-    const children: LeafBlock[] = [];
+    const children: (LeafBlock | LogicBlock)[] = [];
     let i = start + 1;
     while (i < tokens.length) {
       const t = tokens[i];
@@ -975,7 +1058,12 @@ function consumeNode(tokens: Token[], start: number): { block: Block | ColumnBlo
         i = raw.next;
         continue;
       }
-      const child = consumeNode(tokens, i);
+      const child = consumeNode(tokens, i, "column");
+      if (isLogicBlock(child.block)) {
+        children.push(child.block);
+        i = child.next;
+        continue;
+      }
       // Columns hold LEAF blocks only — a nested Section/Row/Column is a
       // structural mistake. Give the same actionable message as the Section
       // guard instead of an opaque Zod union error.
@@ -1023,6 +1111,207 @@ function consumeNode(tokens: Token[], start: number): { block: Block | ColumnBlo
     i++;
   }
   throw new TsxParseError(`Unclosed <${open.tag}>.`);
+}
+
+// ---------------------------------------------------------------------------
+// Logic blocks: <Condition> and <Loop> (template language v2). They hold what
+// their parent may hold, so their children are read in the parent's context.
+//
+//   <Loop each="order.items" as="item" max={20}>…</Loop>
+//   <Condition if="order.discount_code != blank">…</Condition>
+//   <Condition>
+//     <Branch if="order.total > 100">…</Branch>
+//     <Branch if="order.total > 50">…</Branch>
+//     <Branch>…</Branch>                        ← no if: otherwise
+//   </Condition>
+// ---------------------------------------------------------------------------
+type NestingContext = "top" | "section" | "column";
+
+function checkNesting(where: NestingContext, block: Block | ColumnBlock): void {
+  if (block.type === "column") throw new TsxParseError(COLUMN_OUTSIDE_ROW);
+  if (where === "section" && block.type === "row") throw new TsxParseError(ROW_IN_SECTION);
+  if (where === "column" && (block.type === "section" || block.type === "row")) {
+    throw new TsxParseError(containerInColumn(TYPE_TO_TAG[block.type] as "Section" | "Row"));
+  }
+}
+
+// The children of a logic element up to </closeTag>, read in `where`.
+function consumeLogicChildren(
+  tokens: Token[],
+  start: number,
+  closeTag: string,
+  where: NestingContext,
+): { children: Block[]; next: number } {
+  const children: Block[] = [];
+  const pushHtml = (raw: string) => {
+    const html = raw.trim();
+    if (!html) return;
+    const last = children[children.length - 1];
+    if (last && last.type === "html") last.html = `${last.html}\n${html}`;
+    else children.push(HtmlBlockSchema.parse({ type: "html", id: newBlockId(), html }));
+  };
+  let i = start;
+  while (i < tokens.length) {
+    const t = tokens[i];
+    if (t.kind === "close" && t.tag === closeTag) return { children, next: i + 1 };
+    if (t.kind === "text") {
+      if (!isBlankText(t)) pushHtml(t.raw);
+      i++;
+      continue;
+    }
+    if (t.kind === "close" || !resolveKnownTag(t.tag)) {
+      const raw = consumeRawElement(tokens, i);
+      pushHtml(raw.html);
+      i = raw.next;
+      continue;
+    }
+    const child = consumeNode(tokens, i, where);
+    checkNesting(where, child.block);
+    children.push(
+      child.block.type === "section" || child.block.type === "row" || isLogicBlock(child.block)
+        ? (child.block as Block)
+        : lenientParse<Block>(BlockSchema, child.block as unknown as Record<string, unknown>),
+    );
+    i = child.next;
+  }
+  throw new TsxParseError(`Unclosed <${closeTag}>.`);
+}
+
+function logicId(attrs: Record<string, unknown>): string {
+  return typeof attrs.id === "string" && attrs.id ? attrs.id : newBlockId();
+}
+
+function consumeLoop(
+  tokens: Token[],
+  start: number,
+  where: NestingContext,
+): { block: Block; next: number } {
+  const open = tokens[start] as Extract<Token, { kind: "open" }>;
+  const read = open.selfClose
+    ? { children: [] as Block[], next: start + 1 }
+    : consumeLogicChildren(tokens, start + 1, open.tag, where);
+  const each = typeof open.attrs.each === "string" ? open.attrs.each : "";
+  if (!each.trim()) {
+    throw new TsxParseError(
+      '<Loop> needs each="…": the list to repeat for, like <Loop each="order.items" as="item">.',
+    );
+  }
+  const parsed = LoopBlockSchema.safeParse({
+    type: "loop",
+    id: logicId(open.attrs),
+    each,
+    ...(typeof open.attrs.as === "string" ? { as: open.attrs.as } : {}),
+    ...(typeof open.attrs.max === "number" ? { max: open.attrs.max } : {}),
+    children: read.children,
+  });
+  if (!parsed.success) {
+    throw new TsxParseError(`<Loop>: ${parsed.error.issues.map((i) => i.message).join(" ")}`);
+  }
+  return { block: parsed.data, next: read.next };
+}
+
+function consumeCondition(
+  tokens: Token[],
+  start: number,
+  where: NestingContext,
+): { block: Block; next: number } {
+  const open = tokens[start] as Extract<Token, { kind: "open" }>;
+  const cond = typeof open.attrs.if === "string" ? open.attrs.if : undefined;
+  const branches: { if?: string; children: Block[] }[] = [];
+  let next = start + 1;
+  if (!open.selfClose) {
+    // The <Branch> form: only branches (and blank text) inside.
+    const firstChild = tokens.slice(start + 1).find((t) => !(t.kind === "text" && isBlankText(t)));
+    if (cond === undefined && firstChild?.kind === "open" && firstChild.tag === "Branch") {
+      let i = start + 1;
+      for (;;) {
+        const t = tokens[i];
+        if (!t) throw new TsxParseError("Unclosed <Condition>.");
+        if (t.kind === "close" && t.tag === open.tag) {
+          next = i + 1;
+          break;
+        }
+        if (t.kind === "text" && isBlankText(t)) {
+          i++;
+          continue;
+        }
+        if (t.kind !== "open" || t.tag !== "Branch") {
+          throw new TsxParseError(
+            "A <Condition> written with <Branch>es holds only <Branch> elements: put the blocks inside a <Branch>.",
+          );
+        }
+        const read = t.selfClose
+          ? { children: [] as Block[], next: i + 1 }
+          : consumeLogicChildren(tokens, i + 1, "Branch", where);
+        branches.push({
+          ...(typeof t.attrs.if === "string" ? { if: t.attrs.if } : {}),
+          children: read.children,
+        });
+        i = read.next;
+      }
+    } else {
+      const read = consumeLogicChildren(tokens, start + 1, open.tag, where);
+      branches.push({ ...(cond !== undefined ? { if: cond } : {}), children: read.children });
+      next = read.next;
+    }
+  } else {
+    branches.push({ ...(cond !== undefined ? { if: cond } : {}), children: [] });
+  }
+  const parsed = ConditionBlockSchema.safeParse({
+    type: "condition",
+    id: logicId(open.attrs),
+    branches,
+  });
+  if (!parsed.success) {
+    throw new TsxParseError(`<Condition>: ${parsed.error.issues.map((i) => i.message).join(" ")}`);
+  }
+  return { block: parsed.data, next };
+}
+
+// A logic attribute (a condition, a list) prints as written so a person or an
+// AI can read it: `if="order.total > 100"`, or in single quotes when it holds
+// a double quote (`if='status == "shipped"'`). The tokenizer reads a `>`
+// inside quotes as part of the value. Only a value with `&` or both quote
+// kinds is escaped.
+function printLogicAttr(name: string, value: string): string {
+  if (!value.includes("&")) {
+    if (!value.includes('"')) return `${name}="${value}"`;
+    if (!value.includes("'")) return `${name}='${value}'`;
+  }
+  return `${name}="${escapeTsxAttr(value)}"`;
+}
+
+function printLogicBlock(block: LogicBlock, indent: string): string {
+  const id = ` id="${escapeTsxAttr(block.id)}"`;
+  const inner = (children: Block[], at: string) =>
+    children.map((c) => printBlock(c, at)).join("\n");
+  const body = (children: Block[], at: string) => {
+    const text = inner(children, at + "  ");
+    return text ? `\n${text}\n${at}` : "";
+  };
+  if (block.type === "loop") {
+    const attrs = [
+      printLogicAttr("each", block.each),
+      block.as && block.as !== "item" ? `as="${block.as}"` : "",
+      block.max !== undefined ? `max={${block.max}}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return `${indent}<Loop ${attrs}${id}>${body(block.children, indent)}</Loop>`;
+  }
+  const condition = block as ConditionBlock;
+  if (condition.branches.length === 1) {
+    const only = condition.branches[0]!;
+    const attr = only.if !== undefined ? ` ${printLogicAttr("if", only.if)}` : "";
+    return `${indent}<Condition${attr}${id}>${body(only.children, indent)}</Condition>`;
+  }
+  const branches = condition.branches
+    .map((b) => {
+      const attr = b.if !== undefined ? ` ${printLogicAttr("if", b.if)}` : "";
+      return `${indent}  <Branch${attr}>${body(b.children, indent + "  ")}</Branch>`;
+    })
+    .join("\n");
+  return `${indent}<Condition${id}>\n${branches}\n${indent}</Condition>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1122,6 +1411,7 @@ function printAttrs(block: Record<string, unknown>): string {
 }
 
 function printBlock(block: Block | ColumnBlock, indent: string): string {
+  if (block.type === "condition" || block.type === "loop") return printLogicBlock(block, indent);
   const tag = TYPE_TO_TAG[block.type];
   const rec = block as unknown as Record<string, unknown>;
 
@@ -1369,10 +1659,14 @@ function imageFrom(imgTag: string, href?: string): Block | null {
 
 /** Rebuild an HTML body as components where it maps cleanly (see above). */
 export function htmlToBlocks(html: string): HtmlImportResult {
-  const cleaned = html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<!doctype[^>]*>/gi, "")
-    .replace(/<(head|style|script|title)\b[\s\S]*?<\/\1\s*>/gi, "");
+  // Comments, doctypes, then /<(head|style|script|title)\b[\s\S]*?<\/\1\s*>/gi,
+  // as linear scans: each regex rescanned to the end from every unclosed open.
+  const cleaned = stripElements(stripDoctypes(stripDelimited(html, "<!--", "-->")), [
+    "head",
+    "style",
+    "script",
+    "title",
+  ]);
   const tokens = tokenize(cleaned);
   const blocks: Block[] = [];
   const result: HtmlImportResult = { blocks, rebuilt: 0, kept: 0, tables: 0 };
@@ -1423,7 +1717,9 @@ export function htmlToBlocks(html: string): HtmlImportResult {
     i = raw.next;
     const inner = innerHtmlOf(raw.html);
     const imageCount = (inner.match(/<img\b/gi) ?? []).length;
-    const onlyImage = imageCount === 1 && !inner.replace(/<[^>]*>/g, "").trim();
+    // stripTags is /<[^>]*>/g, linear. Inner is then only closed tags and
+    // whitespace, so the image and link regexes below find their ">" at once.
+    const onlyImage = imageCount === 1 && !stripTags(inner).trim();
     // An image that shares its element with copy or with other images (a row
     // of badges, a logo beside a line of text) has no block that holds both:
     // keep the element as HTML rather than keep one part and silently drop the
@@ -1458,9 +1754,7 @@ export function htmlToBlocks(html: string): HtmlImportResult {
           BlockSchema.parse({
             type: "button",
             id: newBlockId(),
-            text: decodeHtmlEntities(lone[2].replace(/<[^>]*>/g, ""))
-              .replace(/\s+/g, " ")
-              .trim(),
+            text: decodeHtmlEntities(stripTags(lone[2])).replace(/\s+/g, " ").trim(),
             href: attrOf(lone[1], "href") ?? "#",
             ...(textStyleProps(t.attrs.style).align
               ? { align: textStyleProps(t.attrs.style).align }
@@ -1499,9 +1793,7 @@ export function htmlToBlocks(html: string): HtmlImportResult {
         add(imageFrom(/<img\b[^>]*>/i.exec(inner)![0], href));
         continue;
       }
-      const text = decodeHtmlEntities(inner.replace(/<[^>]*>/g, ""))
-        .replace(/\s+/g, " ")
-        .trim();
+      const text = decodeHtmlEntities(stripTags(inner)).replace(/\s+/g, " ").trim();
       const s = styleDecls(attrOf(raw.html, "style"));
       if (!text) continue;
       // A button: a link with its own background, or a padded inline-block
@@ -1529,7 +1821,7 @@ export function htmlToBlocks(html: string): HtmlImportResult {
         BlockSchema.parse({
           type: "code",
           id: newBlockId(),
-          code: decodeHtmlEntities(inner.replace(/<[^>]*>/g, "")),
+          code: decodeHtmlEntities(stripTags(inner)),
         }),
       );
     } else if (INLINE_TAGS.has(tag)) {

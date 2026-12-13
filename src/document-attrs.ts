@@ -42,9 +42,13 @@ const BORDER_KEYS = {
   bodyBorderColor: "color",
 } as const;
 
+// `language` is read and dropped without a word: a copy of a template made
+// while templates had a language setting may still carry `language="v2"`
+// (ADR-0245). Every template has template logic now.
 const OTHER_KEYS = new Set([
   "previewText",
   "category",
+  "language",
   "className",
   "class",
   "tw",

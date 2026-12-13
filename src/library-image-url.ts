@@ -12,6 +12,8 @@
 // This module is dependency-free (no `server-only`, no Node APIs) so it's
 // safe to import from a browser editor, a server route, and a send renderer.
 
+import { replaceImgSrcAttrs, trimEndChars } from "./linear-scans";
+
 // The opaque, relative public path for an image's bytes. This is what goes into
 // an <img src> in the stored design JSON.
 export function libraryImagePath(id: string): string {
@@ -74,12 +76,12 @@ export function resolveImageSrc(src: string, assetBaseUrl: string | undefined): 
 // `<img src="/img/{id}">`, and HTML a person writes may use the library path
 // too; left relative they break in the inbox (verifier on #1036). Only a
 // relative library path changes, exactly as resolveImageSrc decides.
-const HTML_IMG_SRC_RE = /(<img\b[^>]*?\ssrc\s*=\s*)(["'])([^"']*)\2/gi;
-
+// replaceImgSrcAttrs is html.replace(/(<img\b[^>]*?\ssrc\s*=\s*)(["'])([^"']*)\2/gi, …)
+// in linear time: the regex rescanned to the next ">" from every "<img".
 export function resolveHtmlImageSrcs(html: string, assetBaseUrl: string | undefined): string {
   if (!sanitizeAssetBase(assetBaseUrl)) return html;
-  return html.replace(
-    HTML_IMG_SRC_RE,
+  return replaceImgSrcAttrs(
+    html,
     (_, head: string, quote: string, src: string) =>
       `${head}${quote}${resolveImageSrc(src, assetBaseUrl)}${quote}`,
   );
@@ -98,7 +100,7 @@ function hasUsableHost(url: string): boolean {
 // host. Returns "" for anything host-less (a bare scheme, `http://`, etc.) so
 // callers fall back to a relative path instead of emitting a broken URL.
 function sanitizeAssetBase(raw: string | undefined): string {
-  const base = (raw ?? "").trim().replace(/\/+$/, "");
+  const base = trimEndChars((raw ?? "").trim(), "/"); // .replace(/\/+$/, ""), linear
   if (!base) return "";
   return hasUsableHost(base) ? base : "";
 }

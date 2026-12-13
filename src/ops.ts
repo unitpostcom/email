@@ -8,10 +8,13 @@ import type {
   SectionChild,
 } from "./schema";
 import { LEAF_BLOCK_TYPES } from "./schema";
+import { isLogicBlock, logicChildren, mapLogicChildren } from "./logic-blocks";
 
 // Pure, immutable operations on the canonical document tree. Used by the visual
 // builder (and available to any consumer) so tree edits stay consistent across
-// arbitrary nesting: body > Section* (recursive) and body > Row > Column > leaf.
+// arbitrary nesting: body > Section* (recursive) and body > Row > Column > leaf,
+// with Condition and Loop blocks anywhere in between (their children are
+// searched, updated and removed like a section's).
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -55,6 +58,7 @@ function findInNode(
   if (node.type === "section") {
     return findInList(node.children, id);
   }
+  if (isLogicBlock(node)) return findInList(logicChildren(node), id);
   if (node.type === "row") {
     for (const col of node.columns) {
       if (col.id === id) return col;
@@ -86,6 +90,11 @@ function updateNode<T extends { id: string; type: string }>(
       ...s,
       children: s.children.map((c) => updateNode(c, id, patch)),
     } as unknown as T;
+  }
+  if (isLogicBlock(node)) {
+    return mapLogicChildren(node, (list) =>
+      list.map((c) => updateNode(c, id, patch)),
+    ) as unknown as T;
   }
   if (node.type === "row") {
     const r = node as unknown as RowBlock;
@@ -121,13 +130,16 @@ function removeWithin<T extends { id: string; type: string }>(node: T, id: strin
       children: removeFromList(s.children as SectionChild[], id),
     } as unknown as T;
   }
+  if (isLogicBlock(node)) {
+    return mapLogicChildren(node, (list) => removeFromList(list, id)) as unknown as T;
+  }
   if (node.type === "row") {
     const r = node as unknown as RowBlock;
     return {
       ...r,
       columns: r.columns.map((col) => ({
         ...col,
-        children: col.children.filter((c) => c.id !== id),
+        children: removeFromList(col.children, id),
       })),
     } as unknown as T;
   }
@@ -164,6 +176,11 @@ function appendToSectionNode<T extends { id: string; type: string }>(
       ...s,
       children: s.children.map((c) => appendToSectionNode(c, sectionId, child)),
     } as unknown as T;
+  }
+  if (isLogicBlock(node)) {
+    return mapLogicChildren(node, (list) =>
+      list.map((c) => appendToSectionNode(c, sectionId, child)),
+    ) as unknown as T;
   }
   return node;
 }
@@ -230,6 +247,7 @@ function isSelfOrDescendant(node: Block | ColumnBlock, targetId: string): boolea
   if (node.type === "section") {
     return node.children.some((c) => isSelfOrDescendant(c, targetId));
   }
+  if (isLogicBlock(node)) return logicChildren(node).some((c) => isSelfOrDescendant(c, targetId));
   if (node.type === "row") {
     return node.columns.some(
       (col) => col.id === targetId || col.children.some((c) => isSelfOrDescendant(c, targetId)),
@@ -242,9 +260,11 @@ function isSelfOrDescendant(node: Block | ColumnBlock, targetId: string): boolea
 //   - root:    any top-level block (section, row, or leaf)
 //   - section: leaf blocks OR sections (no rows; keep rows top-level)
 //   - column:  leaf blocks only (no containers inside a column)
+// A Condition or Loop fits wherever all of its children fit.
 function canDrop(node: Block | ColumnBlock, kind: "root" | "section" | "column"): boolean {
   if (node.type === "column") return false; // columns never move independently
   if (kind === "root") return true;
+  if (isLogicBlock(node)) return logicChildren(node).every((c) => canDrop(c, kind));
   if (kind === "section") return node.type === "section" || isLeafType(node.type);
   if (kind === "column") return isLeafType(node.type);
   return false;
@@ -302,17 +322,28 @@ function insertIntoNode<T extends { id: string; type: string }>(
       children: s.children.map((c) => insertIntoNode(c, target, node)),
     } as unknown as T;
   }
+  if (isLogicBlock(current)) {
+    return mapLogicChildren(current, (list) =>
+      list.map((c) => insertIntoNode(c, target, node)),
+    ) as unknown as T;
+  }
   if (current.type === "row") {
     const r = current as unknown as RowBlock;
     return {
       ...r,
-      columns: r.columns.map((col) => {
-        if (col.id !== target.containerId) return col;
-        const children = [...col.children];
-        const idx = clampIndex(target.index, children.length);
-        children.splice(idx, 0, node as LeafBlock);
-        return { ...col, children };
-      }),
+      columns: r.columns
+        .map((col) => {
+          if (col.id !== target.containerId) return col;
+          const children = [...col.children];
+          const idx = clampIndex(target.index, children.length);
+          children.splice(idx, 0, node as LeafBlock);
+          return { ...col, children };
+        })
+        .map((col) =>
+          col.id === target.containerId
+            ? col
+            : { ...col, children: col.children.map((c) => insertIntoNode(c, target, node)) },
+        ),
     } as unknown as T;
   }
   return current;

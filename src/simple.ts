@@ -15,10 +15,13 @@ import {
   type LeafBlock,
   type ListBlock,
   type SectionChild,
+  type ColumnChild,
   type TextBlock,
 } from "./schema";
+import { replaceListMarkers, replaceMarkdownLinks } from "./linear-scans";
 import { htmlToPlainText } from "./text";
 import { newBlockId } from "./blocks";
+import { isLogicBlock, logicChildren, mapLogicChildren } from "./logic-blocks";
 
 // Ceiling for a Simple email's text (characters, all lines together). Gmail
 // clips messages whose HTML exceeds ~102 KB; our Simple markup runs roughly 2-3x
@@ -86,10 +89,12 @@ function plainTextBlocks(
 }
 
 function markdownToSimpleText(value: string): string {
-  return value
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1 ($2)")
-    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
-    .replace(/^\s*[-*+]\s+/gm, "• ")
+  // Links and bullets are scans (linear-scans.ts) for
+  // /\[([^\]]+)\]\(([^)\s]+)\)/g and /^\s*[-*+]\s+/gm, which rescanned a run
+  // of "[" or of blank lines from every position in it.
+  const linked = replaceMarkdownLinks(value, (text, href) => `${text} (${href})`);
+  const unheaded = linked.replace(/^\s{0,3}#{1,6}\s+/gm, "");
+  return replaceListMarkers(unheaded, "bullet", () => "• ")
     .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, "$1$2")
     .replace(/\*([^*]+)\*|_([^_]+)_/g, "$1$2")
     .replace(/`([^`]+)`/g, "$1")
@@ -198,10 +203,14 @@ function isSimpleImage(block: ImageBlock): boolean {
   );
 }
 
-function flattenNode(block: Block | SectionChild): Block[] {
+function flattenNode(block: Block | SectionChild | ColumnChild): Block[] {
+  // A Condition or a Loop stays, its children flattened to lines.
+  if (isLogicBlock(block)) {
+    return [mapLogicChildren(block, (children) => children.flatMap(flattenNode))];
+  }
   if (block.type === "section") return block.children.flatMap(flattenNode);
   if (block.type === "row") {
-    return block.columns.flatMap((column) => column.children.flatMap(flattenLeaf));
+    return block.columns.flatMap((column) => column.children.flatMap(flattenNode));
   }
   return flattenLeaf(block);
 }
@@ -289,19 +298,19 @@ export function simpleConversionNeedsConfirmation(doc: EmailDocument): boolean {
 
 function hasMeaningfulContent(blocks: Block[]): boolean {
   return blocks.some((block) => {
+    if (isLogicBlock(block)) return hasMeaningfulContent(logicChildren(block));
     if (block.type === "section") {
       return block.children.some((child) => hasMeaningfulSectionChild(child));
     }
     if (block.type === "row") {
-      return block.columns.some((column) =>
-        column.children.some((child) => hasMeaningfulLeaf(child)),
-      );
+      return block.columns.some((column) => hasMeaningfulContent(column.children));
     }
     return hasMeaningfulLeaf(block);
   });
 }
 
 function hasMeaningfulSectionChild(child: SectionChild): boolean {
+  if (isLogicBlock(child)) return hasMeaningfulContent(logicChildren(child));
   if (child.type === "section") {
     return child.children.some((nested) => hasMeaningfulSectionChild(nested));
   }
@@ -407,6 +416,13 @@ export function expandSimpleBlocks(blocks: Block[]): Block[] {
   // ends) — the same spacing simplifyEmailDocument gives a converted email.
   let separateNext = false;
   for (const block of blocks) {
+    // A Condition or a Loop keeps its place; its own children become lines.
+    if (isLogicBlock(block)) {
+      if (separateNext) blank();
+      separateNext = false;
+      out.push(mapLogicChildren(block, expandSimpleBlocks));
+      continue;
+    }
     if (NATIVE_SIMPLE_BLOCKS.has(block.type)) {
       if (separateNext && !isBlankLine(block)) blank();
       separateNext = false;
@@ -444,9 +460,14 @@ function plural(n: number, one: string, many = `${one}s`): string {
 
 // Every block below the top level that a Simple email can't carry, counted for
 // the report (expandSimpleBlocks itself only looks at the top level).
-function tallyForeign(blocks: Array<Block | SectionChild | LeafBlock>, tally: Tally) {
+function tallyForeign(blocks: Array<Block | SectionChild | LeafBlock | ColumnChild>, tally: Tally) {
   for (const block of blocks) {
     switch (block.type) {
+      case "condition":
+      case "loop":
+        // Kept as is (its lines are read like any others).
+        tallyForeign(logicChildren(block), tally);
+        break;
       case "section":
         bump(tally, "section");
         tallyForeign(block.children, tally);
@@ -642,6 +663,27 @@ const HEADING_SIZE: Record<HeadingBlock["level"], number | undefined> = {
   4: undefined,
 };
 
+// Each line cleaned; a Condition or a Loop (language v2) stays where it is
+// with its own lines cleaned the same way (dropping one lost every loop and
+// condition a Simple template held the moment it was saved).
+function cleanLines(expanded: Block[], tally: Tally): Block[] {
+  const blocks: Block[] = [];
+  expanded.forEach((block, i) => {
+    if (isLogicBlock(block)) {
+      blocks.push(mapLogicChildren(block, (children) => cleanLines(children, tally)));
+      return;
+    }
+    const line = cleanLine(block, tally);
+    if (!line) return;
+    blocks.push(line);
+    const next = expanded[i + 1];
+    if (next && hasSpaceBelow(block) && !isBlankLine(next) && !isBlankLine(line)) {
+      blocks.push(plainTextBlock(""));
+    }
+  });
+  return blocks;
+}
+
 function cleanLine(block: Block, tally: Tally): Block | null {
   switch (block.type) {
     case "text": {
@@ -764,17 +806,7 @@ export function normalizeSimpleDocument(doc: EmailDocument): SimpleNormalization
   const tally: Tally = new Map();
   tallyForeign(doc.blocks, tally);
 
-  const expanded = expandSimpleBlocks(doc.blocks);
-  const blocks: Block[] = [];
-  expanded.forEach((block, i) => {
-    const line = cleanLine(block, tally);
-    if (!line) return;
-    blocks.push(line);
-    const next = expanded[i + 1];
-    if (next && hasSpaceBelow(block) && !isBlankLine(next) && !isBlankLine(line)) {
-      blocks.push(plainTextBlock(""));
-    }
-  });
+  const blocks = cleanLines(expandSimpleBlocks(doc.blocks), tally);
 
   if (!sameJson(doc.theme, SIMPLE_EMAIL_THEME) || doc.className != null) bump(tally, "theme");
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { renderDocumentMessage } from "./dynamic";
 import { renderSimpleHtml } from "./render-simple";
 import type { Block } from "./schema";
 import { normalizeSimpleDocument } from "./simple";
@@ -298,4 +299,235 @@ test("every sample email, converted to Simple, reads back as text that gives the
     const simple = convertTemplateDocument(sample.design, "simple").doc;
     assert.notEqual(simpleDocumentText(simple), null);
   }
+});
+
+// ----- Template logic across lines (language v2) -----------------------------
+// A Simple email's lines are blocks. A loop or a condition written on its own
+// lines becomes a Loop or Condition block holding the lines it wraps, so what
+// an agent or the API writes the usual Liquid way renders as written.
+
+const ORDER_DATA = {
+  customer: { first_name: "Ada" },
+  order: {
+    discount_code: "WELCOME10",
+    items: [
+      { title: "Linen shirt", price: 49.5, in_stock: true },
+      { title: "Canvas tote", price: 30, in_stock: false },
+    ],
+  },
+};
+
+function v2(text: string) {
+  const { doc, warnings } = parseSimpleText(text, { logic: true });
+  return { doc: { ...doc, language: "v2" as const }, warnings };
+}
+
+function rendered(doc: ReturnType<typeof v2>["doc"], data: Record<string, unknown>): string {
+  const r = renderDocumentMessage({ doc, subject: "s", data, text: false });
+  assert.equal(r.outcome, "rendered", JSON.stringify(r.error ?? r.missing));
+  return r.html!;
+}
+
+type LoopLine = {
+  type: "loop";
+  each: string;
+  as: string;
+  max?: number;
+  children: { type: string }[];
+};
+type ConditionLine = {
+  type: "condition";
+  branches: { if?: string; children: { type: string; text?: string }[] }[];
+};
+
+test("logic: a loop over a line becomes a Loop block holding it; the tag lines go", () => {
+  const { doc } = v2(
+    [
+      "Hi {{ customer.first_name }},",
+      "{% for item in order.items %}",
+      "- {{ item.title }}",
+      "{% endfor %}",
+      "Thanks",
+    ].join("\n"),
+  );
+  assert.equal(doc.blocks.length, 3);
+  const loop = doc.blocks[1] as unknown as LoopLine;
+  assert.equal(loop.type, "loop");
+  assert.deepEqual([loop.each, loop.as, loop.max], ["order.items", "item", 100]);
+  assert.deepEqual(
+    loop.children.map((c) => c.type),
+    ["list"],
+  );
+  const html = rendered(doc, ORDER_DATA);
+  assert.ok(html.includes("Linen shirt") && html.includes("Canvas tote"));
+  assert.ok(!html.includes("{%"));
+});
+
+test("logic: a list line in a loop renders as one list, numbered once", () => {
+  for (const [marker, tag] of [
+    ["-", "ul"],
+    ["1.", "ol"],
+  ] as const) {
+    const { doc } = v2(
+      ["{% for item in order.items %}", `${marker} {{ item.title }}`, "{% endfor %}"].join("\n"),
+    );
+    const html = rendered(doc, ORDER_DATA);
+    assert.equal(html.split(`<${tag}>`).length - 1, 1, html);
+    assert.match(
+      html,
+      new RegExp(`<${tag}><li>Linen shirt</li><li>Canvas tote[^<]*</li></${tag}>`),
+    );
+  }
+});
+
+test("logic: lists the loop doesn't repeat stay as they are", () => {
+  const { doc } = v2(
+    ["{% for item in order.items %}", "{{ item.title }}", "- in stock", "{% endfor %}"].join("\n"),
+  );
+  // A line between the items' lists: each item keeps its own list.
+  assert.equal(rendered(doc, ORDER_DATA).split("<ul>").length - 1, 2);
+});
+
+test("logic: a loop over several lines keeps each item's lines together", () => {
+  const { doc } = v2(
+    [
+      "{% for item in order.items limit: 5 %}",
+      "<b>{{ item.title }}</b>",
+      "{{ item.price | money }}",
+      "{% if item.in_stock == false %}",
+      "Back soon",
+      "{% endif %}",
+      "{% endfor %}",
+    ].join("\n"),
+  );
+  assert.equal(doc.blocks.length, 1);
+  const loop = doc.blocks[0] as unknown as LoopLine;
+  assert.equal(loop.max, 5);
+  assert.deepEqual(
+    loop.children.map((c) => c.type),
+    ["text", "text", "condition"],
+  );
+  const html = rendered(doc, ORDER_DATA);
+  const order = ["Linen shirt", "$49.50", "Canvas tote", "$30.00", "Back soon"].map((s) =>
+    html.indexOf(s),
+  );
+  assert.deepEqual(
+    [...order].sort((a, b) => a - b),
+    order,
+    "item by item, in order",
+  );
+  assert.ok(
+    order.every((i) => i > -1),
+    html,
+  );
+  assert.equal(html.split("Back soon").length, 2, "the inner condition holds per item");
+  assert.ok(html.includes("<strong>") || html.includes("<b>"), "the line's own formatting stays");
+});
+
+test("logic: if / elsif / else become one Condition's branches; nested ones nest; unless is not", () => {
+  const { doc } = v2(
+    [
+      "{% if order.discount_code %}",
+      "Code {{ order.discount_code }} applied.",
+      "{% if customer.first_name %}",
+      "Nice one, {{ customer.first_name }}.",
+      "{% endif %}",
+      "{% elsif customer.first_name %}",
+      "Hi again, {{ customer.first_name }}.",
+      "{% else %}",
+      "Welcome.",
+      "{% endif %}",
+      "{% unless customer.vip %}",
+      "Join the club.",
+      "{% endunless %}",
+    ].join("\n"),
+  );
+  assert.equal(doc.blocks.length, 2);
+  const cond = doc.blocks[0] as unknown as ConditionLine;
+  assert.deepEqual(
+    cond.branches.map((b) => b.if),
+    ["order.discount_code", "customer.first_name", undefined],
+  );
+  assert.deepEqual(
+    cond.branches[0]!.children.map((c) => c.type),
+    ["text", "condition"],
+  );
+  assert.equal((doc.blocks[1] as unknown as ConditionLine).branches[0]!.if, "not (customer.vip)");
+  const all = rendered(doc, ORDER_DATA);
+  assert.ok(
+    all.includes("Nice one, Ada.") && !all.includes("Hi again") && !all.includes("Welcome."),
+  );
+  assert.ok(all.includes("Join the club."));
+  const noCode = rendered(doc, {
+    ...ORDER_DATA,
+    order: { ...ORDER_DATA.order, discount_code: null },
+  });
+  assert.ok(!noCode.includes("applied") && noCode.includes("Hi again, Ada."));
+  const nobody = rendered(doc, { customer: { vip: true }, order: { discount_code: null } });
+  assert.ok(nobody.includes("Welcome.") && !nobody.includes("Join the club."));
+});
+
+test("logic: what the blocks can't say is left as written, so the save names it", () => {
+  for (const text of [
+    "{% for i in items reversed %}\nx\n{% endfor %}",
+    "{% for i in items offset: 2 %}\nx\n{% endfor %}",
+    "{% for i in items %}\nx\n{% else %}\nnone\n{% endfor %}",
+    "{% case a %}\n{% when 1 %}\nx\n{% endcase %}",
+    "{% for i in items %}\nx",
+    // More than a Loop or Condition block holds (these threw: a save's 500).
+    `{% if ${"a".repeat(1001)} %}\nx\n{% endif %}`,
+    `{% if a %}\nx\n{% elsif ${"b".repeat(1001)} %}\ny\n{% endif %}`,
+    `{% for item in ${"a".repeat(1001)} %}\n{{ item }}\n{% endfor %}`,
+    `{% for ${"i".repeat(41)} in items %}\nx\n{% endfor %}`,
+    `{% if a %}\nx\n${Array.from({ length: 10 }, (_, i) => `{% elsif b${i} %}\ny`).join("\n")}\n{% endif %}`,
+  ]) {
+    const { doc } = v2(text);
+    assert.ok(
+      doc.blocks.every((b) => b.type !== "loop" && b.type !== "condition"),
+      `${JSON.stringify(text)} stays as written`,
+    );
+  }
+});
+
+test("logic off (v1, the editor): tag lines stay ordinary lines, byte-identical", () => {
+  const text = "{% for item in items %}\n- {{ item.title }}\n{% endfor %}";
+  const off = parseSimpleText(text).doc;
+  assert.equal(off.blocks.length, 3);
+  assert.ok(off.blocks.every((b) => b.type !== "loop" && b.type !== "condition"));
+  assert.equal(renderSimpleHtml(off), renderSimpleHtml(parseSimpleText(text, {}).doc));
+});
+
+test("logic: the text reads back as written and parses to the same email", () => {
+  const text = [
+    "Hi {{ customer.first_name }},",
+    "{% for item in order.items limit: 3 %}",
+    "- {{ item.title }}",
+    "{% endfor %}",
+    "{% if order.discount_code %}",
+    "Code {{ order.discount_code }} applied.",
+    "Saved at checkout.",
+    "{% elsif customer.vip %}",
+    "Free shipping, always.",
+    "{% else %}",
+    "Join for free shipping.",
+    "{% endif %}",
+    "{% for item in order.items %}",
+    "{% if item.in_stock == false %}",
+    "{{ item.title }} ships later.",
+    "{% endif %}",
+    "{% endfor %}",
+  ].join("\n");
+  const { doc } = v2(text);
+  const back = simpleDocumentText(doc);
+  assert.equal(back, text);
+  // A Loop added in the editor (no max: 20 items) reads back with its limit.
+  const edited = {
+    ...doc,
+    blocks: doc.blocks.map((b) => (b.type === "loop" ? { ...b, max: undefined } : b)),
+  };
+  const printed = simpleDocumentText(edited);
+  assert.ok(printed?.includes("{% for item in order.items limit: 20 %}"), printed ?? "null");
+  // A v1 document's text is unchanged: its blocks have no logic to print.
+  const v1 = parseSimpleText("Hi {{first_name}}\n- one").doc;
+  assert.equal(simpleDocumentText(v1), "Hi {{first_name}}\n- one");
 });

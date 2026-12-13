@@ -22,6 +22,7 @@
 // uses.
 
 import { newBlockId } from "./blocks";
+import { mapOutsideVariables } from "./linear-scans";
 import {
   contrastRatio,
   isDark,
@@ -195,12 +196,13 @@ const imageBlock = (src: string, alt: string, extra: B = {}): B => ({
 
 const band = (children: B[], extra: B = {}): B =>
   section(children, { paddingX: BAND_GUTTER, paddingY: BAND_Y, ...extra });
-/** Upper-case a label but leave {{variables}} as written (they're case-sensitive). */
+/**
+ * Upper-case a label but leave {{variables}} as written (they're case-sensitive).
+ * mapOutsideVariables is label.replace(/(\{\{[^}]*\}\})|([^{]+|\{)/g, …) in linear
+ * time: the regex rescanned to the next "}" from every "{{".
+ */
 export const upperLabel = (label: string): string =>
-  label.replace(
-    /(\{\{[^}]*\}\})|([^{]+|\{)/g,
-    (_m, v: string | undefined, t: string) => v ?? t.toUpperCase(),
-  );
+  mapOutsideVariables(label, (t) => t.toUpperCase());
 const overline = (label: string, color: string, extra: B = {}): B =>
   textBlock(upperLabel(label), {
     fontSize: 12,

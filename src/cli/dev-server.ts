@@ -16,6 +16,7 @@ import { basename, dirname, extname, join, relative, resolve, sep } from "node:p
 import { pathToFileURL } from "node:url";
 
 import { lintEmailDesign, type DesignHint } from "../design-lint";
+import { trimEndChars } from "../linear-scans";
 import { renderToHtml, resolveVariables } from "../render";
 import { parseDocument, type EmailDocument } from "../schema";
 import { renderToText } from "../text";
@@ -208,7 +209,7 @@ export async function sendTest(
         "Set UNITPOST_API_KEY and UNITPOST_FROM (an address on a verified domain) to send a test.",
     };
   }
-  const base = (env.UNITPOST_BASE_URL || "https://www.unitpost.com").replace(/\/+$/, "");
+  const base = trimEndChars(env.UNITPOST_BASE_URL || "https://www.unitpost.com", "/"); // .replace(/\/+$/, "")
   let res: Response;
   try {
     res = await doFetch(`${base}/api/v1/email`, {
