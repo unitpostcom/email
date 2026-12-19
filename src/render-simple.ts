@@ -21,7 +21,8 @@
 //     treats it the way it treats a Gmail message.
 //  2. Nothing structural. No tables, no widths, no backgrounds, no fonts.
 //  3. The footer is TEXT. Marketing gets one muted line with the unsubscribe
-//     link and the sender's name/address (Substack / Superhuman shape);
+//     link and the sender's name/address (Substack / Superhuman shape),
+//     unless the email links to {{unsubscribe_url}} itself (ADR-0269);
 //     transactional gets nothing. The "Sent with Unitpost" mark, when shown,
 //     is one short text link — never the pill.
 //  4. The text/plain alternative comes from the same blocks (text.ts).
@@ -62,6 +63,17 @@ export type SimpleRenderOptions = {
     companyName?: string;
     companyAddress?: string;
   } | null;
+  /**
+   * Given the rendered body, whether the footer line's sender and unsubscribe
+   * pieces stay (render.ts: the email's own link to {{unsubscribe_url}}
+   * replaces them, ADR-0269). Omitted ⇒ they stay.
+   */
+  keepFooter?: (bodyHtml: string) => boolean;
+  /**
+   * Shown every line the body renders for this recipient, with its fill
+   * (render.ts: which of our unsubscribe links showed, ADR-0269).
+   */
+  onLeaf?: (block: Block, fill: Fill) => void;
   /** The minimal "Sent with Unitpost" line (resolveShowPoweredBy decides). */
   showPoweredBy?: boolean;
   /**
@@ -107,7 +119,9 @@ export function renderSimpleRuns(
       });
       if (m.link) {
         const href = escapeHtml(safeUrl(fill.text(m.link)));
-        html = `<a href="${href}" target="_blank"${style ? ` style="${style}"` : ""}>${html}</a>`;
+        const aStyle =
+          m.underline === false ? `${style ? `${style};` : ""}text-decoration:none` : style;
+        html = `<a href="${href}" target="_blank"${aStyle ? ` style="${aStyle}"` : ""}>${html}</a>`;
       } else if (style) {
         html = `<span style="${style}">${html}</span>`;
       }
@@ -251,7 +265,13 @@ function mergeAdjacentLists(html: string): string {
   return html.replace(/<\/(ul|ol)><\1>/g, "");
 }
 
-function renderSimpleBlock(block: Block, fill: Fill, assetBaseUrl?: string): string {
+function renderSimpleBlock(
+  block: Block,
+  fill: Fill,
+  assetBaseUrl?: string,
+  onLeaf?: (block: Block, fill: Fill) => void,
+): string {
+  if (block.type !== "condition" && block.type !== "loop") onLeaf?.(block, fill);
   switch (block.type) {
     case "condition":
     case "loop":
@@ -263,7 +283,7 @@ function renderSimpleBlock(block: Block, fill: Fill, assetBaseUrl?: string): str
         expandLogic(
           block,
           fill,
-          (child) => renderSimpleBlock(child, fill, assetBaseUrl),
+          (child) => renderSimpleBlock(child, fill, assetBaseUrl, onLeaf),
           HTML_METER,
         ).join(""),
       );
@@ -341,10 +361,12 @@ export function renderSimpleHtml(doc: EmailDocument, options: SimpleRenderOption
   // template whose copy sat inside one <Section> sent as an EMPTY email.
   const blocks = expandSimpleBlocks(doc.blocks);
   const body = blocks
-    .map((b) => renderSimpleBlock(b, fill, options.assetBaseUrl))
+    .map((b) => renderSimpleBlock(b, fill, options.assetBaseUrl, options.onLeaf))
     .filter(Boolean)
     .join("");
-  return `<div dir="ltr">${body}${footerLine(options, variables)}</div>`;
+  const keep = options.footer ? (options.keepFooter?.(body) ?? true) : false;
+  const line = footerLine(keep ? options : { ...options, footer: null }, variables);
+  return `<div dir="ltr">${body}${line}</div>`;
 }
 
 /** The exact tags a Simple email may contain — the composer + tests hold to this. */

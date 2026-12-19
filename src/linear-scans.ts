@@ -388,16 +388,19 @@ export function mapTagsAndText(
 // ----- markdown (plain-text part, markdown blocks) -------------------------------------
 
 /**
- * `s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text, href) => fn(text, href))`
- * in linear time. The regex rescanned to the next "]" from every "[" before
- * it, and to the end of the input when there was none.
+ * Markdown links `[text](href)` in linear time. The text runs from a "[" to the
+ * first "]" after it (at least one character), then "(" must follow. The href
+ * runs to the ")" that closes it, with balanced parentheses allowed inside and
+ * no whitespace, as CommonMark reads it: `[Read](https://en.wikipedia.org/wiki/
+ * Mercury_(planet))` keeps `Mercury_(planet)`. When the parentheses after the
+ * "(" don't balance, the href is what the old regex read,
+ * /\[([^\]]+)\]\(([^)\s]+)\)/g: everything up to the first ")". So the only
+ * change from that regex is a longer href where it used to stop inside a pair.
  *
- * Why this is the same: a match starting at a "[" takes everything up to the
- * first "]" after it (at least one character), then needs "(", at least one
- * character that is neither ")" nor whitespace, and ")" right after that run.
- * Nothing in it can be read two ways. Every "[" before the same "]" shares
- * that "]" and what follows it, so the leftmost one matches if any does; when
- * the tail fails, they all fail and the scan resumes after the "]".
+ * Linear: every "[" before the same "]" shares that "]" and what follows it, so
+ * the leftmost one matches if any does, and a failed tail moves the scan past
+ * the "]". Where each href stops is read once for every position, by
+ * hrefStops, rather than rescanned from every "](".
  */
 export function replaceMarkdownLinks(
   s: string,
@@ -406,10 +409,7 @@ export function replaceMarkdownLinks(
   let out = "";
   let copied = 0;
   let from = 0;
-  // The href run that starts at `runFrom` stops at `runStop`: remembered, so
-  // a long run with many "](" inside it is read once.
-  let runFrom = -1;
-  let runStop = -1;
+  let stops: Int32Array | undefined;
   for (;;) {
     const open = s.indexOf("[", from);
     if (open < 0) break;
@@ -422,20 +422,54 @@ export function replaceMarkdownLinks(
     from = close + 1;
     if (s[close + 1] !== "(") continue;
     const hrefStart = close + 2;
-    let stop: number;
-    if (runFrom >= 0 && hrefStart >= runFrom && hrefStart <= runStop) {
-      stop = runStop;
-    } else {
-      stop = hrefStart;
-      while (stop < s.length && s[stop] !== ")" && !WS.test(s[stop]!)) stop++;
-      runFrom = hrefStart;
-      runStop = stop;
-    }
+    stops ??= hrefStops(s);
+    const stop = stops[hrefStart]!;
     if (stop === hrefStart || s[stop] !== ")") continue;
     out += s.slice(copied, open) + fn(s.slice(open + 1, close), s.slice(hrefStart, stop));
     copied = from = stop + 1;
   }
   return copied === 0 ? s : out + s.slice(copied);
+}
+
+/**
+ * For each position p, where an href starting at p stops: the ")" closing it
+ * at depth 0 when the parentheses between balance, else the first ")" or
+ * whitespace (a stop on whitespace, or at the end, is no link).
+ *
+ * Pairs come from one stack pass, cleared at whitespace because an href never
+ * spans it. Read from p at depth 0, a matched "(" is skipped to just past its
+ * ")", any ")" landed on closes the href (its "(" is before p), and an
+ * unmatched "(" can never close, so the href falls back to the first ")".
+ * The right-to-left pass memoizes that walk, so the whole read is O(n).
+ */
+function hrefStops(s: string): Int32Array {
+  const n = s.length;
+  const pair = new Int32Array(n).fill(-1);
+  const stack: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const c = s[i]!;
+    if (c === "(") stack.push(i);
+    else if (c === ")") {
+      const o = stack.pop();
+      if (o !== undefined) pair[o] = i;
+    } else if (WS.test(c)) stack.length = 0;
+  }
+  const balanced = new Int32Array(n + 1);
+  const first = new Int32Array(n + 1);
+  balanced[n] = n;
+  first[n] = n;
+  for (let i = n - 1; i >= 0; i--) {
+    const c = s[i]!;
+    if (c === ")" || WS.test(c)) {
+      balanced[i] = first[i] = i;
+      continue;
+    }
+    first[i] = first[i + 1]!;
+    if (c !== "(") balanced[i] = balanced[i + 1]!;
+    else balanced[i] = pair[i]! < 0 ? i : balanced[pair[i]! + 1]!;
+  }
+  for (let i = 0; i <= n; i++) if (s[balanced[i]!] !== ")") balanced[i] = first[i]!;
+  return balanced;
 }
 
 const isLineTerminator = (c: string | undefined) =>

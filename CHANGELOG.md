@@ -2,6 +2,44 @@
 
 Notable changes to `@unitpost/email`. A change to the HTML a published document renders to is a breaking change.
 
+## Unreleased
+
+### Changed
+
+- **A calendar day prints as that day in every time zone (dates audit D-11).** `date`, `days_until` and `days_since` read a bare `2026-09-26`, or a Date field's `2026-09-26T00:00:00.000Z`, as the day itself: `{{ trial_ends_at | date: "medium", timezone: "America/New_York" }}` printed "Sep 25, 2026" and now prints "Sep 26, 2026". A date with any other time still shows in the workspace's zone or the one the filter names. This changes rendered text only for a calendar day in a zone behind UTC (a day earlier before) or far ahead of it.
+
+## 0.10.0
+
+Changes the HTML that sanitizing and rendering produce for some input, so it needs a version (breaking). Across 743 fixture and test inputs, 713 sanitize byte for byte as in 0.9.0; the rest differ only as listed below. Every sample template and section layout renders byte for byte as in 0.9.0.
+
+### Added
+
+- **Your own unsubscribe footer (ADR-0269).** `EmailDocument.unitpostFooter` (`"auto"` | `"always"` | `"own"`), the `<Email unitpost-footer>` attribute and the React `unitpostFooter` prop say when the marketing footer is added at send:
+  - `"auto"`: unless the email has an Unsubscribe link or button to `{{unsubscribe_url}}` that readers can see (a Button or Link block, or a text link, not hidden by its settings, its section, Custom CSS or classes, and with words). HTML, Markdown and images don't count.
+  - `"always"`: ours too.
+  - `"own"`: never ours; the email needs a link to `{{unsubscribe_url}}` (an Html block's `<a href>` counts), and a recipient whose rendered email has none still gets ours.
+  - Left out, a document that mentions `{{unsubscribe_url}}` reads as `"always"`, so a document written before this release renders as it did.
+- `RenderOptions.onUnitpostFooter` (called with whether the footer was added) and `prepareRawMarketing`'s `unitpostFooter` (raw HTML: only `"own"` drops ours).
+- **Button look props:** `fontFamily`, `fontSize`, `fontWeight`, `border` (or the `borderWidth` / `borderStyle` / `borderColor` scalars) and `fullWidth`, in React and TSX (`font-family`, `border-color`, `full-width`, …). React `fontWeight` takes a number too (`700`).
+- **A link without its underline:** a link run's `underline: false`; in React, `style={{ textDecoration: "none" }}` on an `<a>`.
+- **New exports.** Public: `UNITPOST_FOOTER_MODES`, `addsUnitpostFooter`, `documentAddsUnitpostFooter`, `documentHasUnsubscribeLink`, `documentLinksToUnsubscribeUrl`, `effectiveUnitpostFooter`, `hasUnsubscribeLink`, `isUnsubscribeToken`, `unitpostFooterProblem`, `prepareRawMarketing`, `unitpostFooterHtml`, `appendUnitpostFooter`, `unitpostFooterText`, `interpolateMarkup`, `attributeQuotesAt`, `templateReadsContactTags`, `templateReadsContactCommerce`. The scanners, editor hints and wording behind the rule (`unsubscribeHints`, `UNSUBSCRIBE_*_TEXT`, `normalizeDocumentHrefs`, `rawMarketingAddsFooter`, …) are workspace-internal and not part of the npm surface.
+
+### Changed
+
+- **A marketing document with `unitpostFooter: "auto"` and a visible Unsubscribe link or button renders without the footer**, in the HTML and the text part (before: the footer was always added). A document without the field renders as before.
+- **The React `render()` leaves out the built-in fallback footer** ("You are receiving this email because you opted in. Unsubscribe.") unless a real `unsubscribe_url` is passed: send its output with `category: "marketing"` and Unitpost adds the workspace footer. Before, the output carried an address-less footer whose unfilled link a raw send read as the email's own. `renderToHtml` is unchanged.
+- **A TSX or React `<Button>` border draws.** `<Button border-color="#ff0000" border-width={2}>` was dropped silently; before `style="background-color:#18181b;border-radius:6px"`, now `…;border:2px solid #ff0000"`.
+- **A Markdown link whose URL has a `*…*` or `_…_` pair keeps its URL.** Before `href="https://x.com/?_gl=1<em>abc</em>_ga"` (text `?gl=1*abc*ga`), now the URL as written.
+- **A `{{variable}}` href written HTML-escaped, percent-encoded or in triple braces is filled** (`&#123;&#123;cta_url&#125;&#125;`, `%7B%7Bcta_url%7D%7D`, `{{{cta_url}}}`); before it shipped as written.
+
+### Fixed
+
+- **Upper- and mixed-case HTML keeps its links.** `sanitizeEmailHtml` matched tag and attribute names as written against lower-case allow-lists, so `<A HREF>` lost its link and `<TABLE><TD><IMG>` was removed with its content. Names now parse lower case, as a browser reads them. The same cause let `HREF="javascript:…"` past the scheme filter; it is removed now.
+- **App links keep their href.** `sms:`, `webcal:`, `whatsapp:`, `facetime:`, `facetime-audio:`, `zoommtg:`, `zoomus:`, `msteams:`, `skype:`, `geo:`, `maps:`, `itms-apps:` and `ftp:` join the allowed schemes, in `sanitizeEmailHtml` and `safeUrl`. `javascript:`, `vbscript:`, `data:` (outside images), `file:` and `blob:` stay blocked.
+- **Outlook conditional blocks are kept.** `<!--[if mso]>…<![endif]-->` (a VML button, a ghost table, Outlook-only CSS) was dropped with every comment, so a button whose HTML twin is `mso-hide:all` showed nothing in Outlook for Windows. A block is kept when everything in it passes the same checks as the rest of the email (allowed tags plus the VML and Office ones, no event handlers, safe URLs, clean CSS) and the kept blocks close every tag they open; otherwise the email sanitizes as before.
+- **Code to Design keeps single-quoted and unquoted inline links** (`htmlToBlocks`).
+- **A legacy Html block's variable inside an attribute is escaped for it.** `href='{{link}}'` with `/women's-sale` rendered `/women`, and `?a=1&copy_id=2` rendered `?a=1©_id=2`. The value's quote and any `&` not starting a complete reference are escaped there (`interpolateMarkup`); values outside attributes go in as before. `upgradeToLogic` leaves such a token without `| raw`, so the upgraded document renders the same.
+
 ## 0.9.0
 
 Publishes when this version reaches `main` (`publish-email.yml`). It includes 0.8.1, which never published. No rendered HTML or plain-text part changes from 0.8.0 for a document without template logic: every golden render is byte-for-byte the same.

@@ -12,6 +12,12 @@
 // Pure: no I/O, no rendering. Every hint names the block it concerns.
 // ---------------------------------------------------------------------------
 
+import {
+  documentHasUnsubscribeLink,
+  effectiveUnitpostFooter,
+  mentionsUnsubscribeToken,
+  unsubscribeHints,
+} from "./unsubscribe-link";
 import { isLogicBlock, logicChildren } from "./logic-blocks";
 import type {
   Block,
@@ -52,6 +58,11 @@ export type DesignHintRule =
   | "background-image-fallback"
   | "markdown-syntax"
   | "footer-in-body"
+  | "unsubscribe-token-as-text"
+  | "unsubscribe-token-in-url"
+  | "unsubscribe-link-not-ours"
+  | "own-unsubscribe-link"
+  | "no-postal-address"
   | "no-preview-text"
   | "variable-heavy"
   | "tight-spacing"
@@ -269,8 +280,13 @@ const GRADIENT_RE = /[a-z-]*gradient\((?:[^()]|\([^()]*\))*\)/iy;
  * Design-quality hints for a Designed email, most severe first. Returns []
  * for a Simple email (it has no layout to lint) and for an empty body.
  */
-export function lintEmailDesign(doc: EmailDocument, opts: { max?: number } = {}): DesignHint[] {
+export function lintEmailDesign(
+  doc: EmailDocument,
+  opts: { max?: number; companyAddress?: string | null } = {},
+): DesignHint[] {
   if (doc.compositionMode === "simple" || doc.blocks.length === 0) return [];
+  // The email's own unsubscribe link takes our footer's place (ADR-0269).
+  const ownLink = effectiveUnitpostFooter(doc) === "own" || documentHasUnsubscribeLink(doc);
   const out: DesignHint[] = [];
   const add = (
     rule: DesignHintRule,
@@ -506,16 +522,30 @@ export function lintEmailDesign(doc: EmailDocument, opts: { max?: number } = {})
         `Markdown syntax in "${t.slice(0, 40)}" shows literally in email; use <strong>, <a href> or a <List>.`,
         id,
       );
-    if (doc.category === "marketing" && FOOTER_COPY.test(t)) {
+    // Footer copy with no link to {{unsubscribe_url}}: ours is added under it
+    // (ADR-0269). With the link, the email's own footer replaces ours.
+    if (
+      doc.category === "marketing" &&
+      !ownLink &&
+      FOOTER_COPY.test(t) &&
+      !mentionsUnsubscribeToken(t)
+    ) {
       add(
         "footer-in-body",
         "fix",
-        "The body has unsubscribe / preferences copy; marketing emails get the managed footer at send, so remove it here.",
+        "The body has footer copy but no link to {{unsubscribe_url}}, so the Unitpost footer is added under it. Point its Unsubscribe link to {{unsubscribe_url}} to use your footer instead, or remove the copy.",
         id,
       );
     }
   }
 
+  // The unsubscribe-link warnings (unsubscribe-link.ts), the same words the
+  // editor's footer zone shows. They never block a save or a send.
+  for (const h of unsubscribeHints(doc, { companyAddress: opts.companyAddress })) {
+    const severity =
+      h.rule === "no-postal-address" || h.rule === "footer-in-body" ? "check" : "fix";
+    add(h.rule, severity, h.message, h.blockId);
+  }
   walkBlocks(doc, visit, containers);
   for (const h of layoutHints(doc)) add(h.rule, h.severity, h.message, h.blockId);
 

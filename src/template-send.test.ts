@@ -9,6 +9,8 @@ import {
   buildTemplateData,
   flattenTemplateVariables,
   renderTemplateForSend,
+  templateReadsContactCommerce,
+  templateReadsContactTags,
 } from "./template-send";
 import { renderToText } from "./text";
 import { interpolate } from "./util";
@@ -168,7 +170,7 @@ test("v2 data: send data can't set the recipient's contact.* unless the template
   assert.equal(native["contact.first_name"], undefined);
   assert.equal(native["contact.email"], undefined);
   assert.equal(native["contact.plan"], undefined);
-  assert.deepEqual(native.contact, recipient);
+  assert.deepEqual(native.contact, { ...recipient, tags: [] });
   // A v1 upgrade declares {{contact.plan}} the caller's input: it keeps
   // reading the caller's value, nested or dotted.
   const upgraded = buildTemplateData({
@@ -245,8 +247,119 @@ test("v2 data: caller values win, then the contact (bare and under contact.), th
   assert.equal(data.plan, "Pro");
   assert.equal(data.city, "Paris");
   assert.deepEqual(data.order, { id: 1 });
-  assert.deepEqual(data.contact, { first_name: "Ada", nickname: "contact", plan_name: "Pro" });
+  assert.deepEqual(data.contact, {
+    first_name: "Ada",
+    nickname: "contact",
+    plan_name: "Pro",
+    tags: [],
+  });
   assert.equal("empty" in data, false);
+});
+
+test("v2 data: contact.tags is the recipient's tag list, only under contact, and a grandfathered field keeps its value", () => {
+  const doc = { variables: [] };
+  const tagged = buildTemplateData({
+    doc,
+    contact: { first_name: "Ada" },
+    contactTags: ["VIP", "Wholesale"],
+  });
+  assert.deepEqual((tagged.contact as Record<string, unknown>).tags, ["VIP", "Wholesale"]);
+  // A bare {{ tags }} never becomes the list.
+  assert.equal("tags" in tagged, false);
+  // Not loaded (a preview, a stateless send): an empty list, never missing data.
+  const none = buildTemplateData({ doc, contact: {} });
+  assert.deepEqual((none.contact as Record<string, unknown>).tags, []);
+  // A workspace with a custom field `tags` (before its conversion) keeps it, bare and under contact.
+  const legacy = buildTemplateData({ doc, contact: { tags: "a,b" }, contactTags: ["VIP"] });
+  assert.equal(legacy.tags, "a,b");
+  assert.equal((legacy.contact as Record<string, unknown>).tags, "a,b");
+});
+
+test("templateReadsContactTags: a v2 template naming contact.tags, in the body or the subject", () => {
+  const v2 = (text: string) =>
+    ({ language: "v2", blocks: [{ type: "text", content: text }], variables: [] }) as never;
+  assert.equal(
+    templateReadsContactTags(v2("{% for t in contact.tags %}{{ t }}{% endfor %}")),
+    true,
+  );
+  assert.equal(
+    templateReadsContactTags(v2("Hi {{ first_name }}"), "Your {{ contact.tags | join }}"),
+    true,
+  );
+  assert.equal(templateReadsContactTags(v2("Hi {{ first_name }}")), false);
+});
+
+test("v2 data: contact.commerce is the recipient's shopping totals, and a grandfathered field keeps its value", () => {
+  const doc = { variables: [] };
+  const commerce = { orders_count: 3, net_spent: 120.5, currency: "USD" };
+  const data = buildTemplateData({
+    doc,
+    contact: { first_name: "Ada" },
+    contactCommerce: commerce,
+  });
+  assert.deepEqual((data.contact as Record<string, unknown>).commerce, commerce);
+  // Only under contact: a bare {{ commerce }} is never the block.
+  assert.equal("commerce" in data, false);
+  // Not loaded: no block (the send paths load it whenever the template reads it).
+  const none = buildTemplateData({ doc, contact: {} });
+  assert.equal("commerce" in (none.contact as Record<string, unknown>), false);
+  // A custom field named `commerce` from before the name was reserved wins.
+  const legacy = buildTemplateData({
+    doc,
+    contact: { commerce: "b2b" },
+    contactCommerce: commerce,
+  });
+  assert.equal((legacy.contact as Record<string, unknown>).commerce, "b2b");
+});
+
+test("v2 send: contact.commerce renders, and a contact with no orders renders zeros, not missing data", () => {
+  const doc = parseDocument({
+    version: 1,
+    category: "marketing",
+    from: "",
+    previewText: "",
+    theme: {},
+    variables: [],
+    language: "v2",
+    blocks: [
+      {
+        type: "text",
+        id: "t",
+        text: "{{ contact.commerce.orders_count }} orders, {{ contact.commerce.net_spent | money: contact.commerce.currency }}{% if contact.commerce.orders_count > 2 %} VIP{% endif %}",
+      },
+    ],
+  });
+  const render = (contactCommerce: Record<string, unknown>) =>
+    renderTemplateForSend({
+      doc,
+      subject: "{{ contact.commerce.orders_count }} orders",
+      provided: {},
+      contact: { email: "ada@example.com" },
+      contactCommerce,
+      html: {},
+      text: {},
+    });
+  const buyer = render({ orders_count: 3, net_spent: 120.5, currency: "EUR", last_order_at: null });
+  assert.equal(buyer.outcome, "rendered");
+  assert.equal(buyer.subject, "3 orders");
+  assert.match(buyer.text ?? "", /3 orders, €120\.50 VIP/);
+  const none = render({ orders_count: 0, net_spent: 0, currency: null, last_order_at: null });
+  assert.equal(none.outcome, "rendered");
+  assert.match(none.text ?? "", /0 orders, \$0\.00(?! VIP)/);
+});
+
+test("templateReadsContactCommerce: a v2 template naming contact.commerce, in the body or the subject", () => {
+  const v2 = (text: string) =>
+    ({ language: "v2", blocks: [{ type: "text", content: text }], variables: [] }) as never;
+  assert.equal(templateReadsContactCommerce(v2("{{ contact.commerce.net_spent }}")), true);
+  assert.equal(
+    templateReadsContactCommerce(
+      v2("Hi"),
+      "{% if contact.commerce.orders_count > 0 %}Again{% endif %}",
+    ),
+    true,
+  );
+  assert.equal(templateReadsContactCommerce(v2("Hi {{ commerce_note }}")), false);
 });
 
 test("v2 send: missing data, skip and errors come back as outcomes with paths", () => {

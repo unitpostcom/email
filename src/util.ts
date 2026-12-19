@@ -39,6 +39,129 @@ export function interpolate(input: string, variables: Record<string, string> = {
   });
 }
 
+// A variable value placed inside a quoted attribute value, written so the
+// attribute holds exactly the value: the quote that would end it, and an `&`
+// a parser would read as a character reference (`&copy_id=2` is "©_id=2"),
+// are escaped. An `&` already starting a complete reference (`&amp;`, `&#38;`)
+// is left alone, so a value someone escaped by hand reads as it did.
+// Unquoted values also escape what ends them (whitespace, `>`).
+const BARE_AMP_RE = /&(?!#\d{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]{0,31};)/g;
+function attributeValue(value: string, quote: '"' | "'" | ""): string {
+  const v = value.replace(BARE_AMP_RE, "&amp;");
+  if (quote === '"') return v.replace(/"/g, "&quot;");
+  if (quote === "'") return v.replace(/'/g, "&#39;");
+  return v.replace(/[\t\n\f\r ]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/>/g, "&gt;");
+}
+
+// The attribute-value quote each offset of `markup` sits in: '"', "'", ""
+// (unquoted) or null (outside any attribute value: text, tag names,
+// <style>/<script> content). One pass, read the way an HTML parser reads a
+// tag: a quote opens a value only after `=`. Comments are read through, so a
+// VML button inside `<!--[if mso]>` gets the same treatment.
+export type AttrQuote = '"' | "'" | "" | null;
+const TAG_START_RE = /^<(\/?)([A-Za-z][\w:.-]{0,63})/;
+const RAW_CLOSE_RE: Record<string, RegExp> = { style: /<\/style/gi, script: /<\/script/gi };
+export function attributeQuotesAt(
+  markup: string,
+  offsets: ReadonlySet<number>,
+): Map<number, AttrQuote> {
+  const out = new Map<number, AttrQuote>();
+  let mode: "text" | "tag" | "eq" | "dq" | "sq" | "unq" | "raw" = "text";
+  let raw = "";
+  const afterTag = () => (raw ? "raw" : "text");
+  for (let i = 0; i < markup.length; i++) {
+    if (offsets.has(i)) {
+      out.set(
+        i,
+        mode === "dq" ? '"' : mode === "sq" ? "'" : mode === "unq" || mode === "eq" ? "" : null,
+      );
+    }
+    const c = markup[i]!;
+    switch (mode) {
+      case "text":
+        if (c === "<") {
+          const m = TAG_START_RE.exec(markup.slice(i, i + 66));
+          if (m) {
+            mode = "tag";
+            raw = !m[1] && m[2]!.toLowerCase() in RAW_CLOSE_RE ? m[2]!.toLowerCase() : "";
+            i += m[0].length - 1;
+          }
+        }
+        break;
+      case "tag":
+        if (c === ">") mode = afterTag();
+        else if (c === "=") mode = "eq";
+        break;
+      case "eq":
+        if (c === '"') mode = "dq";
+        else if (c === "'") mode = "sq";
+        else if (c === ">") mode = afterTag();
+        else if (!/\s/.test(c)) mode = "unq";
+        break;
+      case "dq":
+        if (c === '"') mode = "tag";
+        break;
+      case "sq":
+        if (c === "'") mode = "tag";
+        break;
+      case "unq":
+        if (c === ">") mode = afterTag();
+        else if (/\s/.test(c)) mode = "tag";
+        break;
+      case "raw": {
+        const re = RAW_CLOSE_RE[raw]!;
+        re.lastIndex = i;
+        const close = re.exec(markup);
+        i = close ? close.index - 1 : markup.length;
+        mode = "text";
+        raw = "";
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+// interpolate for HTML the author wrote (an HTML block in a legacy template):
+// a value inside an attribute is escaped for it (link-safety audit A5,
+// 2026-12-15: `href='{{link}}'` with `/women's-sale` sent `/women`, and
+// `?a=1&copy_id=2` sent `?a=1©_id=2`). Values elsewhere go in as before, so
+// a template that inserts HTML through a variable keeps working.
+// Which quote each token of a markup string sits in depends on the markup
+// alone, never on the values: a campaign fills one HTML block per recipient
+// (twice: HTML and text part), so the walk runs once per block, not per
+// recipient (promotion audit F6-5). A few recent strings are kept.
+const MARKUP_QUOTES_MAX = 8;
+const markupQuotes = new Map<string, Map<number, AttrQuote>>();
+function tokenQuotes(input: string, token: RegExp): Map<number, AttrQuote> {
+  const hit = markupQuotes.get(input);
+  if (hit) {
+    // Most recent last, so the oldest is the one dropped.
+    markupQuotes.delete(input);
+    markupQuotes.set(input, hit);
+    return hit;
+  }
+  const offsets = new Set<number>();
+  for (const m of input.matchAll(token)) offsets.add(m.index);
+  const quotes = attributeQuotesAt(input, offsets);
+  markupQuotes.set(input, quotes);
+  if (markupQuotes.size > MARKUP_QUOTES_MAX)
+    markupQuotes.delete(markupQuotes.keys().next().value as string);
+  return quotes;
+}
+
+export function interpolateMarkup(input: string, variables: Record<string, string> = {}): string {
+  if (!input.includes("{{")) return input;
+  const TOKEN = /\{\{\s*([\w.]+)\s*\}\}/g;
+  const quotes = tokenQuotes(input, TOKEN);
+  return input.replace(TOKEN, (match, key: string, offset: number) => {
+    if (!Object.prototype.hasOwnProperty.call(variables, key)) return match;
+    const value = variables[key]!;
+    const quote = quotes.get(offset) ?? null;
+    return quote === null ? value : attributeValue(value, quote);
+  });
+}
+
 // Render text content: interpolate variables, then escape. Order matters —
 // interpolate first so injected values are also escaped (no HTML injection via
 // variable values).
@@ -125,13 +248,14 @@ export type OutputPart = "html" | "text";
 // A Loop block's list (schema.ts LoopBlock).
 export type LoopSpec = { each: string; as: string; max?: number };
 
-// Each method is exactly the call the renderers made before v2, so a legacy
-// template renders byte for byte as it did.
+// Each method is the call the renderers made before v2, so a legacy template
+// renders as it did; one exception: a value inside an attribute of an HTML
+// block is escaped for it (interpolateMarkup, A5).
 export function legacyFill(vars: Record<string, string> = {}): Fill {
   return {
     text: (s) => interpolate(s, vars),
     html: (s) => renderText(s, vars),
-    markup: (s) => interpolate(s, vars),
+    markup: (s) => interpolateMarkup(s, vars),
   };
 }
 
@@ -174,6 +298,8 @@ export function renderInlineRuns(
           "background-color": m.background,
           "font-family": m.fontFamily,
           "font-size": m.fontSize ? `${m.fontSize}px` : undefined,
+          // Mail clients underline a link; `underline: false` turns it off.
+          "text-decoration": m.underline === false ? "none" : undefined,
         });
         const cls = linkClass && !m.color && !ownSurface ? ` class="${linkClass}"` : "";
         html = `<a href="${href}" target="_blank"${cls}${

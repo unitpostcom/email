@@ -173,6 +173,20 @@ export function toDate(v: unknown, ctx: Pick<FilterContext, "now">): Date | null
   return null;
 }
 
+/**
+ * A calendar day rather than an instant (D-11, dates audit 2026-12-19): a
+ * bare ISO day ("2026-09-26"), or a Date contact field's day as it is stored
+ * ("2026-09-26T00:00:00.000Z": a Date field keeps a day at midnight UTC,
+ * which wait-until reads the same way). A day has no zone, so it prints as
+ * that day in every zone; in New York, midnight UTC would print the day
+ * before. An instant, even one at midnight written another way ("…T00:00:00Z",
+ * "+00:00"), keeps its zone.
+ */
+const CALENDAR_DAY_TEXT = /^\d{4}-\d{2}-\d{2}(?:T00:00:00\.000Z)?$/;
+function isCalendarDay(v: unknown): boolean {
+  return typeof v === "string" && CALENDAR_DAY_TEXT.test(v.trim());
+}
+
 const DATE_PRESETS: Record<string, Intl.DateTimeFormatOptions> = {
   short: { dateStyle: "short" },
   medium: { dateStyle: "medium" },
@@ -1295,7 +1309,7 @@ const FILTER_LIST: FilterSpec[] = [
     name: "date",
     group: "dates",
     summary:
-      'Format a date: a style (short, medium, long, full, datetime, time) or strftime codes like "%b %-d, %Y". In UTC unless a time zone is named.',
+      'Format a date: a style (short, medium, long, full, datetime, time) or strftime codes like "%b %-d, %Y". In UTC unless a time zone is named. A day with no time (2026-09-26, or a Date field\'s value) prints as that day in every zone.',
     example: {
       template: '{{ order.created_at | date: "%b %-d, %Y" }}',
       data: { order: { created_at: "2026-12-08T10:00:00Z" } },
@@ -1346,7 +1360,8 @@ const FILTER_LIST: FilterSpec[] = [
           `The format is ${format.length} characters; it can be ${LIMITS.maxDateFormatChars} at most.`,
         );
       }
-      return formatDate(d, format, locale, timeZone);
+      // A day is the same day everywhere: the zone is still checked, not used.
+      return formatDate(d, format, locale, isCalendarDay(v) ? "UTC" : timeZone);
     },
   },
   {
@@ -1398,7 +1413,8 @@ const FILTER_LIST: FilterSpec[] = [
 ];
 
 // Whole calendar days from today to a date, each read as a day in the zone:
-// 23:30 tonight is still today, 00:10 tomorrow is 1 day away.
+// 23:30 tonight is still today, 00:10 tomorrow is 1 day away. A date that is
+// a day (isCalendarDay) is that day, never shifted into the zone.
 function calendarDaysFromToday(
   v: unknown,
   named: Record<string, unknown>,
@@ -1423,7 +1439,9 @@ function calendarDaysFromToday(
     const p = Object.fromEntries(format.formatToParts(date).map((x) => [x.type, x.value]));
     return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day)) / 86_400_000;
   };
-  return dayNumber(d) - dayNumber(ctx.now);
+  // A calendar day is that day in every zone (isCalendarDay); today is the zone's.
+  const target = isCalendarDay(v) ? Math.floor(d.getTime() / 86_400_000) : dayNumber(d);
+  return target - dayNumber(ctx.now);
 }
 
 // Sort by each item's key (the item, or its field). Each key and its number

@@ -5,6 +5,7 @@
 // renderer's own scans (collectVariables) can use it.
 
 import { usesTemplateLogic } from "./fill";
+import { normalizeDocumentHrefs } from "./unsubscribe-link";
 import { isLogicBlock, logicChildren } from "./logic-blocks";
 import type {
   Block,
@@ -59,7 +60,9 @@ export function checkDocumentLogic(
   options: CheckOptions = {},
 ): DocumentLogicCheck {
   try {
-    return checkDocument(doc, options);
+    // A link typed as `{{{unsubscribe_url}}}`, percent-encoded or escaped is
+    // read as the plain `{{…}}` the render uses (normalizeDocumentHrefs).
+    return checkDocument(normalizeDocumentHrefs(doc), options);
   } catch (err) {
     const known = rangeErrorAsTemplateError(err);
     if (!known) throw err;

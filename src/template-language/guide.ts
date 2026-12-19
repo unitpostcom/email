@@ -45,7 +45,7 @@ function rules(): string[] {
     "A printed value the data doesn't have fails the send with its path, unless it's inside a condition that tests it or has a fallback: {{ first_name | default: \"there\" }}.",
     "null prints nothing; an empty list renders nothing (or the loop's {% else %}).",
     `Loops: ${LIMITS.maxItemsPerLoop} items each at most, ${LIMITS.maxIterations} iterations per message, ${LIMITS.maxLoopNesting} levels deep.`,
-    `Data: ${LIMITS.maxDataBytes / 1024} KB per message. Rendering: ${LIMITS.maxRenderMs} ms per message.`,
+    `Data with lists or objects: ${LIMITS.maxSendDataBytes / 1024} KB per message, ${LIMITS.maxSendDataDepth} levels deep. Rendering: ${LIMITS.maxRenderMs} ms per message.`,
     "Not supported: assign, capture, include, render, cycle, tablerow. Use filters, a Condition or Loop block, or a Component.",
   ];
 }

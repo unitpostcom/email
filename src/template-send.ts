@@ -66,12 +66,25 @@ const own = (o: Record<string, unknown>, key: string): unknown =>
  * it replaced every recipient's real value (verifier on #1955). It fills that
  * path only: a bare `{{ x }}` has its own fallback, as in v1, where a
  * `contact.x` default never filled `{{x}}`.
+ *
+ * `contactTags` (M6-R7): the recipient's tag names, read as the list
+ * `{{ contact.tags }}` (a Loop, `contains` in a condition, `join`). Only
+ * under `contact`: a bare `{{ tags }}` stays what it was. A contact with a
+ * grandfathered custom field `tags` keeps that value there until the field
+ * is converted, so no template changes under a workspace that had one.
+ *
+ * `contactCommerce` (M5-R16): the recipient's shopping totals, read-only, as
+ * `{{ contact.commerce.net_spent }}` and the rest of the API's `commerce`
+ * block (every store together). Only under `contact`, and like `tags` a
+ * grandfathered custom field `commerce` keeps its value there.
  */
 export function buildTemplateData(input: {
   doc: Pick<EmailDocument, "variables">;
   provided?: Record<string, unknown>;
   contact?: ContactData;
   defaults?: Record<string, string | number>;
+  contactTags?: readonly string[];
+  contactCommerce?: Readonly<Record<string, unknown>>;
 }): Record<string, unknown> {
   const contact: Record<string, string | number> = {};
   for (const [k, v] of Object.entries(input.contact ?? {})) {
@@ -151,7 +164,14 @@ export function buildTemplateData(input: {
     put(data, k, v);
   }
   // Spread defines own properties, so a "__proto__" field stays a field.
-  put(data, "contact", { ...contact, ...contactFallbacks });
+  const contactRecord: Record<string, unknown> = { ...contact, ...contactFallbacks };
+  if (own(contactRecord, "tags") === undefined) {
+    put(contactRecord, "tags", [...(input.contactTags ?? [])]);
+  }
+  if (input.contactCommerce && own(contactRecord, "commerce") === undefined) {
+    put(contactRecord, "commerce", { ...input.contactCommerce });
+  }
+  put(data, "contact", contactRecord);
   const callerContact = provided.contact;
   if (callerContact !== null && typeof callerContact === "object") {
     for (const [k, v] of dottedLeaves("contact", callerContact)) {
@@ -255,6 +275,10 @@ export function renderTemplateForSend(input: {
   // template.variables (any JSON), branding and system values. They win.
   provided?: Record<string, unknown>;
   contact?: ContactData;
+  /** The recipient's tag names, for `{{ contact.tags }}` (buildTemplateData). */
+  contactTags?: readonly string[];
+  /** The recipient's shopping totals, for `{{ contact.commerce.* }}` (buildTemplateData). */
+  contactCommerce?: Readonly<Record<string, unknown>>;
   defaults?: Record<string, string | number>;
   html: Omit<RenderOptions, "logic">;
   text: Omit<TextRenderOptions, "logic">;
@@ -286,8 +310,7 @@ export function renderTemplateForSend(input: {
     return {
       ...base,
       outcome: "rendered",
-      html: renderToHtml(doc, values, input.html),
-      text: renderToText(doc, values, input.text),
+      ...renderBothParts(doc, values, input.html, input.text),
       subject: interpolate(input.subject, values),
       fromName: input.fromName === undefined ? undefined : interpolate(input.fromName, values),
     };
@@ -298,6 +321,8 @@ export function renderTemplateForSend(input: {
     provided: input.provided,
     contact: input.contact,
     defaults: input.defaults,
+    contactTags: input.contactTags,
+    contactCommerce: input.contactCommerce,
   });
   const render = (limits?: { maxRenderMs: number }) =>
     renderDocumentMessage({
@@ -343,4 +368,49 @@ export function renderTemplateForSend(input: {
     skipReason: result.skipReason,
     language: "v2",
   };
+}
+
+const CONTACT_TAGS_PATH = /\bcontact\.tags\b/;
+
+/**
+ * Whether a v2 template may read the recipient's tags (`contact.tags`), so a
+ * send loads them only for one that does. Over-inclusive on purpose (a
+ * mention anywhere in the document or subject): loading them for nothing
+ * costs one read; missing them would print an empty list.
+ */
+export function templateReadsContactTags(doc: EmailDocument, subject?: string | null): boolean {
+  if (!usesTemplateLogic(doc)) return false;
+  return CONTACT_TAGS_PATH.test(subject ?? "") || CONTACT_TAGS_PATH.test(JSON.stringify(doc));
+}
+
+const CONTACT_COMMERCE_PATH = /\bcontact\.commerce\b/;
+
+/**
+ * Whether a v2 template may read the recipient's shopping totals
+ * (`contact.commerce.*`), so a send loads them only for one that does.
+ * Over-inclusive, as templateReadsContactTags is.
+ */
+export function templateReadsContactCommerce(doc: EmailDocument, subject?: string | null): boolean {
+  if (!usesTemplateLogic(doc)) return false;
+  return (
+    CONTACT_COMMERCE_PATH.test(subject ?? "") || CONTACT_COMMERCE_PATH.test(JSON.stringify(doc))
+  );
+}
+
+// HTML, then text with the HTML's footer decision (ADR-0269).
+function renderBothParts(
+  doc: EmailDocument,
+  values: Record<string, string>,
+  html: RenderOptions,
+  text: TextRenderOptions,
+): { html: string; text: string } {
+  let unitpostFooter: boolean | undefined;
+  const out = renderToHtml(doc, values, {
+    ...html,
+    onUnitpostFooter: (added) => {
+      unitpostFooter = added;
+      html.onUnitpostFooter?.(added);
+    },
+  });
+  return { html: out, text: renderToText(doc, values, { ...text, unitpostFooter }) };
 }

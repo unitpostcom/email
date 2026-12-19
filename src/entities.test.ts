@@ -124,3 +124,17 @@ describe("decoded control characters can't smuggle a script URL (verifier on #10
     }
   });
 });
+
+// Link-safety audit 2026-12-15 (A4): an inline link keeps its href however
+// it is quoted when Code HTML becomes Design blocks.
+test("htmlToBlocks reads single-quoted and unquoted inline hrefs, decoded once", () => {
+  const links = (html: string) =>
+    JSON.stringify(htmlToBlocks(html).blocks).match(/"link":"[^"]*"/g) ?? [];
+  assert.deepEqual(
+    links(`<p>Read <a href='https://acme.com/women&#39;s?a=1&amp;b=2'>this</a> now</p>`),
+    [`"link":"https://acme.com/women's?a=1&b=2"`],
+  );
+  assert.deepEqual(links(`<p>Read <a href=https://acme.com/x?a=1>that</a></p>`), [
+    `"link":"https://acme.com/x?a=1"`,
+  ]);
+});

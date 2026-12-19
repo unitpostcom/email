@@ -1,7 +1,7 @@
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { interpolate, renderText } from "./util";
+import { interpolate, interpolateMarkup, renderText } from "./util";
 
 // ===========================================================================
 // Variable interpolation — render-at-send token substitution (EMAIL_SENDING §2).
@@ -52,4 +52,44 @@ test("renderText interpolates THEN escapes — no HTML injection via a value", (
   const out = renderText("Hi {{name}}", { name: "<script>alert(1)</script>" });
   assert.equal(out.includes("<script>"), false);
   assert.equal(out.includes("&lt;script&gt;"), true);
+});
+
+// Link-safety audit 2026-12-15 (A5): a legacy HTML block's variable inside an
+// attribute value is escaped for it; elsewhere it goes in as before.
+describe("interpolateMarkup", () => {
+  const v = {
+    link: "https://shop.example/women's-sale?q=men's&copy_id=2",
+    quoted: 'https://a.com/a?y="q"',
+    pre: "https://a.com/?a=1&amp;b=2",
+    html: "<b>Bold & 'quoted'</b>",
+  };
+
+  test("single quotes and a would-be entity stay part of the link", () => {
+    assert.equal(
+      interpolateMarkup("<a href='{{link}}'>x</a>", v),
+      "<a href='https://shop.example/women&#39;s-sale?q=men&#39;s&amp;copy_id=2'>x</a>",
+    );
+    assert.equal(
+      interpolateMarkup('<a href="{{quoted}}">x</a>', v),
+      '<a href="https://a.com/a?y=&quot;q&quot;">x</a>',
+    );
+  });
+
+  test("a value escaped by hand, text, CSS and unknown tokens are as before", () => {
+    for (const t of [
+      '<a href="{{pre}}">x</a>',
+      "<p>{{html}}</p>",
+      "<style>a{background:url({{link}})}</style>",
+      '{{missing}} <a href="{{missing}}">',
+    ]) {
+      assert.equal(interpolateMarkup(t, v), interpolate(t, v), t);
+    }
+  });
+
+  test("a VML button inside an Outlook block is escaped like any attribute", () => {
+    assert.equal(
+      interpolateMarkup('<!--[if mso]><v:roundrect href="{{quoted}}"><![endif]-->', v),
+      '<!--[if mso]><v:roundrect href="https://a.com/a?y=&quot;q&quot;"><![endif]-->',
+    );
+  });
 });

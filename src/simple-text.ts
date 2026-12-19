@@ -33,6 +33,7 @@ import {
   type InlineRun,
 } from "./schema";
 import { newBlockId } from "./blocks";
+import { decodeCharacterReferences, escapeCharacterReferences } from "./entities";
 import {
   hasMarkdownLinkStart,
   isLetterOrDash,
@@ -94,7 +95,10 @@ export type SimpleTextResult = {
 // (matchAtRunStarts): the name must end where its run ends. As a global
 // regex it rescanned the run from every position in it (a 20,000-char
 // attribute run took 650 ms).
-const ATTR_RE = /([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/y;
+// An unquoted value runs to whitespace or ">", as in a browser: a "'" inside
+// it is part of it (`href=https://acme.com/women's-sale`), only not its first
+// character, where it would open a quoted value.
+const ATTR_RE = /([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*))/y;
 
 // Real HTML elements (and the @unitpost/email TSX components). A tag-shaped
 // token that is neither — "<your name>" — is ordinary text and stays.
@@ -179,14 +183,12 @@ function marksFromStyle(style: string, warn: Warn): InlineMark {
   return marks;
 }
 
+// Every character reference, in one pass (`&amp;lt;` is the text `&lt;`).
+// It used to know six: `&#x27;` (how React writes "'"), `&apos;` and `&#38;`
+// stayed literal, were escaped again, and `women&#x27;s-sale` linked to
+// `women&` with the rest read as a fragment.
 function unescape(s: string): string {
-  return s
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&");
+  return decodeCharacterReferences(s);
 }
 
 function unsupportedTag(tag: string, warn: Warn) {
@@ -654,13 +656,17 @@ function isBlankLine(b: Block): boolean {
 
 // Only text the parser would read as markup or as an entity is escaped: a tag
 // it knows, an entity it decodes. Everything else stays as written.
+// Every reference unescape now decodes, not only the six it used to know:
+// text that literally holds "&copy;" prints as `&amp;copy;`, or it would parse
+// back as "©" and the read-back would be null (verifier on #2058).
 function escapeSimpleText(s: string): string {
-  return s
-    .replace(/&(?=(?:lt|gt|quot|#39|nbsp|amp);)/g, "&amp;")
-    .replace(/<(?=\/?([a-zA-Z][a-zA-Z0-9]*))/g, (lt, _m, offset: number, whole: string) => {
+  return escapeCharacterReferences(s).replace(
+    /<(?=\/?([a-zA-Z][a-zA-Z0-9]*))/g,
+    (lt, _m, offset: number, whole: string) => {
       const name = /^<\/?([a-zA-Z][a-zA-Z0-9]*)/.exec(whole.slice(offset))?.[1] ?? "";
       return HTML_ELEMENTS.has(name.toLowerCase()) || TSX_COMPONENTS.has(name) ? "&lt;" : lt;
-    });
+    },
+  );
 }
 
 function escapeSimpleAttr(s: string): string {

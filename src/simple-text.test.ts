@@ -531,3 +531,43 @@ test("logic: the text reads back as written and parses to the same email", () =>
   const v1 = parseSimpleText("Hi {{first_name}}\n- one").doc;
   assert.equal(simpleDocumentText(v1), "Hi {{first_name}}\n- one");
 });
+
+test("a link written with any character reference, or unquoted, keeps its apostrophe and ampersand", () => {
+  const linkOf = (line: string) => parseSimpleInline(line).find((r) => r.marks?.link)?.marks?.link;
+  // React writes "'" as &#x27;; &apos; and &#38; are as valid. Only six
+  // references were known, so these stayed literal and the browser read the
+  // "#" as a fragment: `women&#x27;s-sale` went to `women&`.
+  for (const ref of ["&#39;", "&#x27;", "&apos;"]) {
+    assert.equal(
+      linkOf(`<a href="https://acme.com/women${ref}s-sale">Sale</a>`),
+      "https://acme.com/women's-sale",
+    );
+  }
+  assert.equal(
+    linkOf(`<a href="https://acme.com/?a=1&#38;b=2">x</a>`),
+    "https://acme.com/?a=1&b=2",
+  );
+  assert.equal(
+    linkOf(`<a href=https://acme.com/women's-sale>Sale</a>`),
+    "https://acme.com/women's-sale",
+  );
+  assert.deepEqual(parseSimpleInline("Tom &amp;amp; Jerry"), [{ text: "Tom &amp; Jerry" }]);
+});
+
+test("text that literally holds a character reference reads back the same (verifier on #2058)", () => {
+  // Typed as escaped text, so the email shows the reference itself.
+  for (const literal of [
+    "&amp;copy; 2026",
+    "&amp;rarr; next",
+    "it&amp;#x27;s",
+    "&amp;apos;",
+    "&amp;nbsp;",
+  ]) {
+    const { doc } = parseSimpleText(literal);
+    const printed = simpleDocumentText(doc);
+    assert.notEqual(printed, null, literal);
+    assert.equal(renderSimpleHtml(parseSimpleText(printed!).doc), renderSimpleHtml(doc), literal);
+  }
+  // A bare "&" still prints as written.
+  assert.equal(simpleDocumentText(parseSimpleText("Terms & conditions").doc), "Terms & conditions");
+});

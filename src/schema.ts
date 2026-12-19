@@ -270,6 +270,7 @@ export type Border = z.infer<typeof BorderSchema>;
 export const InlineMarkSchema = z.object({
   bold: z.boolean().optional(),
   italic: z.boolean().optional(),
+  // On a link, `false` removes the underline mail clients draw by default.
   underline: z.boolean().optional(),
   strike: z.boolean().optional(),
   // Hyperlink href ({{variables}} allowed). Presence means the run is a link.
@@ -510,6 +511,16 @@ export const ButtonBlockSchema = z.object({
   // match the legacy fixed token so older buttons are unchanged.
   innerPaddingX: pxInt().default(COMPONENT_DEFAULTS.button.innerPaddingX),
   innerPaddingY: pxInt().default(COMPONENT_DEFAULTS.button.innerPaddingY),
+  // Optional look (owner 2026-12-18: a button, the unsubscribe one included,
+  // fits any design). Absent = the historical look, byte-identical output:
+  // the theme font, STYLE_TOKENS' size and weight, no stroke, auto width.
+  fontFamily: z.string().optional(),
+  fontSize: pxIntPositive().optional(),
+  fontWeight: z.union([z.string(), z.number()]).transform(String).optional(),
+  // A stroke around the pill (width/style/color; `radius` is borderRadius).
+  border: BorderSchema.optional(),
+  // Fill the content width instead of hugging the label.
+  fullWidth: z.boolean().optional(),
   marginBottom: pxInt().default(COMPONENT_DEFAULTS.button.marginBottom),
   margin: BoxSpacingSchema.optional(),
   padding: BoxSpacingSchema.optional(),
@@ -1087,10 +1098,11 @@ export type Variable = z.infer<typeof VariableSchema>;
 //   - transactional: 1:1 system mail (receipts, OTP, password reset). No
 //     unsubscribe legally required.
 //   - marketing: bulk/promotional. Requires an unsubscribe mechanism + sender
-//     postal address (CAN-SPAM / GDPR). The send path appends the workspace's
-//     marketing footer (with the unsubscribe link) to marketing mail; the
-//     renderer itself checks neither, and the postal address is an open
-//     decision (campaign-send safety M-10).
+//     postal address (CAN-SPAM / GDPR). The renderer appends the workspace's
+//     marketing footer (with the unsubscribe link) to marketing mail unless
+//     the email links to {{unsubscribe_url}} itself (ADR-0269, the
+//     `unitpostFooter` setting below). A postal address is a warning, never
+//     enforced.
 export const TEMPLATE_CATEGORIES = ["transactional", "marketing"] as const;
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
@@ -1117,6 +1129,16 @@ export const EmailDocumentSchema = z.object({
   // Injected as a hidden preheader span at the top of the body.
   previewText: z.string().default(""),
   category: z.enum(TEMPLATE_CATEGORIES).default("transactional"),
+  // Marketing only: when the Unitpost footer is added (ADR-0269, owner
+  // 2026-12-18). "auto": unless the email has one of our Unsubscribe links
+  // (a link/button block or text link to {{unsubscribe_url}}) a reader sees.
+  // "always": ours too. "own": never ours; the email links to
+  // {{unsubscribe_url}} itself (an API save without that link is a 422).
+  // Optional with no default, so a document saved before the setting parses
+  // and prints unchanged; absent reads as yesterday's rule
+  // (effectiveUnitpostFooter in unsubscribe-link.ts). Every save from
+  // Unitpost writes it.
+  unitpostFooter: z.enum(["auto", "always", "own"]).optional(),
   // Per-template defaults for engagement tracking, split into independent
   // open and click flags. Optional: when unset, send-time
   // resolution falls back to the category default (marketing on, transactional

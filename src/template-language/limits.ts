@@ -20,8 +20,16 @@ export const LIMITS = {
   // it reads, and each part of a path of more than 8 parts (evaluate.ts,
   // CLOCK_EVERY_STEPS). The clock is read every 256 steps.
   maxSteps: 250_000,
-  // The JSON data one message is rendered with.
+  // The JSON data one message is rendered with, the contact included: a
+  // backstop. Callers meet the lower send limits below first.
   maxDataBytes: 256 * 1024,
+  // Send data that holds a list or an object (`template.variables`, sample
+  // data, an automation mapping of a whole list or object): its size and how
+  // deep a value nests. The API checks these (apps/web template-data-schema,
+  // DYNAMIC_TEMPLATES.md §6 Q6); data of only text and numbers keeps its
+  // older per-value checks.
+  maxSendDataBytes: 100 * 1024,
+  maxSendDataDepth: 8,
   // One rendered part (subject, HTML, text, SMS body).
   maxOutputBytes: 1024 * 1024,
   // Gmail clips messages over 102 KB; warn before that.

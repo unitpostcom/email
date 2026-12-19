@@ -1,6 +1,7 @@
 import { POWERED_BY_SENTINEL, POWERED_BY_TEXT } from "./brand-mark";
 import sanitizeHtml from "sanitize-html";
 import {
+  EmailDocumentSchema,
   normalizeMarketingFooterFragment,
   type Block,
   type ComponentFragment,
@@ -12,8 +13,21 @@ import {
   type ColumnChild,
 } from "./schema";
 import { replaceListMarkers, replaceMarkdownLinks } from "./linear-scans";
+import { editOutsideUrls } from "./markdown-urls";
 import { safeUrl, sanitizeEmailHtml } from "./sanitize";
 import { interpolate, legacyFill, type Fill } from "./util";
+import { appendUnitpostFooter, renderToHtml } from "./render";
+import {
+  documentMentionsUnsubscribeToken,
+  effectiveUnitpostFooter,
+  rawMarketingAddsFooter,
+  unsubscribeTokenPattern,
+  normalizeDocumentHrefs,
+  type UnitpostFooterMode,
+  normalizeVariableHrefs,
+  resolvedUnsubscribeUrl,
+  textHasPostalAddress,
+} from "./unsubscribe-link";
 import { documentFill, type TemplateLogic } from "./fill";
 import { expandLogic, isLogicBlock, TEXT_METER } from "./logic-blocks";
 
@@ -32,6 +46,10 @@ export type TextRenderOptions = {
   links?: TextLinks;
   // Template language v2: the message's session (RenderOptions.logic).
   logic?: TemplateLogic;
+  // Whether the HTML part got the Unitpost footer (RenderOptions.
+  // onUnitpostFooter), so both parts agree. Omitted: decided here the same
+  // way, from the body rendered without a logic session.
+  unitpostFooter?: boolean;
 };
 
 export type TextLinks = boolean | "action";
@@ -180,21 +198,27 @@ function inlineRunsToText(runs: InlineRun[], fill: Fill, links: TextLinks): stri
 }
 
 function markdownToText(markdown: string, links: TextLinks): string {
-  // Links, bullets and numbers are scans (linear-scans.ts), in the order the
-  // regexes ran: /\[([^\]]+)\]\(([^)\s]+)\)/g, then the headings, then
-  // /^\s*[-*+]\s+/gm and /^\s*(\d+)\.\s+/gm. Those three rescanned a run of
-  // "[" or of blank lines from every position in it.
-  const linked = replaceMarkdownLinks(markdown, (text, href) =>
-    links === true ? `${text} (${href})` : text,
-  );
-  const unheaded = linked.replace(/^\s{0,3}#{1,6}\s+/gm, "");
-  const bulleted = replaceListMarkers(unheaded, "bullet", () => "• ");
-  const numbered = replaceListMarkers(bulleted, "numbered", (n) => `${n}. `);
+  // Links, bullets and numbers are scans (linear-scans.ts); the link scan
+  // keeps balanced parentheses in an href. The heading, emphasis and code
+  // regexes run with every URL masked (markdown-urls.ts): `_…_` used to strip
+  // the underscores out of `utm_source=email&utm_medium=newsletter`.
   return cleanLines(
-    numbered
-      .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, "$1$2")
-      .replace(/\*([^*]+)\*|_([^_]+)_/g, "$1$2")
-      .replace(/`([^`]+)`/g, "$1"),
+    editOutsideUrls(
+      markdown,
+      (s, keep) =>
+        replaceMarkdownLinks(s, (text, href) =>
+          links === true ? `${text} (${keep(href)})` : text,
+        ),
+      (linked) => {
+        const unheaded = linked.replace(/^\s{0,3}#{1,6}\s+/gm, "");
+        const bulleted = replaceListMarkers(unheaded, "bullet", () => "• ");
+        const numbered = replaceListMarkers(bulleted, "numbered", (n) => `${n}. `);
+        return numbered
+          .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, "$1$2")
+          .replace(/\*([^*]+)\*|_([^_]+)_/g, "$1$2")
+          .replace(/`([^`]+)`/g, "$1");
+      },
+    ),
   );
 }
 
@@ -248,7 +272,7 @@ function leafToText(block: LeafBlock, fill: Fill, links: TextLinks): string {
     case "code":
       return fill.text(block.code);
     case "html":
-      return htmlToPlainText(fill.markup(block.html));
+      return htmlToPlainText(fill.markup(normalizeVariableHrefs(block.html)));
   }
 }
 
@@ -313,14 +337,26 @@ function fragmentToText(fragment: ComponentFragment, vars: Vars): string[] {
  * the HTML renderer.
  */
 export function renderToText(
-  doc: EmailDocument,
+  rawDoc: EmailDocument,
   variables: Vars = {},
   options: TextRenderOptions = {},
 ): string {
+  const doc = normalizeDocumentHrefs(rawDoc);
   const simple = doc.compositionMode === "simple";
   const links = options.links ?? true;
   const fill = documentFill(doc, variables, options);
   const parts = doc.blocks.flatMap((block) => nodeToParts(block, fill, links, simple));
+  // ADR-0269: the HTML's decision. When the email's own link replaces our
+  // footer, the text part still carries the URL: one "Unsubscribe: <url>"
+  // line when the body text doesn't print it already.
+  const marketing = doc.category === "marketing";
+  const addFooter =
+    marketing && (options.unitpostFooter ?? textAddsFooter(doc, variables, options));
+  if (marketing && !addFooter) {
+    const url = resolvedUnsubscribeUrl(variables, options.footerVars);
+    const safe = url ? safeUrl(url).trim() : "";
+    if (safe && !parts.some((p) => p.includes(safe))) parts.push(`Unsubscribe: ${safe}`);
+  }
 
   if (simple) {
     // Simple: the footer is ONE line, mirroring the HTML fragment's single
@@ -332,7 +368,7 @@ export function renderToText(
       ...(options.footerVars ?? {}),
     };
     const pieces: string[] = [];
-    if (doc.category === "marketing") {
+    if (addFooter) {
       const who = [
         interpolate("{{company_name}}", fv).trim(),
         interpolate("{{company_address}}", fv).trim(),
@@ -349,7 +385,7 @@ export function renderToText(
     return cleanLines(parts.filter(Boolean).join("\n\n"));
   }
 
-  if (doc.category === "marketing") {
+  if (addFooter) {
     const footerVars: Vars = {
       company_name: "",
       company_address: "",
@@ -376,4 +412,155 @@ export function renderToText(
   }
 
   return cleanLines(parts.filter(Boolean).join("\n\n"));
+}
+
+// The footer decision for a text part rendered on its own (no HTML decision
+// handed over): the same rule, on the body rendered without a logic session.
+function textAddsFooter(doc: EmailDocument, variables: Vars, options: TextRenderOptions): boolean {
+  const mode = effectiveUnitpostFooter(doc);
+  if (mode === "always") return true;
+  if (mode === "auto" && !documentMentionsUnsubscribeToken(doc)) return true;
+  let added = true;
+  renderToHtml(doc, variables, {
+    footerVars: options.footerVars,
+    onUnitpostFooter: (a) => {
+      added = a;
+    },
+  });
+  return added;
+}
+
+/** The Unitpost footer's text, on its own (a raw-HTML marketing send's text part, ADR-0269). */
+export function unitpostFooterText(options: {
+  marketingFooter?: ComponentFragment;
+  footerVars?: Record<string, string>;
+}): string {
+  return renderToText(
+    EmailDocumentSchema.parse({ category: "marketing", unitpostFooter: "always" }),
+    {},
+    {
+      marketingFooter: options.marketingFooter,
+      footerVars: options.footerVars,
+      unitpostFooter: true,
+    },
+  );
+}
+
+/**
+ * A raw-HTML marketing send (ADR-0269): {{unsubscribe_url}} filled with the
+ * recipient's link in both parts, our footer under the HTML unless the
+ * caller chose `own` and the HTML links to it (rawMarketingAddsFooter: raw
+ * HTML is never judged for visibility), and the text part carrying the link
+ * once.
+ */
+export function prepareRawMarketing(input: {
+  html?: string;
+  text?: string;
+  unsubscribeUrl: string;
+  marketingFooter?: ComponentFragment;
+  footerVars?: Record<string, string>;
+  /** The send's `unitpost_footer`: only `own` drops our footer (rawMarketingAddsFooter). */
+  unitpostFooter?: UnitpostFooterMode;
+}): { html?: string; text?: string; footerAdded: boolean } {
+  const url = input.unsubscribeUrl;
+  const token = unsubscribeTokenPattern();
+  const footerVars = { ...(input.footerVars ?? {}), unsubscribe_url: url };
+  // A link written as entities, percent-encoded or in triple braces fills
+  // like the plain one (normalizeVariableHrefs).
+  const html = input.html
+    ? normalizeVariableHrefs(input.html).replace(token, escapeAttr(url))
+    : input.html;
+  const footerAdded = rawMarketingAddsFooter(html, input.unitpostFooter, url);
+  const outHtml =
+    html && footerAdded
+      ? appendUnitpostFooter(html, { marketingFooter: input.marketingFooter, footerVars })
+      : html;
+  let text = input.text?.replace(token, url);
+  if (text !== undefined) {
+    const tail = rawMarketingTextTail(text, {
+      url,
+      footerAdded,
+      mode: input.unitpostFooter,
+      marketingFooter: input.marketingFooter,
+      footerVars,
+    });
+    if (tail) text = `${text.trimEnd()}\n\n${tail}`;
+  }
+  return { html: outHtml, text, footerAdded };
+}
+
+/**
+ * What a raw marketing send's own text part gets appended (ADR-0269: the text
+ * follows the HTML's footer decision). Core E2E 2026-12-18, F2: a text that
+ * already printed the unsubscribe link used to get nothing at all, so a
+ * text-only send had no postal address anywhere, even under `always`.
+ *
+ *   - no unsubscribe link in the text: our footer when the HTML gets it,
+ *     otherwise the one "Unsubscribe: <url>" line;
+ *   - the text has the link, and our footer is added:
+ *       `always` appends the whole footer, as the HTML does;
+ *       `auto` (and `own` on a text-only send, where there is no HTML to
+ *       find the link in) adds no second unsubscribe link, only the
+ *       sender's postal address, when the text doesn't already print it;
+ *   - the text has the link and our footer is dropped (`own`, the HTML
+ *     links to it): nothing, as the HTML gets nothing.
+ */
+function rawMarketingTextTail(
+  text: string,
+  input: {
+    url: string;
+    footerAdded: boolean;
+    mode: UnitpostFooterMode | undefined;
+    marketingFooter?: ComponentFragment;
+    footerVars: Record<string, string>;
+  },
+): string {
+  if (!text.includes(input.url)) {
+    return input.footerAdded
+      ? unitpostFooterText({ marketingFooter: input.marketingFooter, footerVars: input.footerVars })
+      : `Unsubscribe: ${input.url}`;
+  }
+  if (!input.footerAdded) return "";
+  // Reached only by a caller that passes `always`: the web's send envelope
+  // carries just "own" today (raw HTML gets our footer under both), so a raw
+  // `always` send arrives here as the default.
+  if (input.mode === "always") {
+    return unitpostFooterText({
+      marketingFooter: input.marketingFooter,
+      footerVars: input.footerVars,
+    });
+  }
+  return postalAddressLine(text, input.footerVars);
+}
+
+/**
+ * The sender's postal address as one line ("Sent by <company>, <address>",
+ * the Simple footer's wording), or "" when the workspace has no address or
+ * the text already prints it. No link: the text copy prints none but the
+ * unsubscribe one.
+ */
+function postalAddressLine(text: string, footerVars: Record<string, string>): string {
+  const raw = footerVars.company_address ?? "";
+  const address = raw.replace(/\s*\n\s*/g, ", ").trim();
+  if (!address) return "";
+  // Already printed? The HTML side's rule (whole address or its street line,
+  // case and spacing ignored), plus the whole address with its commas,
+  // periods and semicolons ignored too: "1 Main St\nSpringfield" is in a text
+  // that says "1 Main St, Springfield" or "1 Main St. Springfield".
+  const fold = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[\s,.;]+/g, " ")
+      .trim();
+  if (textHasPostalAddress(text, raw) || fold(text).includes(fold(raw))) return "";
+  const company = (footerVars.company_name ?? "").trim();
+  return `Sent by ${[company, address].filter(Boolean).join(", ")}`;
+}
+
+function escapeAttr(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }

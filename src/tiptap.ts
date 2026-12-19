@@ -155,7 +155,12 @@ function marksToPm(marks: InlineRun["marks"]): PmMark[] {
     if (marks.fontSize) attrs.fontSize = `${marks.fontSize}px`;
     out.push({ type: "textStyle", attrs });
   }
-  if (marks.link != null) out.push({ type: "link", attrs: { href: marks.link } });
+  if (marks.link != null)
+    out.push({
+      type: "link",
+      attrs:
+        marks.underline === false ? { href: marks.link, underline: false } : { href: marks.link },
+    });
   return out;
 }
 
@@ -187,6 +192,8 @@ function pmToMarks(pm: PmMark[] | undefined): InlineRun["marks"] | undefined {
     } else if (m.type === "link") {
       const href = m.attrs?.href;
       marks.link = typeof href === "string" ? href : "";
+      // A link with its underline turned off (the underline mark wins).
+      if (m.attrs?.underline === false && marks.underline === undefined) marks.underline = false;
     }
   }
   return Object.keys(marks).length ? marks : undefined;
@@ -553,6 +560,9 @@ export function tiptapToDoc(json: TiptapDoc | TiptapNode, prevDoc: EmailDocument
     // template back into v1).
     ...(prevDoc.language !== undefined ? { language: prevDoc.language } : {}),
     ...(prevDoc.sampleData !== undefined ? { sampleData: prevDoc.sampleData } : {}),
+    // The footer rule (ADR-0269) too: without it a canvas edit read as
+    // "always" again on a template with its own link.
+    ...(prevDoc.unitpostFooter !== undefined ? { unitpostFooter: prevDoc.unitpostFooter } : {}),
     blocks,
   });
 }

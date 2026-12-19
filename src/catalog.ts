@@ -449,6 +449,38 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
         defaultKey: "innerPaddingY",
         description: "Vertical padding inside the button (px).",
       },
+      {
+        name: "font-family",
+        type: "string",
+        description: "Override the document font for the label.",
+      },
+      {
+        name: "font-size",
+        type: "number",
+        description: "Label size (px). Unset: 16.",
+      },
+      {
+        name: "font-weight",
+        type: "string",
+        description: 'Label weight ("400"–"700", "normal", "bold"; a number in React). Unset: 600.',
+      },
+      {
+        name: "border-width",
+        type: "number",
+        description: "A stroke around the button (px). 0/absent = none.",
+      },
+      {
+        name: "border-style",
+        type: "enum",
+        values: ["solid", "dashed", "dotted"],
+        description: "Stroke style.",
+      },
+      { name: "border-color", type: "color", description: "Stroke color." },
+      {
+        name: "full-width",
+        type: "boolean",
+        description: "Stretch the button to the full content width.",
+      },
     ],
   },
   {
@@ -787,7 +819,14 @@ export const EMAIL_ELEMENT_DOC: DocumentElementDoc = {
       type: "enum",
       values: ["transactional", "marketing"],
       description:
-        "Marketing emails get the managed unsubscribe / postal footer at send — never write it yourself.",
+        "Marketing: Unitpost adds its unsubscribe footer at send unless the email has its own visible Unsubscribe link or button to {{unsubscribe_url}} (see unitpost-footer).",
+    },
+    {
+      name: "unitpost-footer",
+      type: "enum",
+      values: ["auto", "always", "own"],
+      description:
+        '"auto" (default for new templates): our footer unless the email has an Unsubscribe link or button to {{unsubscribe_url}} that readers can see. "always": ours too. "own": never ours; the email links to {{unsubscribe_url}} and keeps that link visible. Unset, an email that mentions {{unsubscribe_url}} reads as "always".',
     },
   ],
 };

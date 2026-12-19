@@ -2,7 +2,7 @@
 // parseTsx and fromJsx share this so `<Section borderRadius={12}>` matches
 // `<Section border-radius={12}>` in the editor dialect.
 
-const NESTED_BORDER_TYPES = new Set(["section", "row", "column", "image"]);
+const NESTED_BORDER_TYPES = new Set(["section", "row", "column", "image", "button"]);
 const SCALAR_RADIUS_TYPES = new Set(["button", "image"]);
 
 export function normalizeBorderAttrs(

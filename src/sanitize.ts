@@ -1,5 +1,6 @@
 import sanitizeHtmlLib from "sanitize-html";
 
+import { decodeCharacterReferences } from "./entities";
 import {
   DANGEROUS_CSS_DECL,
   DANGEROUS_STYLE,
@@ -102,8 +103,30 @@ export const EMAIL_ALLOWED_TAGS = [
 // URL schemes we permit in href/src-style attributes. `cid:` is for inline
 // attachments; relative + anchor URLs are allowed by sanitize-html implicitly.
 // Notably ABSENT: javascript:, vbscript:, data: (except images — see below),
-// file:, blob:.
-export const EMAIL_ALLOWED_SCHEMES = ["http", "https", "mailto", "tel", "cid"];
+// file:, blob:. The app schemes (text, calendar, chat and call links) open an
+// app and run nothing in the page; without them `<a href="sms:…">` lost its
+// link and a Designed button to `webcal://` became `#` (link-safety audit A3,
+// 2026-12-15). Click tracking leaves every non-http(s) link as written.
+export const EMAIL_ALLOWED_SCHEMES = [
+  "http",
+  "https",
+  "mailto",
+  "tel",
+  "cid",
+  "sms",
+  "webcal",
+  "whatsapp",
+  "facetime",
+  "facetime-audio",
+  "zoommtg",
+  "zoomus",
+  "msteams",
+  "skype",
+  "geo",
+  "maps",
+  "itms-apps",
+  "ftp",
+];
 
 // Attributes are allowed broadly (presentational HTML email leans on inline
 // style + width/height/align/bgcolor/etc.), EXCEPT event handlers. We strip any
@@ -146,7 +169,13 @@ function baseOptions(report: SanitizeReport): sanitizeHtmlLib.IOptions {
     disallowedTagsMode: "discard",
     // Allow common presentational protocols-relative URLs and keep relative URLs.
     allowProtocolRelative: true,
-    parser: { lowerCaseTags: false, lowerCaseAttributeNames: false },
+    // HTML is case-insensitive and the allow-lists are lower case: parse
+    // names lower case, as a browser does. With both false (MVP default),
+    // `<A HREF>` and `<TABLE><TD><IMG>` from legacy senders were discarded
+    // with their links and content, and `HREF="javascript:…"` slipped past the
+    // scheme filter, which matches attribute names as written (link-safety
+    // audit A1/A2, 2026-12-15).
+    parser: { lowerCaseTags: true, lowerCaseAttributeNames: true },
     // Per-element transform: strip event handlers + neutralize dangerous inline
     // CSS, and record what we removed so the editor can warn.
     transformTags: {
@@ -225,19 +254,69 @@ const stripCssComments = (css: string) => stripDelimited(css, "/*", "*/");
 // @font-face, @supports, keyframes, etc.; drops only the dangerous bits.
 function sanitizeStyleCss(css: string): { css: string; changed: boolean } {
   const original = css;
-  // 1) Strip comments (could conceal `</style` or expression()).
-  let out = stripCssComments(css);
-  // 2) Drop @import at-rules wholesale.
-  out = out.replace(CSS_IMPORT_RE, "");
-  // 3) Neutralize any premature </style> close.
-  out = out.replace(CSS_STYLE_CLOSE_RE, "");
+  // 1–3, repeated until nothing changes: removing one piece can join two
+  // others into a new one (`</sty</stylele>` → `</style>`, `@imp/**/ort`),
+  // so a single pass is not enough (verifier on #2075). Each pass only
+  // shortens the text, so this ends; the cap is a guard.
+  let out = css;
+  for (let pass = 0; pass < 16; pass++) {
+    const before = out;
+    // 1) Strip comments (could conceal `</style` or expression()).
+    out = stripCssComments(out);
+    // 2) Drop @import at-rules wholesale.
+    out = out.replace(CSS_IMPORT_RE, "");
+    // 3) Neutralize any premature </style> close.
+    out = out.replace(CSS_STYLE_CLOSE_RE, "");
+    if (out === before) break;
+    if (pass === 15) out = "";
+  }
   // 4) Walk declarations and drop the dangerous ones. We split on both `;` and
   //    `}`/`{` boundaries so a single bad declaration inside a rule block is
   //    removed without nuking the surrounding (safe) rules. We re-join with the
   //    original separators by tracking them.
   out = stripDangerousCssDeclarations(out);
+  // No `<` survives as markup: CSS needs it only inside a string (`content:
+  // "<"`), where the escape `\3c ` reads the same, and a client that flattens
+  // a <style> can't turn what's left into a tag (verifier on #2075).
+  out = out.replace(/</g, "\\3c ");
+  // A CSS escape can spell what the checks above look for (`@\69 mport`,
+  // `\65 xpression(`, `\62 ehavior:`). The text is kept as written (escaped
+  // class names such as `.md\:flex` must stay escaped), but when the decoded
+  // text holds something they would drop, the whole stylesheet goes: fail
+  // closed (verifier on #2075).
+  const unescaped = decodeCssEscapes(out);
+  if (unescaped !== out) {
+    const recheck = stripDangerousCssDeclarations(stripCssComments(unescaped)).replace(
+      CSS_IMPORT_RE,
+      "",
+    );
+    if (recheck !== stripCssComments(unescaped)) return { css: "", changed: true };
+  }
   const changed = out !== original;
   return { css: out.trim(), changed };
+}
+
+/**
+ * CSS escapes (`\69 `, `\000069`, `\:`) read as the characters they stand
+ * for, the way a CSS engine reads them: line breaks normalized first (CRLF,
+ * CR and FF are one newline, CSS Syntax §3.3), so a hex escape eats the one
+ * whitespace after it however the break was written, and a backslash before
+ * a newline (a string's line continuation) reads as nothing (verifier on
+ * #2075: `@\69\r\nmport`).
+ */
+function decodeCssEscapes(css: string): string {
+  return css
+    .replace(/\r\n|\r|\f/g, "\n")
+    .replace(
+      /\\([0-9a-fA-F]{1,6})[ \t\n]?|\\\n|\\([^\n0-9a-fA-F])/g,
+      (_m, hex: string | undefined, ch: string | undefined) => {
+        if (hex === undefined) return ch ?? ""; // `\` + newline: nothing
+        const cp = parseInt(hex, 16);
+        return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)
+          ? String.fromCodePoint(cp)
+          : "\ufffd";
+      },
+    );
 }
 
 // Remove individual dangerous declarations while preserving CSS structure
@@ -311,8 +390,12 @@ const STYLE_PLACEHOLDER_RE = /unitpoststyle([0-9a-z]{7}x[0-9a-z]{7}x[0-9a-z]{7})
 // reliably. A placeholder found inside a tag (an attribute value: the input
 // had a <style> block inside an attribute) is dropped, never expanded. Each
 // block is used at most once.
-function reinjectStyleBlocks(html: string, blocks: string[], nonce: string): string {
-  const used = new Set<number>();
+function reinjectStyleBlocks(
+  html: string,
+  blocks: string[],
+  nonce: string,
+  used = new Set<number>(),
+): string {
   // The split is `mapTagsAndText` (linear-scans.ts), not a regex: the regex
   // rescanned to the end of the input from every "<" after the last ">".
   return mapTagsAndText(
@@ -337,8 +420,8 @@ function extractStyleBlocks(
   html: string,
   report: SanitizeReport,
   nonce: string,
+  blocks: string[] = [],
 ): { html: string; blocks: string[] } {
-  const blocks: string[] = [];
   const replaced = replaceStyleBlocks(html, (css) => {
     const { css: safe, changed } = sanitizeStyleCss(css);
     if (changed) report.styles.add(css);
@@ -402,6 +485,291 @@ function scanForRemovals(html: string, report: SanitizeReport): void {
       report.urls.add(url.trim());
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Outlook conditional blocks (link-safety audit A6, 2026-12-15).
+//
+// `<!--[if mso]>…<![endif]-->` is a comment to every client but Outlook for
+// Windows, which renders what is inside: the VML "bulletproof" button, the
+// ghost table that holds a fluid layout at 600px, Outlook-only CSS. sanitize-
+// html drops every comment, so an imported button lost its Outlook version
+// while its HTML twin (often `mso-hide:all`) stayed hidden there: Outlook
+// showed no button at all. A block is now kept when everything in it passes
+// the same checks as the rest of the email: allowed tags (plus the VML /
+// Office ones), no event handlers, safe URLs, clean CSS. Anything else drops
+// the whole block, as before. Tags are read one by one and never balanced: a
+// ghost table opens in one block and closes in another.
+//
+// Safety: browsers see a comment, which ends at the first `-->` (or `--!>`);
+// the block is found by that same end, and one holding `<!` or `--!>` is
+// dropped, so nothing inside can end the comment early and become markup.
+// Re-injection is the <style> blocks' (text positions only, per-call nonce),
+// and a kept block whose placeholder does not come back as text (the parser
+// read its start inside a tag, another comment or a raw-text element) makes
+// the whole email sanitize as before, keeping none: the rest of the email is
+// never parsed differently because a block was kept.
+// ---------------------------------------------------------------------------
+
+const MSO_EXTRA_TAGS = [
+  "v:roundrect",
+  "v:rect",
+  "v:oval",
+  "v:line",
+  "v:shape",
+  "v:shapetype",
+  "v:fill",
+  "v:stroke",
+  "v:textbox",
+  "v:shadow",
+  "v:image",
+  "v:imagedata",
+  "v:path",
+  "v:group",
+  "w:anchorlock",
+  "o:officedocumentsettings",
+  "o:allowpng",
+  "o:pixelsperinch",
+  "o:lock",
+  "xml",
+  "noscript",
+  "style",
+];
+const MSO_TAG_SET = new Set<string>([...ALLOWED_TAG_SET, ...MSO_EXTRA_TAGS]);
+// `if mso`, `if gte mso 9`, `if (gte mso 9)|(IE)`, `if mso | IE`, `if !mso`.
+const MSO_CONDITION_RE = /^if[ \t]+[A-Za-z0-9 \t|&()!]{1,60}$/;
+const MSO_TAG_NAME_RE = /^[A-Za-z][\w:.-]{0,63}/;
+const MSO_ATTR_NAME_RE = /^[A-Za-z_:][\w:.-]{0,63}$/;
+const MSO_ATTR_RE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+const MSO_URL_ATTRS = new Set(["href", "src", "background", "cite", "longdesc", "action"]);
+const MSO_IMAGE_ATTRS = new Set(["src", "background"]);
+const MSO_TAG_MAX = 4096;
+
+/**
+ * Each `<!--[if …]>…<![endif]-->` comment, ended where a browser ends it (the
+ * first `-->`), replaced by `fn(condition, inner)`. Other comments, the
+ * down-level-revealed `<!--[if !mso]><!-->` included, are left as written.
+ */
+function replaceMsoBlocks(
+  html: string,
+  fn: (cond: string, inner: string, whole: string) => string,
+): string {
+  let out = "";
+  let copied = 0;
+  let from = 0;
+  for (;;) {
+    const start = html.indexOf("<!--[", from);
+    if (start === -1) break;
+    const end = html.indexOf("-->", start + 4);
+    if (end === -1) break;
+    from = start + 5;
+    const body = html.slice(start + 5, end); // after "<!--["
+    const close = body.indexOf("]>");
+    const endif = body.length - "<![endif]".length;
+    if (close === -1 || endif < close + 2 || body.slice(endif).toLowerCase() !== "<![endif]") {
+      continue;
+    }
+    out +=
+      html.slice(copied, start) +
+      fn(body.slice(0, close), body.slice(close + 2, endif), html.slice(start, end + 3));
+    copied = from = end + 3;
+  }
+  return out + html.slice(copied);
+}
+
+/** A URL attribute's value as written when it is safe, else "#". */
+function msoUrl(raw: string, image: boolean): string {
+  // Everything before the first `/`, `?` or `#` is where a scheme can sit.
+  // A character reference or control character there can hide one from our
+  // decoder in forms Outlook still reads (`javascript&#00000058;`,
+  // `javascript&#58`, `javascript&colon;`, `java&#115;cript:`), so the URL
+  // is refused rather than decoded: fail closed. A real link has neither
+  // there (an `&` in a query string comes after the `?`).
+  const lead = raw.trimStart();
+  const cut = lead.search(/[/?#]/);
+  const head = cut === -1 ? lead : lead.slice(0, cut);
+  // oxlint-disable-next-line no-control-regex -- C0 controls hide a scheme the way browsers read it
+  if (/[&\u0000-\u001f]/.test(head) || /\s/.test(head.trim())) return "#";
+  const decoded = decodeCharacterReferences(raw);
+  const safe = image ? safeImageUrl(decoded) : safeUrl(decoded);
+  return safe === "#" && decoded.trim() !== "#" ? "#" : raw;
+}
+
+const msoAttrValue = (v: string) =>
+  v.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** One tag (between `<` and `>`), cleaned, or null when it is not allowed. */
+function sanitizeMsoTag(
+  raw: string,
+  report: SanitizeReport,
+): { tag: string; style: boolean } | null {
+  if (raw.startsWith("/")) {
+    const name = raw.slice(1).trim();
+    const m = MSO_TAG_NAME_RE.exec(name);
+    if (!m || m[0] !== name || !MSO_TAG_SET.has(name.toLowerCase())) {
+      report.tags.add(name.toLowerCase());
+      return null;
+    }
+    return { tag: `</${name}>`, style: false };
+  }
+  const m = MSO_TAG_NAME_RE.exec(raw);
+  if (!m) return null;
+  const name = m[0];
+  const lower = name.toLowerCase();
+  if (!MSO_TAG_SET.has(lower)) {
+    report.tags.add(lower);
+    return null;
+  }
+  let rest = raw.slice(name.length);
+  if (rest && !/^[\s/]/.test(rest)) return null;
+  const selfClose = /\/\s*$/.test(rest);
+  // `<style />` is not void in HTML or Outlook: it opens a stylesheet whose
+  // CSS would skip sanitizeStyleCss and the balance check. Drop the block.
+  if (selfClose && lower === "style") {
+    report.tags.add(lower);
+    return null;
+  }
+  if (selfClose) rest = rest.replace(/\/\s*$/, "");
+  let attrs = "";
+  MSO_ATTR_RE.lastIndex = 0;
+  let a: RegExpExecArray | null;
+  while ((a = MSO_ATTR_RE.exec(rest))) {
+    const attr = a[1]!;
+    const attrLower = attr.toLowerCase();
+    const value = a[2] ?? a[3] ?? a[4];
+    if (!MSO_ATTR_NAME_RE.test(attr) || attrLower.startsWith("on")) {
+      report.attributes.add(attr);
+      continue;
+    }
+    if (value === undefined) {
+      attrs += ` ${attr}`;
+      continue;
+    }
+    let clean = value;
+    if (MSO_URL_ATTRS.has(attrLower) || attrLower.endsWith(":href")) {
+      clean = msoUrl(value, MSO_IMAGE_ATTRS.has(attrLower));
+      if (clean !== value) report.urls.add(value.trim());
+    } else if (attrLower === "style") {
+      const decoded = decodeCharacterReferences(value);
+      // A reference our decoder left undecoded (`&#00000101;`), a CSS
+      // escape (`\65`) or a comment (`behavior/**/:`) can spell a dangerous
+      // property for Outlook: drop the style. Outlook's own inline styles
+      // use none of them.
+      if (/[&\\]|\/\*/.test(decoded)) {
+        report.styles.add(value);
+        continue;
+      }
+      if (DANGEROUS_STYLE.test(decoded)) {
+        report.styles.add(value);
+        clean = stripDangerousStyle(decoded);
+      }
+    }
+    attrs += ` ${attr}="${msoAttrValue(clean)}"`;
+  }
+  return { tag: `<${name}${attrs}${selfClose ? " /" : ""}>`, style: lower === "style" };
+}
+
+/** What an Outlook block holds, cleaned, or null to drop the whole block. */
+function sanitizeMsoInner(inner: string, report: SanitizeReport): string | null {
+  if (inner.includes("<!") || inner.includes("--!>")) return null;
+  let out = "";
+  let i = 0;
+  while (i < inner.length) {
+    const lt = inner.indexOf("<", i);
+    if (lt === -1) {
+      out += inner.slice(i);
+      break;
+    }
+    out += inner.slice(i, lt);
+    // The tag's end: the first `>` outside a quoted attribute value.
+    let gt = -1;
+    let quote = "";
+    for (let k = lt + 1; k < inner.length && k - lt <= MSO_TAG_MAX; k++) {
+      const c = inner[k]!;
+      if (quote) {
+        if (c === quote) quote = "";
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === ">") {
+        gt = k;
+        break;
+      } else if (c === "<") break;
+    }
+    if (gt === -1) return null;
+    const tag = sanitizeMsoTag(inner.slice(lt + 1, gt), report);
+    if (!tag) return null;
+    out += tag.tag;
+    i = gt + 1;
+    if (tag.style && !tag.tag.endsWith("/>")) {
+      const closeRe = /<\/style\s*>/gi;
+      closeRe.lastIndex = i;
+      const c = closeRe.exec(inner);
+      if (!c) return null;
+      const css = inner.slice(i, c.index);
+      const cleaned = sanitizeStyleCss(css);
+      // Outlook CSS never needs a `<`; one left after cleaning could open
+      // markup inside the kept block. Drop the block (fail closed).
+      if (cleaned.css.includes("<")) {
+        report.styles.add(css);
+        return null;
+      }
+      if (cleaned.changed) report.styles.add(css);
+      out += `${cleaned.css}</style>`;
+      i = c.index + c[0].length;
+    }
+  }
+  return out;
+}
+
+const VOID_TAGS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "wbr",
+]);
+
+/**
+ * True when the kept blocks, read in order, close every tag they open. A ghost
+ * table opens in one block and closes in a later one, so balance is checked
+ * across all of them: one left open would hold the rest of the email inside
+ * it in Outlook (an `html` block is a fragment of a Design email).
+ */
+function msoBlocksBalanced(blocks: readonly string[]): boolean {
+  const open: string[] = [];
+  for (const block of blocks) {
+    const markup = replaceStyleBlocks(block, () => "");
+    for (const m of markup.matchAll(/<(\/?)([A-Za-z][\w:.-]*)[^>]*>/g)) {
+      const name = m[2]!.toLowerCase();
+      if (m[1]) {
+        if (open.pop() !== name) return false;
+      } else if (!m[0].endsWith("/>") && !VOID_TAGS.has(name)) open.push(name);
+    }
+  }
+  return open.length === 0;
+}
+
+/** Clean Outlook blocks out for placeholders (into `blocks`); the rest as written. */
+function extractMsoBlocks(
+  html: string,
+  report: SanitizeReport,
+  nonce: string,
+  blocks: string[],
+): string {
+  if (!html.includes("<!--[")) return html;
+  return replaceMsoBlocks(html, (cond, inner, whole) => {
+    const clean = MSO_CONDITION_RE.test(cond) ? sanitizeMsoInner(inner, report) : null;
+    // Not kept: left as written, for sanitize-html to drop with the other
+    // comments exactly as before.
+    if (clean === null || /--!?>|<!--/.test(clean)) return whole;
+    blocks.push(`<!--[${cond}]>${clean}<![endif]-->`);
+    return stylePlaceholder(nonce, blocks.length - 1);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -516,6 +884,10 @@ export function sanitizeEmailHtml(input: string, options: SanitizeOptions = {}):
       return { html, report: inner.report, changed: inner.changed || html !== input };
     }
   }
+  return sanitizeBody(input, true);
+}
+
+function sanitizeBody(input: string, keepMso: boolean): SanitizeResult {
   const report = emptyReport();
   if (!input) return { html: "", report, changed: false };
   // Pull <style> blocks out FIRST (M1): sanitize-html would discard them, but
@@ -523,13 +895,27 @@ export function sanitizeEmailHtml(input: string, options: SanitizeOptions = {}):
   // swap in an inert placeholder so sanitize-html only sees the body markup;
   // the cleaned <style> blocks are re-injected after.
   const nonce = newStyleNonce();
-  const { html: withoutStyles, blocks } = extractStyleBlocks(input, report, nonce);
+  // Outlook conditional blocks first (A6): a <style> inside one is Outlook's
+  // only, and stays inside it. They share the placeholder and re-injection.
+  const blocks: string[] = [];
+  const withoutMso = keepMso ? extractMsoBlocks(input, report, nonce, blocks) : input;
+  const msoBlocks = blocks.length;
+  const { html: withoutStyles } = extractStyleBlocks(withoutMso, report, nonce, blocks);
   // Pre-scan so we can tell the user WHAT was forbidden (sanitize-html only
   // returns the cleaned string).
   scanForRemovals(withoutStyles, report);
   let html = sanitizeHtmlLib(withoutStyles, baseOptions(report));
   // Re-inject the sanitized <style> blocks where their placeholders landed.
-  if (blocks.length > 0) html = reinjectStyleBlocks(html, blocks, nonce);
+  if (blocks.length > 0) {
+    const used = new Set<number>();
+    html = reinjectStyleBlocks(html, blocks, nonce, used);
+    // A kept Outlook block that did not come back at a text position, or
+    // blocks that leave a tag open: as before, keeping none.
+    for (let i = 0; i < msoBlocks; i++) if (!used.has(i)) return sanitizeBody(input, false);
+    if (msoBlocks > 0 && !msoBlocksBalanced(blocks.slice(0, msoBlocks))) {
+      return sanitizeBody(input, false);
+    }
+  }
   const changed =
     html !== input ||
     report.tags.size > 0 ||
@@ -548,6 +934,11 @@ export function hasForbiddenHtml(input: string): boolean {
   // reject it. Strip blocks out before the tag scan so a legitimate <style>
   // doesn't read as a removed tag; but DO flag a block whose CSS carries a
   // dangerous construct (it'll be cleaned, which is a change worth surfacing).
+  // Outlook conditional blocks may be kept (A6): what the sanitizer reports.
+  if (input.includes("<!--[")) {
+    const { report: r } = sanitizeEmailHtml(input);
+    return r.tags.size > 0 || r.urls.size > 0 || r.attributes.size > 0 || r.styles.size > 0;
+  }
   let styleNeedsClean = false;
   const withoutStyles = replaceStyleBlocks(input, (css) => {
     if (sanitizeStyleCss(css).changed) styleNeedsClean = true;

@@ -12,6 +12,10 @@
 export * from "./public";
 
 // Editor-only machinery — intentionally NOT part of the public npm surface.
+// The unsubscribe-link rule's internals: scanners, editor hints, wording.
+export * from "./unsubscribe-link";
+// The React render()'s fallback-footer flag, for parity tests (F7-3).
+export { LINKED_FALLBACK_FOOTER_ONLY } from "./render-flags";
 export * from "./ops";
 export * from "./tiptap";
 export * from "./diagnostics";
@@ -27,6 +31,8 @@ export {
 } from "./upgrade-proof";
 // The one sentence on spacing a Loop's items, for Unit, MCP and parity tests.
 export { LOOP_ITEM_SPACING } from "./template-language/guide";
+// The template language's limits, for the pages that state them (/templates).
+export { LIMITS as TEMPLATE_LANGUAGE_LIMITS } from "./template-language/limits";
 export {
   renderSimpleHtml,
   renderSimpleRuns,
@@ -77,6 +83,10 @@ export {
   STORE_SAMPLE_FULFILLED_ORDER,
   STORE_SAMPLE_ORDER,
   STORE_SAMPLE_CHECKOUT,
+  STORE_SAMPLE_BRAND,
+  STORE_BRAND_NAME_MAX,
   getStoreSampleTemplate,
+  storeBrandText,
+  withStoreBrand,
   type StoreSampleTemplate,
 } from "./samples-store";

@@ -68,6 +68,20 @@ await unitpost.email.send({
 });
 ```
 
+**Marketing email.** Send the HTML with `category: "marketing"` and Unitpost adds your workspace's unsubscribe footer (company name, postal address, the recipient's link) and the one-click unsubscribe headers:
+
+```tsx
+await unitpost.email.send({
+  from: "Acme <news@acme.com>",
+  to: "ada@example.com",
+  subject: "What's new in December",
+  html: render(<Newsletter />),
+  category: "marketing",
+});
+```
+
+To use your own footer instead, put `<Link href="{{unsubscribe_url}}">Unsubscribe</Link>` in it and send with `unitpost_footer: "own"` as well: Unitpost fills the link per recipient and adds no footer of its own (a 422 if the HTML has no such link). Keep the link visible: Unitpost checks it's there, not that readers can see it. A Design template saved in Unitpost goes further: an Unsubscribe `<Link>` or `<Button>` that shows replaces ours by itself (`unitpostFooter="auto"`). [Which setup fits](https://unitpost.com/docs/unsubscribe).
+
 Prefer SMTP? Send the same `html` through the [Unitpost SMTP relay](https://unitpost.com/components#unitpost-smtp). Already on another provider? Pass `html` to it. There are copy-paste examples for [Nodemailer](https://unitpost.com/components#nodemailer), [AWS SES](https://unitpost.com/components#aws-ses), [SendGrid](https://unitpost.com/components#sendgrid), [Postmark](https://unitpost.com/components#postmark), [Mailgun](https://unitpost.com/components#mailgun), [Brevo](https://unitpost.com/components#brevo), [Cloudflare Email Service](https://unitpost.com/components#cloudflare), [AutoSend](https://unitpost.com/components#autosend), and [more](https://unitpost.com/components#integrations).
 
 ### 4. Preview while you build
@@ -98,7 +112,7 @@ Most apps only need `render()`. The rest are for working without React, or for b
 | `fromJsx(<Email />)` | A React element | An `EmailDocument` (JSON) | You want to store an email as data, or turn it into plain text. |
 | `printTsx(doc)` | An `EmailDocument` | Source code, as a string | You want to show a document as code. `printFragmentTsx()` does the same for a layout. |
 
-The HTML is only your email: the library adds no branding, tracking or links of its own.
+The HTML is only your email: the library adds no branding, tracking or links of its own. A marketing email's unsubscribe footer is added when you send it through Unitpost (with `category: "marketing"`); `render()` leaves it out.
 
 `render()` is `fromJsx()` followed by `renderToHtml()`, and it's synchronous. It runs wherever your code runs: a server, a script, a serverless function. It doesn't use React DOM, so email components can't be mounted on a web page.
 
@@ -164,7 +178,7 @@ Ready-made sections built from the components: headers, heroes, cards, columns, 
 
 The themed layouts (unlinked above) are full-bleed bands with their own 32px gutter: use them with `bodyPadding: 0`, and rebuild one in your brand colours with `buildThemedLayout(key, brandPalette({ accent }))`.
 
-Footer layouts don't include an unsubscribe link or postal address. Add your own if you send marketing email.
+Footer layouts don't include an unsubscribe link or postal address. Sending marketing email through Unitpost, you don't need one: we add the workspace footer. To use a footer layout as your own, add `<Link href="{{unsubscribe_url}}">Unsubscribe</Link>` and your postal address to it, and send with `unitpost_footer: "own"` (a Design template: an Unsubscribe link that shows is enough).
 
 ---
 
@@ -175,7 +189,7 @@ Footer layouts don't include an unsubscribe link or postal address. Add your own
 ```ts
 import { recipeStarter, lintEmailDesign, renderToHtml } from "@unitpost/email";
 
-const starter = recipeStarter("welcome", { name: "Northwind", accent: "#4f46e5", website: "https://northwind.com" });
+const starter = recipeStarter("welcome", { name: "Northwind", accent: "#4f46e5", website: "https://northwind.com" })!;
 const hints = lintEmailDesign(starter.document); // [] — contrast, alt text, links, structure all pass
 const html = renderToHtml(starter.document, { first_name: "Ada" });
 ```

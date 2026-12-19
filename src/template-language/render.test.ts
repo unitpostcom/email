@@ -472,6 +472,51 @@ test("dates accept ISO, epoch seconds and milliseconds, in the workspace zone", 
   );
 });
 
+test("a calendar day prints as that day in every zone; an instant keeps its zone (D-11)", () => {
+  // A Date contact field stores a day at midnight UTC; older values are a bare day.
+  for (const d of ["2026-09-26", "2026-09-26T00:00:00.000Z"]) {
+    for (const timeZone of ["America/New_York", "Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
+      assert.equal(out('{{ d | date: "medium" }}', { d }, { timeZone }), "Sep 26, 2026", timeZone);
+      assert.equal(
+        out('{{ d | date: "%b %-d, %Y", timezone: "America/Los_Angeles" }}', { d }, { timeZone }),
+        "Sep 26, 2026",
+      );
+    }
+  }
+  // An instant, even at midnight UTC written another way, is shown in the zone.
+  assert.equal(
+    out('{{ d | date: "%b %-d, %Y", timezone: "America/New_York" }}', {
+      d: "2026-09-26T00:00:00Z",
+    }),
+    "Sep 25, 2026",
+  );
+  assert.equal(
+    out('{{ d | date: "%b %-d %H:%M", timezone: "Asia/Jakarta" }}', {
+      d: "2026-09-26T09:15:00.000Z",
+    }),
+    "Sep 26 16:15",
+  );
+  // The zone is still checked for a day.
+  assert.equal(
+    render('{{ d | date: "%Y", timezone: "Mars/Base" }}', { d: "2026-09-26" }).error?.code,
+    "filter_error",
+  );
+  // days_until counts to the day itself; today is the zone's (NOW is 10:00 UTC on Dec 8).
+  assert.equal(
+    out(
+      "{{ d | days_until }}",
+      { d: "2026-12-10T00:00:00.000Z" },
+      { timeZone: "America/New_York" },
+    ),
+    "2",
+  );
+  // In Pago Pago it is still Dec 7 (23:00): the 7th is today, not yesterday.
+  assert.equal(
+    out("{{ d | days_since }}", { d: "2026-12-07" }, { timeZone: "Pacific/Pago_Pago" }),
+    "0",
+  );
+});
+
 test("list filters", () => {
   const items = [
     { title: "Tee", price: 20, qty: 1, status: "shipped" },

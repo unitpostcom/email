@@ -13,6 +13,7 @@
 
 import { createTemplateLogic, usesTemplateLogic, type TemplateLogicOptions } from "./fill";
 import { renderToHtml, type RenderOptions } from "./render";
+import { normalizeDocumentHrefs } from "./unsubscribe-link";
 import type { EmailDocument } from "./schema";
 import { renderToText, type TextRenderOptions } from "./text";
 import {
@@ -54,14 +55,27 @@ export type DocumentMessageInput = {
 };
 
 export function renderDocumentMessage(input: DocumentMessageInput): DocumentMessage {
-  const { doc, variables = {} } = input;
+  const { variables = {} } = input;
+  // A `{{variable}}` link typed or imported in a mangled form fills like the
+  // plain one (normalizeDocumentHrefs, ADR-0269).
+  const doc = normalizeDocumentHrefs(input.doc);
+  // The text part follows the HTML's footer decision (ADR-0269).
+  let unitpostFooter: boolean | undefined;
+  const onUnitpostFooter = (added: boolean) => {
+    unitpostFooter = added;
+    input.html?.onUnitpostFooter?.(added);
+  };
   if (!usesTemplateLogic(doc)) {
+    const html = renderToHtml(doc, variables, { ...input.html, onUnitpostFooter });
     return {
       outcome: "rendered",
       subject: input.subject === undefined ? undefined : interpolate(input.subject, variables),
       fromName: input.fromName === undefined ? undefined : interpolate(input.fromName, variables),
-      html: renderToHtml(doc, variables, input.html),
-      text: input.text === false ? undefined : renderToText(doc, variables, input.text),
+      html,
+      text:
+        input.text === false
+          ? undefined
+          : renderToText(doc, variables, { ...input.text, unitpostFooter }),
       missing: [],
       warnings: [],
     };
@@ -79,11 +93,11 @@ export function renderDocumentMessage(input: DocumentMessageInput): DocumentMess
     const fromName = filled(input.fromName);
     // Each part has its own loop and step budget (RenderSession.startPart).
     logic.session.startPart();
-    const html = renderToHtml(doc, variables, { ...input.html, logic });
+    const html = renderToHtml(doc, variables, { ...input.html, logic, onUnitpostFooter });
     let text: string | undefined;
     if (input.text !== false) {
       logic.session.startPart();
-      text = renderToText(doc, variables, { ...input.text, logic });
+      text = renderToText(doc, variables, { ...input.text, logic, unitpostFooter });
     }
     const bytes = new TextEncoder().encode(html).length;
     if (bytes > LIMITS.maxOutputBytes) {

@@ -68,32 +68,85 @@ const LINK_TOKENS = [
   "()",
 ];
 
-test("replaceMarkdownLinks reads what the link regex read", () => {
+// The link rule read the slow way, straight from its definition: the text up
+// to the first "]", then an href that walks at paren depth 0 to the ")" that
+// closes it (no whitespace), else the old first-")" href.
+function slowMarkdownLinks(s: string, fn: (text: string, href: string) => string): string {
+  const isWs = (c: string | undefined) => c !== undefined && /\s/.test(c);
+  const balancedStop = (start: number): number | undefined => {
+    let depth = 0;
+    for (let i = start; i < s.length && !isWs(s[i]); i++) {
+      if (s[i] === "(") depth++;
+      else if (s[i] === ")") {
+        if (depth === 0) return i;
+        depth--;
+      }
+    }
+    return undefined;
+  };
+  const firstStop = (start: number): number | undefined => {
+    for (let i = start; i < s.length && !isWs(s[i]); i++) if (s[i] === ")") return i;
+    return undefined;
+  };
+  let out = "";
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === "[") {
+      const close = s.indexOf("]", i + 1);
+      if (close > i + 1 && s[close + 1] === "(") {
+        const start = close + 2;
+        const stop = balancedStop(start) ?? firstStop(start);
+        if (stop !== undefined && stop > start) {
+          out += fn(s.slice(i + 1, close), s.slice(start, stop));
+          i = stop + 1;
+          continue;
+        }
+      }
+    }
+    out += s[i];
+    i++;
+  }
+  return out;
+}
+
+test("replaceMarkdownLinks reads the balanced-paren link rule", () => {
   const rand = rng(0x11c);
   let matched = 0;
+  let longer = 0;
   for (let i = 0; i < CASES; i++) {
     const s = gen(rand, LINK_TOKENS, 16);
-    const seenOld: string[] = [];
+    const seenSlow: string[] = [];
     const seenNew: string[] = [];
-    const old = s.replace(OLD_LINK_RE, (_m, text: string, href: string) => {
-      seenOld.push(text, href);
+    const slow = slowMarkdownLinks(s, (text, href) => {
+      seenSlow.push(text, href);
       return `<${text}|${href}>`;
     });
     const now = replaceMarkdownLinks(s, (text, href) => {
       seenNew.push(text, href);
       return `<${text}|${href}>`;
     });
-    assert.equal(now, old, JSON.stringify(s));
-    assert.deepEqual(seenNew, seenOld, JSON.stringify(s));
-    // The string form the plain-text part used.
-    assert.equal(
-      replaceMarkdownLinks(s, (text, href) => `${text} (${href})`),
-      s.replace(OLD_LINK_RE, "$1 ($2)"),
-      JSON.stringify(s),
-    );
-    if (seenOld.length) matched++;
+    assert.equal(now, slow, JSON.stringify(s));
+    assert.deepEqual(seenNew, seenSlow, JSON.stringify(s));
+    // Where no href run holds a "(" the result is what the old regex read.
+    const old = s.replace(OLD_LINK_RE, "<$1|$2>");
+    if (!/\]\([^)\s]*\(/.test(s)) assert.equal(now, old, JSON.stringify(s));
+    else if (now !== old) longer++;
+    if (seenSlow.length) matched++;
   }
   assert.ok(matched > CASES / 10, `corpus reaches links (${matched})`);
+  assert.ok(longer > 0, "corpus reaches balanced hrefs");
+});
+
+test("a markdown link keeps balanced parentheses in its href", () => {
+  const read = (s: string) => replaceMarkdownLinks(s, (text, href) => `<${text}|${href}>`);
+  assert.equal(
+    read("[Read](https://en.wikipedia.org/wiki/Mercury_(planet)) now"),
+    "<Read|https://en.wikipedia.org/wiki/Mercury_(planet)> now",
+  );
+  assert.equal(read("([a](b)) and [c](d(e)f)g)"), "(<a|b>) and <c|d(e)f>g)");
+  // Unbalanced: the old first-")" href, as before.
+  assert.equal(read("[a](b(c)"), "<a|b(c>");
+  assert.equal(read("[a](b c)"), "[a](b c)");
 });
 
 const LIST_TOKENS = [
@@ -167,6 +220,14 @@ test("each markdown scan runs a long run under 100 ms", () => {
   assert.ok(cpuMs(() => replaceMarkdownLinks(noTail, () => "")) < 100);
   const openThenClose = "[".repeat(N) + "]";
   assert.ok(cpuMs(() => replaceMarkdownLinks(openThenClose, () => "")) < 100);
+  for (const parens of [
+    "[a](" + "(".repeat(N),
+    "[a](x" + "()".repeat(N / 2),
+    "[a]((".repeat(N / 5),
+    "[a](" + "(".repeat(N / 2) + ")".repeat(N / 2 - 1),
+  ]) {
+    assert.ok(cpuMs(() => replaceMarkdownLinks(parens, () => "")) < 100);
+  }
   const blank = "\n".repeat(N) + "x";
   assert.ok(cpuMs(() => replaceListMarkers(blank, "bullet", () => "")) < 100);
   assert.ok(cpuMs(() => replaceListMarkers(blank, "numbered", () => "")) < 100);
@@ -187,4 +248,62 @@ test("a markdown block with long runs renders in bounded time", () => {
     const html = cpuMs(() => renderToHtml(doc, {}, {}));
     assert.ok(html < 1000, `renderToHtml: ${html.toFixed(0)} ms`);
   }
+});
+
+// Links in a markdown block that the emphasis regexes or the first ")" used to
+// break (link cut-off audit, 2026-12-14).
+function markdownDoc(markdown: string): EmailDocument {
+  return {
+    ...emptyDocument(),
+    blocks: [{ id: "b1", type: "markdown", markdown }],
+  } as unknown as EmailDocument;
+}
+const hrefsOf = (html: string) => [...html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
+
+test("a markdown block keeps * pairs, parentheses and underscores inside its links", () => {
+  const html = renderToHtml(
+    markdownDoc(
+      "[Shop](https://acme.com/?_gl=1*abc*_ga*MTIz) and [Read](https://en.wikipedia.org/wiki/Mercury_(planet)) " +
+        "or [x](https://x.com/*) [y](https://y.com/*) *sale*",
+    ),
+    {},
+    {},
+  );
+  assert.deepEqual(hrefsOf(html), [
+    "https://acme.com/?_gl=1*abc*_ga*MTIz",
+    "https://en.wikipedia.org/wiki/Mercury_(planet)",
+    "https://x.com/*",
+    "https://y.com/*",
+  ]);
+  assert.match(html, /<em>sale<\/em>/);
+  assert.doesNotMatch(html, /href="[^"]*<em>/);
+});
+
+test("emphasis around a link and inside its text still renders", () => {
+  const html = renderToHtml(
+    markdownDoc(
+      "**See [our sale](https://acme.com/new_in) now** and [*new* in](https://acme.com/a_b_c)",
+    ),
+    {},
+    {},
+  );
+  assert.deepEqual(hrefsOf(html), ["https://acme.com/new_in", "https://acme.com/a_b_c"]);
+  assert.match(html, /<strong>See <a [^>]*>our sale<\/a> now<\/strong>/);
+  assert.match(html, /<a [^>]*><em>new<\/em> in<\/a>/);
+});
+
+test("the text part keeps underscores and stars in link and bare URLs", () => {
+  const text = renderToText(
+    markdownDoc(
+      "[Shop](https://acme.com/?utm_source=email&utm_medium=newsletter) — " +
+        "new: https://acme.com/new_arrivals?_gl=1*abc*_ga, _really_ **now** and *https://acme.com/x*",
+    ),
+    {},
+    { showPoweredBy: false },
+  );
+  assert.equal(
+    text,
+    "Shop (https://acme.com/?utm_source=email&utm_medium=newsletter) — " +
+      "new: https://acme.com/new_arrivals?_gl=1*abc*_ga, really now and https://acme.com/x",
+  );
 });

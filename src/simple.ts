@@ -19,6 +19,7 @@ import {
   type TextBlock,
 } from "./schema";
 import { replaceListMarkers, replaceMarkdownLinks } from "./linear-scans";
+import { editOutsideUrls } from "./markdown-urls";
 import { htmlToPlainText } from "./text";
 import { newBlockId } from "./blocks";
 import { isLogicBlock, logicChildren, mapLogicChildren } from "./logic-blocks";
@@ -89,16 +90,18 @@ function plainTextBlocks(
 }
 
 function markdownToSimpleText(value: string): string {
-  // Links and bullets are scans (linear-scans.ts) for
-  // /\[([^\]]+)\]\(([^)\s]+)\)/g and /^\s*[-*+]\s+/gm, which rescanned a run
-  // of "[" or of blank lines from every position in it.
-  const linked = replaceMarkdownLinks(value, (text, href) => `${text} (${href})`);
-  const unheaded = linked.replace(/^\s{0,3}#{1,6}\s+/gm, "");
-  return replaceListMarkers(unheaded, "bullet", () => "• ")
-    .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, "$1$2")
-    .replace(/\*([^*]+)\*|_([^_]+)_/g, "$1$2")
-    .replace(/`([^`]+)`/g, "$1")
-    .trim();
+  // Links and bullets are scans (linear-scans.ts). The heading, emphasis and
+  // code regexes run with every URL masked (markdown-urls.ts), so `_` and `*`
+  // inside an address stay in it.
+  return editOutsideUrls(
+    value,
+    (s, keep) => replaceMarkdownLinks(s, (text, href) => `${text} (${keep(href)})`),
+    (linked) =>
+      replaceListMarkers(linked.replace(/^\s{0,3}#{1,6}\s+/gm, ""), "bullet", () => "• ")
+        .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, "$1$2")
+        .replace(/\*([^*]+)\*|_([^_]+)_/g, "$1$2")
+        .replace(/`([^`]+)`/g, "$1"),
+  ).trim();
 }
 
 function flattenLeaf(block: LeafBlock): Block[] {

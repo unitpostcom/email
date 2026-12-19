@@ -45,13 +45,25 @@ import { SAMPLE_TEMPLATES } from "./samples";
 
 type B = BandBlock;
 
+/**
+ * The fictional brand every store design is written for (sample-kit.ts: a
+ * sample is the start of a customer's email, never ours). A workspace's copy
+ * carries its own store's name instead (withStoreBrand, O-4); the gallery's
+ * preview keeps this one.
+ */
+export const STORE_SAMPLE_BRAND = "Alder & Finch";
+
 const SHOP = "https://alderandfinch.example";
 const ADDRESS = "14 Harbour Lane, Bristol BS1 4QA";
-const COMPANY = { company_name: "Alder & Finch", company_address: ADDRESS };
+const COMPANY = { company_name: STORE_SAMPLE_BRAND, company_address: ADDRESS };
 
 /** The greeting every store sample uses: the contact's first name, or "there". */
 const FIRST = '{{ first_name | default: "there" }}';
-/** An amount in the event's own currency (the workspace's when the event has none). */
+/**
+ * An amount in the event's own currency, the buyer's (S-16: a store selling in
+ * several currencies charges each buyer in theirs; the workspace's when the
+ * event has none).
+ */
 const money = (path: string) => `{{ ${path} | money: event.currency }}`;
 
 // ---------------------------------------------------------------------------
@@ -78,7 +90,7 @@ const item = (
   image_url: stockSquare(photo),
   url: `${SHOP}/products/${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
   sku: `AF-${n}${n}${n}`,
-  vendor: "Alder & Finch",
+  vendor: STORE_SAMPLE_BRAND,
   ...extra,
 });
 
@@ -91,7 +103,11 @@ export const STORE_SAMPLE_ORDER = {
   discounts: 0,
   shipping: 0,
   tax: 36.16,
+  // The buyer's currency, which every amount above is in; the store's own
+  // total and currency (S-16) are what revenue counts, the same here.
   currency: "USD",
+  shop_total: 488.16,
+  shop_currency: "USD",
   item_count: 4,
   line_items: [
     item(1, "Court sneaker", "Tan / EU 42", 1, 128, "sneakerTan", {
@@ -279,7 +295,7 @@ function summaryWith(
 
 const orderConfirmation = ((): SampleTemplate => {
   const p = palette("terracotta");
-  const brand = { name: "Alder & Finch" };
+  const brand = { name: STORE_SAMPLE_BRAND };
   return {
     key: "order-confirmation-store",
     name: "Order confirmation",
@@ -369,7 +385,7 @@ const orderConfirmation = ((): SampleTemplate => {
           ]),
           ...bands.signoff(p, {
             help: "Questions about your order? Reply to this email and a real person will help.",
-            signature: "The Alder & Finch team",
+            signature: `The ${STORE_SAMPLE_BRAND} team`,
           }),
         ],
       }),
@@ -566,7 +582,7 @@ const reviewRequest = ((): SampleTemplate => {
         blocks: [
           ...bands.headerWordmark(
             p,
-            { name: "Alder & Finch" },
+            { name: STORE_SAMPLE_BRAND },
             { label: "Order {{ event.order_number }}" },
           ),
           ...bands.heroHeadline(p, {
@@ -639,7 +655,7 @@ const reviewRequest = ((): SampleTemplate => {
           ),
           ...bands.signoff(p, {
             help: "Something not right with it? Reply to this email first and we'll make it right.",
-            signature: "The Alder & Finch team",
+            signature: `The ${STORE_SAMPLE_BRAND} team`,
           }),
         ],
       }),
@@ -674,7 +690,7 @@ const abandonedCart = ((): SampleTemplate => {
         palette: p,
         variables: [FIRST_NAME, ...FOOTER_VARS],
         blocks: [
-          ...bands.headerCentered(p, { name: "Alder & Finch" }),
+          ...bands.headerCentered(p, { name: STORE_SAMPLE_BRAND }),
           ...bands.heroHeadline(p, {
             overline: "Still in your cart",
             title: "You left something behind",
@@ -705,7 +721,7 @@ const abandonedCart = ((): SampleTemplate => {
           }),
           ...bands.signoff(p, {
             help: "Size question? Reply and a person from the shop will answer.",
-            signature: "Alder & Finch",
+            signature: STORE_SAMPLE_BRAND,
           }),
         ],
       }),
@@ -739,6 +755,81 @@ function renumber(prefix: string, list: B[]): EmailDocument["blocks"] {
       return out;
     });
   return walk(list) as unknown as EmailDocument["blocks"];
+}
+
+// ---------------------------------------------------------------------------
+// A workspace's copy carries its store's name (O-4, owner 2026-12-14)
+// ---------------------------------------------------------------------------
+
+/** At most this many characters of a store's name go into a design. */
+export const STORE_BRAND_NAME_MAX = 80;
+
+/** A name as it goes into a design: one line, trimmed, cut by code points; null when blank. */
+export function storeBrandText(name: string | null | undefined): string | null {
+  const clean = (name ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return null;
+  const chars = Array.from(clean);
+  return chars.length <= STORE_BRAND_NAME_MAX
+    ? clean
+    : chars.slice(0, STORE_BRAND_NAME_MAX).join("").trimEnd();
+}
+
+const TAG_MARK = /\{\{|\{%|%\}|\}\}/;
+const RAW_TAG = /\{%-?\s*(?:end)?raw\s*-?%\}/g;
+
+/**
+ * The name as literal text in a text field. Text fields are plain text (the
+ * renderer escapes them for HTML), so `&` and `<` stay as they are. In
+ * template language v2 the field is read for tags, so a name that holds tag
+ * marks is wrapped in `{% raw %}` (any raw tag of its own removed first) and
+ * prints as written; in v1 its braces are dropped. The removal repeats until
+ * none is left: one pass turned `{% end{% raw %}raw %}` into `{% endraw %}`,
+ * which closed the wrapper early (both verifiers on #2058). A name is at most
+ * STORE_BRAND_NAME_MAX characters and each pass removes a tag, so it stops.
+ */
+function literalName(name: string, language: EmailDocument["language"]): string {
+  if (!TAG_MARK.test(name)) return name;
+  if (language !== "v2") return name.replace(/[{}]/g, "");
+  let literal = name;
+  for (let prev = ""; literal !== prev;) {
+    prev = literal;
+    literal = literal.replace(RAW_TAG, "");
+  }
+  return `{% raw %}${literal}{% endraw %}`;
+}
+
+function replaceInTexts<T>(value: T, from: string, to: string): T {
+  if (Array.isArray(value)) return value.map((v) => replaceInTexts(v, from, to)) as T;
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    out[k] =
+      k === "text" && typeof v === "string" ? v.split(from).join(to) : replaceInTexts(v, from, to);
+  }
+  return out as T;
+}
+
+/**
+ * A store design with the workspace's store name in place of the sample brand
+ * (STORE_SAMPLE_BRAND): the header wordmark and the sign-off ("The Alder &
+ * Finch team") in its blocks, and the sample footer's `company_name` in its
+ * sample data. Only text fields change: no tag, condition, loop or link is
+ * touched, and the sample products and links stay sample data (a send reads
+ * the event's). The design itself is unchanged when there is no name.
+ * Every path that copies a store design into a workspace (the template
+ * gallery, a blueprint's templates, `/v1` from-library and so MCP, the CLI,
+ * the SDKs and Ask Unit, the editor's picker) goes through this.
+ */
+export function withStoreBrand(doc: EmailDocument, name: string | null | undefined): EmailDocument {
+  const plain = storeBrandText(name);
+  if (!plain || plain === STORE_SAMPLE_BRAND) return doc;
+  const blocks = replaceInTexts(doc.blocks, STORE_SAMPLE_BRAND, literalName(plain, doc.language));
+  const sample = doc.sampleData;
+  const sampleData =
+    sample && sample.company_name === STORE_SAMPLE_BRAND
+      ? { ...sample, company_name: plain }
+      : sample;
+  return EmailDocumentSchema.parse({ ...doc, blocks, ...(sampleData ? { sampleData } : {}) });
 }
 
 /**

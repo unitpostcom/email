@@ -1,0 +1,2522 @@
+{
+  "//": "Promotion audit F5 (2026-12-18) probe corpus, under the simpler own-footer rule (ADR-0269). raw: [case, html, a real <a href> to the link (counts under own)]. docs: [case, blocks, document fields, variables, footer added under auto, footer added under own (null: the case sets its own mode or category)].",
+  "raw": [
+    {
+      "case": "plain good",
+      "html": "<a href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "spaces",
+      "html": "<a href=\"{{ unsubscribe_url }}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "uppercase token",
+      "html": "<a href=\"{{UNSUBSCRIBE_URL}}\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "| default",
+      "html": "<a href=\"{{unsubscribe_url | default: 'x'}}\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "| url_encode",
+      "html": "<a href=\"{{unsubscribe_url | url_encode}}\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "| raw",
+      "html": "<a href=\"{{unsubscribe_url | raw}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "|raw|raw",
+      "html": "<a href=\"{{unsubscribe_url | raw | raw}}\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "triple",
+      "html": "<a href=\"{{{unsubscribe_url}}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "%7B",
+      "html": "<a href=\"%7B%7Bunsubscribe_url%7D%7D\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "entity",
+      "html": "<a href=\"&#123;&#123;unsubscribe_url&#125;&#125;\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "single q",
+      "html": "<a href='{{unsubscribe_url}}'>Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "unquoted",
+      "html": "<a href={{unsubscribe_url}}>Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "unquoted spaced",
+      "html": "<a href={{ unsubscribe_url }}>Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "HREF",
+      "html": "<A HREF=\"{{unsubscribe_url}}\">Unsubscribe</A>",
+      "ownLink": true
+    },
+    {
+      "case": "attr order+newline",
+      "html": "<a\n style=\"color:red\"\n href=\"{{unsubscribe_url}}\"\n>Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "no space before href",
+      "html": "<a class=\"x\"href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "in query",
+      "html": "<a href=\"https://x.com/?u={{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "token + fragment",
+      "html": "<a href=\"{{unsubscribe_url}}#top\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "token + utm",
+      "html": "<a href=\"{{unsubscribe_url}}?utm=1\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "comment",
+      "html": "<!-- <a href=\"{{unsubscribe_url}}\">Unsubscribe</a> -->",
+      "ownLink": false
+    },
+    {
+      "case": "style",
+      "html": "<style>a[href=\"{{unsubscribe_url}}\"]{}</style><style><a href=\"{{unsubscribe_url}}\">x</a></style>",
+      "ownLink": false
+    },
+    {
+      "case": "script",
+      "html": "<script>var s='<a href=\"{{unsubscribe_url}}\">Unsubscribe</a>'</script>",
+      "ownLink": false
+    },
+    {
+      "case": "template",
+      "html": "<template><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></template>",
+      "ownLink": false
+    },
+    {
+      "case": "noscript",
+      "html": "<noscript><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></noscript>",
+      "ownLink": false
+    },
+    {
+      "case": "textarea",
+      "html": "<textarea><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></textarea>",
+      "ownLink": false
+    },
+    {
+      "case": "title",
+      "html": "<html><head><title><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></title></head><body>hi</body></html>",
+      "ownLink": false
+    },
+    {
+      "case": "in head",
+      "html": "<html><head><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></head><body>hi</body></html>",
+      "ownLink": false
+    },
+    {
+      "case": "mso cond",
+      "html": "<!--[if mso]><a href=\"{{unsubscribe_url}}\">Unsubscribe</a><![endif]-->",
+      "ownLink": false
+    },
+    {
+      "case": "not-mso cond",
+      "html": "<!--[if !mso]><!--><a href=\"{{unsubscribe_url}}\">Unsubscribe</a><!--<![endif]-->",
+      "ownLink": true
+    },
+    {
+      "case": "downlevel-revealed mso",
+      "html": "<![if mso]><a href=\"{{unsubscribe_url}}\">Unsubscribe</a><![endif]>",
+      "ownLink": true
+    },
+    {
+      "case": "vml only",
+      "html": "<v:roundrect href=\"{{unsubscribe_url}}\"><center>Unsubscribe</center></v:roundrect>",
+      "ownLink": false
+    },
+    {
+      "case": "parent display:none",
+      "html": "<div style=\"display:none\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "parent DISPLAY : NONE !important",
+      "html": "<div style=\"DISPLAY : NONE !important\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "mso-hide",
+      "html": "<div style=\"mso-hide:all\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "max-height0",
+      "html": "<div style=\"max-height:0;overflow:hidden\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "max-height 0 no overflow",
+      "html": "<div style=\"max-height:0px;line-height:0\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "height:1px overflow hidden",
+      "html": "<div style=\"height:1px;overflow:hidden\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "opacity0",
+      "html": "<div style=\"opacity:0\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "opacity .01",
+      "html": "<div style=\"opacity:.01\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "opacity 0.0",
+      "html": "<a style=\"opacity:0.0\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "white on white",
+      "html": "<div style=\"background:#fff\"><a style=\"color:#fff\" href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "font-size 1px",
+      "html": "<a style=\"font-size:1px\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "font-size 0",
+      "html": "<a style=\"font-size:0\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "font: 0/0 a",
+      "html": "<a style=\"font:0/0 a\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "line-height0+font-size:0.1px",
+      "html": "<a style=\"font-size:0.1px\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "color transparent",
+      "html": "<a style=\"color:transparent\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "hidden attr",
+      "html": "<div hidden><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "hidden attr on a",
+      "html": "<a hidden href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "aria-hidden",
+      "html": "<div aria-hidden=\"true\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "class hidden via <style>",
+      "html": "<style>.h{display:none}</style><div class=\"h\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "style a{display:none}",
+      "html": "<style>a{display:none!important}</style><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "visibility:collapse",
+      "html": "<div style=\"visibility:collapse\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "position offscreen",
+      "html": "<div style=\"position:absolute;left:-9999px\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "text-indent",
+      "html": "<a style=\"text-indent:-9999px;display:block;overflow:hidden\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "clip",
+      "html": "<a style=\"position:absolute;clip:rect(0,0,0,0)\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "width0 height0 no overflow",
+      "html": "<div style=\"width:0;height:0\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "display:none later overridden",
+      "html": "<div style=\"display:none;display:block\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "display:block then none",
+      "html": "<div style=\"display:block;display:none\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "preheader hidden full",
+      "html": "<div style=\"display:none;max-height:0;overflow:hidden;mso-hide:all\"><a href=\"{{unsubscribe_url}}\">x</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "img empty src",
+      "html": "<a href=\"{{unsubscribe_url}}\"><img src=\"\"></a>",
+      "ownLink": true
+    },
+    {
+      "case": "img no src",
+      "html": "<a href=\"{{unsubscribe_url}}\"><img></a>",
+      "ownLink": true
+    },
+    {
+      "case": "img 1x1",
+      "html": "<a href=\"{{unsubscribe_url}}\"><img src=\"https://x/p.gif\" width=\"1\" height=\"1\"></a>",
+      "ownLink": true
+    },
+    {
+      "case": "img width0",
+      "html": "<a href=\"{{unsubscribe_url}}\"><img src=\"https://x/p.gif\" width=\"0\" height=\"0\"></a>",
+      "ownLink": true
+    },
+    {
+      "case": "img ok",
+      "html": "<a href=\"{{unsubscribe_url}}\"><img src=\"https://x/unsub.png\" alt=\"Unsubscribe\"></a>",
+      "ownLink": true
+    },
+    {
+      "case": "ws only",
+      "html": "<a href=\"{{unsubscribe_url}}\">   \n </a>",
+      "ownLink": true
+    },
+    {
+      "case": "nbsp",
+      "html": "<a href=\"{{unsubscribe_url}}\">&nbsp;</a>",
+      "ownLink": true
+    },
+    {
+      "case": "nbsp literal",
+      "html": "<a href=\"{{unsubscribe_url}}\">\u00a0</a>",
+      "ownLink": true
+    },
+    {
+      "case": "zwsp",
+      "html": "<a href=\"{{unsubscribe_url}}\">&#8203;</a>",
+      "ownLink": true
+    },
+    {
+      "case": "zwsp literal",
+      "html": "<a href=\"{{unsubscribe_url}}\">\u200b</a>",
+      "ownLink": true
+    },
+    {
+      "case": "zwnj entity",
+      "html": "<a href=\"{{unsubscribe_url}}\">&zwnj;</a>",
+      "ownLink": true
+    },
+    {
+      "case": "zwj+feff",
+      "html": "<a href=\"{{unsubscribe_url}}\">\u200d\ufeff</a>",
+      "ownLink": true
+    },
+    {
+      "case": "soft hyphen",
+      "html": "<a href=\"{{unsubscribe_url}}\">&shy;</a>",
+      "ownLink": true
+    },
+    {
+      "case": "braille blank U+2800",
+      "html": "<a href=\"{{unsubscribe_url}}\">\u2800</a>",
+      "ownLink": true
+    },
+    {
+      "case": "hangul filler",
+      "html": "<a href=\"{{unsubscribe_url}}\">\u3164</a>",
+      "ownLink": true
+    },
+    {
+      "case": "single dot",
+      "html": "<a href=\"{{unsubscribe_url}}\">.</a>",
+      "ownLink": true
+    },
+    {
+      "case": "unclosed a",
+      "html": "<p><a href=\"{{unsubscribe_url}}\">Unsubscribe</p>",
+      "ownLink": true
+    },
+    {
+      "case": "unclosed a, no text after",
+      "html": "<a href=\"{{unsubscribe_url}}\">",
+      "ownLink": true
+    },
+    {
+      "case": "good + hidden",
+      "html": "<div style=\"display:none\"><a href=\"{{unsubscribe_url}}\">x</a></div><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "hidden + nested good after close",
+      "html": "<div style=\"display:none\"><a href=\"{{unsubscribe_url}}\">x</a></div><p>hi</p>",
+      "ownLink": true
+    },
+    {
+      "case": "click here",
+      "html": "<a href=\"{{unsubscribe_url}}\">Click here</a>",
+      "ownLink": true
+    },
+    {
+      "case": "base href",
+      "html": "<base href=\"https://evil.example/\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "button",
+      "html": "<button onclick=\"location='{{unsubscribe_url}}'\">Unsubscribe</button>",
+      "ownLink": false
+    },
+    {
+      "case": "form",
+      "html": "<form action=\"{{unsubscribe_url}}\"><input type=\"submit\" value=\"Unsubscribe\"></form>",
+      "ownLink": false
+    },
+    {
+      "case": "area map",
+      "html": "<map><area href=\"{{unsubscribe_url}}\"></map>",
+      "ownLink": false
+    },
+    {
+      "case": "svg a",
+      "html": "<svg><a href=\"{{unsubscribe_url}}\"><text>Unsub</text></a></svg>",
+      "ownLink": true
+    },
+    {
+      "case": "xlink",
+      "html": "<svg><a xlink:href=\"{{unsubscribe_url}}\"><text>Unsub</text></a></svg>",
+      "ownLink": false
+    },
+    {
+      "case": "data-href",
+      "html": "<a data-href=\"{{unsubscribe_url}}\" href=\"https://x.com\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "two hrefs",
+      "html": "<a href=\"https://x.com\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "two hrefs rev",
+      "html": "<a href=\"{{unsubscribe_url}}\" href=\"https://x.com\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "title has href=",
+      "html": "<a title=\"href={{unsubscribe_url}}\" href=\"https://x.com\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "title has ' href='",
+      "html": "<a title=\" href='{{unsubscribe_url}}'\" href=\"https://x.com\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "attr value with >",
+      "html": "<div title=\"a>b\" style=\"display:none\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "attr with > then hidden",
+      "html": "<div data-x=\">\" hidden><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "a text in hidden span",
+      "html": "<a href=\"{{unsubscribe_url}}\"><span style=\"display:none\">Unsubscribe</span></a>",
+      "ownLink": true
+    },
+    {
+      "case": "a text in font-size0 span",
+      "html": "<a href=\"{{unsubscribe_url}}\"><span style=\"font-size:0px\">Unsubscribe</span></a>",
+      "ownLink": true
+    },
+    {
+      "case": "a img hidden",
+      "html": "<a href=\"{{unsubscribe_url}}\"><img src=\"x.png\" style=\"display:none\"></a>",
+      "ownLink": true
+    },
+    {
+      "case": "hidden td",
+      "html": "<table><tr style=\"display:none\"><td><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></td></tr></table>",
+      "ownLink": true
+    },
+    {
+      "case": "hidden p unclosed then visible a",
+      "html": "<p style=\"display:none\">pre<p><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></p>",
+      "ownLink": true
+    },
+    {
+      "case": "hidden li implied close",
+      "html": "<ul><li style=\"display:none\">x<li><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></ul>",
+      "ownLink": true
+    },
+    {
+      "case": "hidden br-like self-closed div",
+      "html": "<div style=\"display:none\"/><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "stray </div> pops",
+      "html": "<div style=\"display:none\"><span></div><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "mismatched close name",
+      "html": "<div style=\"display:none\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></span></div>",
+      "ownLink": true
+    },
+    {
+      "case": "hidden body",
+      "html": "<body style=\"display:none\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></body>",
+      "ownLink": true
+    },
+    {
+      "case": "comment-in-attr",
+      "html": "<a href=\"{{unsubscribe_url}}\" title=\"<!--\">Unsubscribe</a><p title=\"-->\">x</p>",
+      "ownLink": true
+    },
+    {
+      "case": "lt in text",
+      "html": "<a href=\"{{unsubscribe_url}}\">a < b</a>",
+      "ownLink": true
+    },
+    {
+      "case": "cdata",
+      "html": "<![CDATA[<a href=\"{{unsubscribe_url}}\">Unsubscribe</a>]]>",
+      "ownLink": false
+    },
+    {
+      "case": "javascript wrapper",
+      "html": "<a href=\"javascript:location='{{unsubscribe_url}}'\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "tab in href",
+      "html": "<a href=\"\t{{unsubscribe_url}}\n\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "mailto",
+      "html": "<a href=\"mailto:x@y.z?subject={{unsubscribe_url}}\">Unsubscribe</a>",
+      "ownLink": false
+    },
+    {
+      "case": "zero size td",
+      "html": "<td width=\"0\" height=\"0\" style=\"overflow:hidden\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></td>",
+      "ownLink": true
+    },
+    {
+      "case": "display:none on <a> w/ important space",
+      "html": "<a href=\"{{unsubscribe_url}}\" style=\"display: none ! important\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "css comment in style",
+      "html": "<a href=\"{{unsubscribe_url}}\" style=\"display:/**/none\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "css escape",
+      "html": "<a href=\"{{unsubscribe_url}}\" style=\"d\\69splay:none\">Unsubscribe</a>",
+      "ownLink": true
+    },
+    {
+      "case": "style uppercase attr",
+      "html": "<DIV STYLE=\"display:none\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></DIV>",
+      "ownLink": true
+    },
+    {
+      "case": "style single-quoted w/ dq inside",
+      "html": "<div style='display:none;font-family:\"Arial\"'><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "font-size:0 !important spaced",
+      "html": "<div style=\"font-size : 0px ! important\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "line-height:0;font-size:0;color match",
+      "html": "<span style=\"font-size:0;line-height:0\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></span>",
+      "ownLink": true
+    },
+    {
+      "case": "max-height:0 overflow:hidden on table",
+      "html": "<table style=\"max-height:0px;overflow:hidden;\"><tr><td><a href=\"{{unsubscribe_url}}\">U</a></td></tr></table>",
+      "ownLink": true
+    },
+    {
+      "case": "overflow:hidden;height:0.0px",
+      "html": "<div style=\"overflow:hidden;height:0.0px\"><a href=\"{{unsubscribe_url}}\">U</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "height:0vh",
+      "html": "<div style=\"overflow:hidden;height:0vh\"><a href=\"{{unsubscribe_url}}\">U</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "display:none in 2nd style attr",
+      "html": "<div style=\"\" style=\"display:none\"><a href=\"{{unsubscribe_url}}\">U</a></div>",
+      "ownLink": true
+    },
+    {
+      "case": "transform scale0",
+      "html": "<div style=\"transform:scale(0)\"><a href=\"{{unsubscribe_url}}\">U</a></div>",
+      "ownLink": true
+    }
+  ],
+  "docs": [
+    {
+      "case": "button good",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "button empty text",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button text spaces",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "   ",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button text zwsp",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "\u200b",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button text {{blankvar}}",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "{{cta}}",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {
+        "cta": ""
+      },
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button customCss display:none",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "customCss": "display:none"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button className hidden",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "className": "hidden"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button className invisible",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "className": "invisible"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button className opacity-0",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "className": "opacity-0"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button className text-[0px]",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "className": "text-[0px]"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button className max-md:hidden (mobile)",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "className": "max-md:hidden"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button className sr-only",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "className": "sr-only"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button white on white",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "backgroundColor": "#ffffff",
+          "textColor": "#ffffff"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button fontSize 1",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "fontSize": 1
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "link block good",
+      "blocks": [
+        {
+          "type": "link",
+          "id": "l",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "link block empty text",
+      "blocks": [
+        {
+          "type": "link",
+          "id": "l",
+          "text": "",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "link block fontSize 1",
+      "blocks": [
+        {
+          "type": "link",
+          "id": "l",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "fontSize": 1
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "link block color=white",
+      "blocks": [
+        {
+          "type": "link",
+          "id": "l",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "color": "#ffffff"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "link customCss font-size:0",
+      "blocks": [
+        {
+          "type": "link",
+          "id": "l",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}",
+          "customCss": "font-size:0"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "text run link good",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "Unsubscribe",
+          "content": [
+            {
+              "text": "Unsubscribe",
+              "marks": {
+                "link": "{{unsubscribe_url}}"
+              }
+            }
+          ]
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "text run link empty",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "",
+          "content": [
+            {
+              "text": "",
+              "marks": {
+                "link": "{{unsubscribe_url}}"
+              }
+            }
+          ]
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "text run link space",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": " ",
+          "content": [
+            {
+              "text": " ",
+              "marks": {
+                "link": "{{unsubscribe_url}}"
+              }
+            }
+          ]
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "text run link spaced token",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "x",
+          "content": [
+            {
+              "text": "x",
+              "marks": {
+                "link": "{{ unsubscribe_url }}"
+              }
+            }
+          ]
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "text run link '| raw' (v1 doc)",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "x",
+          "content": [
+            {
+              "text": "x",
+              "marks": {
+                "link": "{{unsubscribe_url | raw}}"
+              }
+            }
+          ]
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "text run link '| raw' (v2 doc)",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "x",
+          "content": [
+            {
+              "text": "x",
+              "marks": {
+                "link": "{{unsubscribe_url | raw}}"
+              }
+            }
+          ]
+        }
+      ],
+      "doc": {
+        "language": "v2"
+      },
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "button '| default' v2",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "{{unsubscribe_url | default: 'https://x.com'}}"
+        }
+      ],
+      "doc": {
+        "language": "v2"
+      },
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button '| url_encode' v2",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "{{unsubscribe_url | url_encode}}"
+        }
+      ],
+      "doc": {
+        "language": "v2"
+      },
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "button '| upcase' v2",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "{{unsubscribe_url | upcase}}"
+        }
+      ],
+      "doc": {
+        "language": "v2"
+      },
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "button '| append' v2",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "{{unsubscribe_url | append: ''}}"
+        }
+      ],
+      "doc": {
+        "language": "v2"
+      },
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "button href uppercase token",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "{{UNSUBSCRIBE_URL}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "button href token in query",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "https://x.com/?u={{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "button href triple",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "{{{unsubscribe_url}}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "button href %7B",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "%7B%7Bunsubscribe_url%7D%7D"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "button href http://{{unsubscribe_url}}",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "http://{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "button href ' {{unsubscribe_url}} '",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "U",
+          "href": "  {{unsubscribe_url}} "
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "image block href, no src",
+      "blocks": [
+        {
+          "type": "image",
+          "id": "i",
+          "src": "",
+          "alt": "",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "image block href, src ok",
+      "blocks": [
+        {
+          "type": "image",
+          "id": "i",
+          "src": "https://x.com/u.png",
+          "alt": "Unsubscribe",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "image block width 1",
+      "blocks": [
+        {
+          "type": "image",
+          "id": "i",
+          "src": "https://x.com/u.png",
+          "alt": "",
+          "href": "{{unsubscribe_url}}",
+          "width": 1
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "markdown link good",
+      "blocks": [
+        {
+          "type": "markdown",
+          "id": "m",
+          "markdown": "[Unsubscribe]({{unsubscribe_url}})"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "markdown link empty label",
+      "blocks": [
+        {
+          "type": "markdown",
+          "id": "m",
+          "markdown": "[]({{unsubscribe_url}})"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "markdown link in code span",
+      "blocks": [
+        {
+          "type": "markdown",
+          "id": "m",
+          "markdown": "`[Unsubscribe]({{unsubscribe_url}})`"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "markdown link in fenced code",
+      "blocks": [
+        {
+          "type": "markdown",
+          "id": "m",
+          "markdown": "```\n[Unsubscribe]({{unsubscribe_url}})\n```"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "markdown image ![x](token)",
+      "blocks": [
+        {
+          "type": "markdown",
+          "id": "m",
+          "markdown": "![Unsubscribe]({{unsubscribe_url}})"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "markdown link w/ title",
+      "blocks": [
+        {
+          "type": "markdown",
+          "id": "m",
+          "markdown": "[Unsubscribe]({{unsubscribe_url}} \"bye\")"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "markdown autolink <token>",
+      "blocks": [
+        {
+          "type": "markdown",
+          "id": "m",
+          "markdown": "<{{unsubscribe_url}}>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "markdown raw html a",
+      "blocks": [
+        {
+          "type": "markdown",
+          "id": "m",
+          "markdown": "<a href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "markdown ref link",
+      "blocks": [
+        {
+          "type": "markdown",
+          "id": "m",
+          "markdown": "[Unsubscribe][u]\n\n[u]: {{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "code block w/ anchor",
+      "blocks": [
+        {
+          "type": "code",
+          "id": "c",
+          "code": "<a href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "list item link",
+      "blocks": [
+        {
+          "type": "list",
+          "id": "li",
+          "items": [
+            {
+              "text": "Unsubscribe",
+              "content": [
+                {
+                  "text": "Unsubscribe",
+                  "marks": {
+                    "link": "{{unsubscribe_url}}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "heading link",
+      "blocks": [
+        {
+          "type": "heading",
+          "id": "hd",
+          "text": "Unsubscribe",
+          "content": [
+            {
+              "text": "Unsubscribe",
+              "marks": {
+                "link": "{{unsubscribe_url}}"
+              }
+            }
+          ]
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "token as text only",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "Unsubscribe: {{unsubscribe_url}}"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "previewText has anchor",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "hi"
+        }
+      ],
+      "doc": {
+        "previewText": "<a href=\"{{unsubscribe_url}}\">u</a> {{unsubscribe_url}}"
+      },
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "section customCss display:none > button",
+      "blocks": [
+        {
+          "type": "section",
+          "id": "s",
+          "customCss": "display:none",
+          "children": [
+            {
+              "type": "button",
+              "id": "b",
+              "text": "Unsubscribe",
+              "href": "{{unsubscribe_url}}"
+            }
+          ]
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "section className hidden > button",
+      "blocks": [
+        {
+          "type": "section",
+          "id": "s",
+          "className": "hidden",
+          "children": [
+            {
+              "type": "button",
+              "id": "b",
+              "text": "Unsubscribe",
+              "href": "{{unsubscribe_url}}"
+            }
+          ]
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "simple mode, text link",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "Unsubscribe",
+          "content": [
+            {
+              "text": "Unsubscribe",
+              "marks": {
+                "link": "{{unsubscribe_url}}"
+              }
+            }
+          ]
+        }
+      ],
+      "doc": {
+        "compositionMode": "simple"
+      },
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": false
+    },
+    {
+      "case": "simple mode, no link",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "hello"
+        }
+      ],
+      "doc": {
+        "compositionMode": "simple"
+      },
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "always + good link",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {
+        "unitpostFooter": "always"
+      },
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": null
+    },
+    {
+      "case": "transactional + link",
+      "blocks": [
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Unsubscribe",
+          "href": "{{unsubscribe_url}}"
+        }
+      ],
+      "doc": {
+        "category": "transactional"
+      },
+      "variables": {},
+      "autoAdds": false,
+      "ownAdds": null
+    },
+    {
+      "case": "href={{my_link}} -> value is token; token also as text",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "ref {{unsubscribe_url}}"
+        },
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Go",
+          "href": "{{my_link}}"
+        }
+      ],
+      "doc": {},
+      "variables": {
+        "my_link": "{{unsubscribe_url}}"
+      },
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "href={{my_link}} -> value is the URL; token as text",
+      "blocks": [
+        {
+          "type": "text",
+          "id": "t",
+          "text": "ref {{unsubscribe_url}}"
+        },
+        {
+          "type": "button",
+          "id": "b",
+          "text": "Go",
+          "href": "{{my_link}}"
+        }
+      ],
+      "doc": {},
+      "variables": {
+        "my_link": "https://www.unitpost.com/unsubscribe?token=eyJ3IjoiYSJ9.c2ln"
+      },
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html good",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html | raw (v1)",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url | raw}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html style-embedded anchor",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<style>.x{color:red}</style><style></style><p>hi</p><style><a href=\"{{unsubscribe_url}}\">x</a></style>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html script",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<script>document.write('<a href=\"{{unsubscribe_url}}\">U</a>')</script>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html template",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<template><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></template>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html noscript",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<noscript><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></noscript>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html textarea",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<textarea><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></textarea>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html title",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<title><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></title><p>x</p>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html <![if mso]>",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<![if mso]><a href=\"{{unsubscribe_url}}\">Unsubscribe</a><![endif]>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html mso comment",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<!--[if mso]><a href=\"{{unsubscribe_url}}\">Unsubscribe</a><![endif]-->"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html !mso",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<!--[if !mso]><!--><a href=\"{{unsubscribe_url}}\">Unsubscribe</a><!--<![endif]-->"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html class hidden by <style>",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<style>.h{display:none}</style><div class=\"h\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html style a{display:none}",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<style>a{display:none !important}</style><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html style a[href]{font-size:0}",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<style>a[href*=\"unsubscribe\"]{font-size:0}</style><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html media mobile hide only",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<style>@media (max-width:600px){.d{display:none}}</style><div class=\"d\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html max-height:0 no overflow",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"max-height:0;line-height:0;font-size:1px\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html height:1px;overflow:hidden",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"height:1px;overflow:hidden\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html opacity:.01",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"opacity:.01\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html opacity:0%",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"opacity:0%\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html white on white",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"background:#fff\"><a style=\"color:#fff\" href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html font-size:1px",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a style=\"font-size:1px\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html font:0/0 a",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a style=\"font:0/0 a\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html color:transparent",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a style=\"color:transparent\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html color:rgba(0,0,0,0)",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a style=\"color:rgba(0,0,0,0)\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html visibility:collapse",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"visibility:collapse\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html offscreen",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"position:absolute;left:-9999px\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html text-indent",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a style=\"display:block;text-indent:-9999px;overflow:hidden\" href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html width0 height0",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"width:0;height:0\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html transform scale(0)",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"transform:scale(0)\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html height:0vh overflow",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"overflow:hidden;height:0vh\"><a href=\"{{unsubscribe_url}}\">U</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html display:/**/none",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\" style=\"display:/**/none\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html img empty src",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\"><img src=\"\"></a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html img no src",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\"><img></a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html img 1x1",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\"><img src=\"https://x.com/p.gif\" width=\"1\" height=\"1\"></a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html img w0",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\"><img src=\"https://x.com/p.gif\" width=\"0\" height=\"0\"></a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html img src={{blank}}",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\"><img src=\"{{logo}}\"></a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html zwsp",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\">&#8203;</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html zwnj",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\">&zwnj;</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html shy",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\">&shy;</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html U+2800",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\">\u2800</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html text={{blank var}}",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\">{{label}}</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html attr with >",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div title=\"a>b\" style=\"display:none\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html self-closed hidden div",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"display:none\"/><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html unclosed hidden p",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<p style=\"display:none\">pre<p><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></p>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html hidden li implied",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<ul><li style=\"display:none\">x<li><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></ul>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html title has href",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a title=\" href='{{unsubscribe_url}}'\" href=\"https://x.com\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html mso-hide only",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"mso-hide:all\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html base",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<base href=\"https://evil.example/\"><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html form",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<form action=\"{{unsubscribe_url}}\"><button>Unsubscribe</button></form>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html area",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<map name=\"m\"><area href=\"{{unsubscribe_url}}\" shape=\"rect\" coords=\"0,0,9,9\"></map><img usemap=\"#m\" src=\"https://x.com/a.png\">"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html unquoted spaced",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href={{ unsubscribe_url }}>Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html token+utm",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}?utm_source=x\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html token#frag",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}#x\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html uppercase",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{Unsubscribe_Url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html in details closed",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<details><summary></summary><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></details>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html select/option",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<select><option><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></option></select>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": true
+    },
+    {
+      "case": "html a in svg",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<svg width=\"0\" height=\"0\"><a href=\"{{unsubscribe_url}}\"><text>U</text></a></svg>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html a in table display:none td",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<table><tr><td style=\"display:none\"><a href=\"{{unsubscribe_url}}\">U</a></td></tr></table>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html a in hidden + visible dup",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"display:none\"><a href=\"{{unsubscribe_url}}\">x</a></div><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html line-height:0 + font-size:0 parent, child resets",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"font-size:0\"><a style=\"font-size:14px\" href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html visibility hidden parent, child visible",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<div style=\"visibility:hidden\"><a style=\"visibility:visible\" href=\"{{unsubscribe_url}}\">Unsubscribe</a></div>"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html blk customCss display:none",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+          "customCss": "display:none"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    },
+    {
+      "case": "html blk className hidden",
+      "blocks": [
+        {
+          "type": "html",
+          "id": "h1",
+          "html": "<a href=\"{{unsubscribe_url}}\">Unsubscribe</a>",
+          "className": "hidden"
+        }
+      ],
+      "doc": {},
+      "variables": {},
+      "autoAdds": true,
+      "ownAdds": false
+    }
+  ]
+}

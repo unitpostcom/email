@@ -45,6 +45,8 @@ import {
   containerInColumn,
 } from "./nesting-errors";
 import { renderToHtml, type RenderOptions } from "./render";
+import { LINKED_FALLBACK_FOOTER_ONLY } from "./render-flags";
+import type { UnitpostFooterMode } from "./unsubscribe-link";
 import { applyDocumentAttrs } from "./document-attrs";
 
 // React authoring codec. Components are typed host tags; `fromJsx` / `render`
@@ -113,20 +115,26 @@ export type RowProps = WithChildren<Omit<AuthorProps<typeof RowBlockSchema>, "co
   BorderShorthandProps;
 export type ColumnProps = WithChildren<Omit<AuthorProps<typeof ColumnBlockSchema>, "children">> &
   BorderShorthandProps;
+// The schema reads a weight as a string or a number (700 or "700").
+type Weight = { fontWeight?: string | number };
 export type HeadingProps = WithChildren<
-  Omit<AuthorProps<typeof HeadingBlockSchema>, "text" | "content">
-> & { text?: string };
+  Omit<AuthorProps<typeof HeadingBlockSchema>, "text" | "content" | "fontWeight">
+> & { text?: string } & Weight;
 export type TextProps = WithChildren<
-  Omit<AuthorProps<typeof TextBlockSchema>, "text" | "content">
+  Omit<AuthorProps<typeof TextBlockSchema>, "text" | "content" | "fontWeight">
 > & {
   text?: string;
-};
+} & Weight;
 export type ListProps = WithChildren<Omit<AuthorProps<typeof ListBlockSchema>, "items">> & {
   items?: ListBlock["items"];
 };
-export type ButtonProps = WithChildren<Omit<AuthorProps<typeof ButtonBlockSchema>, "text">> & {
+export type ButtonProps = WithChildren<
+  Omit<AuthorProps<typeof ButtonBlockSchema>, "text" | "fontWeight">
+> & {
   text?: string;
-};
+} & Weight &
+  // The stroke as scalars too (folded into `border`), as in the TSX dialect.
+  Omit<BorderShorthandProps, "borderRadius">;
 export type LinkProps = WithChildren<Omit<AuthorProps<typeof LinkBlockSchema>, "text">> & {
   text?: string;
 };
@@ -184,6 +192,17 @@ export type EmailProps = Partial<Omit<Theme, "bodyBorder" | "bodyPaddingSides">>
   bodyPaddingSides?: Theme["bodyPaddingSides"];
   previewText?: string;
   category?: TemplateCategory;
+  /**
+   * Marketing: when Unitpost adds its unsubscribe footer at send, as the
+   * API's `unitpost_footer` (ADR-0269). "auto": unless the email has an
+   * Unsubscribe <Link> or <Button> to {{unsubscribe_url}}; "always": ours
+   * too; "own": never ours, the email keeps its own visible link. Left out,
+   * an email that mentions {{unsubscribe_url}} reads as "always" (the rule
+   * before the setting existed). render() itself adds no footer: send its
+   * HTML with `category: "marketing"` (and `unitpost_footer: "own"` to keep
+   * only yours) and Unitpost adds the workspace's footer.
+   */
+  unitpostFooter?: UnitpostFooterMode;
   className?: string;
   children?: ReactNode;
 };
@@ -266,10 +285,13 @@ function styleMarks(style: unknown): InlineMarks {
       const value = decl.slice(at + 1).trim();
       if (key === "color") out.color = value;
       else if (key === "background-color" || key === "background") out.background = value;
+      else if (key === "text-decoration" && value.toLowerCase() === "none") out.underline = false;
     }
   } else if (style && typeof style === "object") {
     const s = style as Record<string, unknown>;
     if (typeof s.color === "string") out.color = s.color;
+    if (typeof s.textDecoration === "string" && s.textDecoration.toLowerCase() === "none")
+      out.underline = false;
     const bg = s.backgroundColor ?? s.background;
     if (typeof bg === "string") out.background = bg;
   }
@@ -576,5 +598,10 @@ export function render(
   variables: Record<string, string> = {},
   options: RenderOptions = {},
 ): string {
-  return renderToHtml(fromJsx(node), variables, options);
+  // No fallback footer without a real unsubscribe link (F7-3): send this HTML
+  // with `category: "marketing"` and Unitpost adds the workspace's footer.
+  return renderToHtml(fromJsx(node), variables, {
+    ...options,
+    [LINKED_FALLBACK_FOOTER_ONLY]: true,
+  } as RenderOptions);
 }

@@ -182,6 +182,7 @@ function printInlineRuns(runs: InlineRun[]): string {
       const styles: string[] = [];
       if (m.color) styles.push(`color: ${m.color}`);
       if (m.background) styles.push(`background-color: ${m.background}`);
+      if (m.link != null && m.underline === false) styles.push("text-decoration: none");
       if (m.link != null) {
         const style = styles.length ? ` style="${styles.join("; ")}"` : "";
         html = `<a href="${escapeInline(m.link)}"${style}>${html}</a>`;
@@ -253,8 +254,10 @@ function parseInlineRuns(html: string): InlineRun[] {
     else if (tag === "u") mark.underline = true;
     else if (tag === "s" || tag === "del" || tag === "strike") mark.strike = true;
     else if (tag === "a") {
-      const href = /href\s*=\s*"([^"]*)"/.exec(attrs ?? "");
-      mark.link = href ? decodeInline(href[1]) : "";
+      // Any quoting, as a browser reads it: only double quotes were read, so
+      // `<a href='…'>` and unquoted hrefs lost their link when a template
+      // moved from Code to Design (link-safety audit A4, 2026-12-15).
+      mark.link = attrOf(` ${attrs ?? ""}`, "href") ?? "";
       readStyle(attrs ?? "", mark);
     } else if (tag === "span") {
       readStyle(attrs ?? "", mark);
@@ -276,6 +279,8 @@ function readStyle(attrs: string, mark: NonNullable<InlineRun["marks"]>) {
     const val = v.trim();
     if (key === "color") mark.color = val;
     else if (key === "background-color" || key === "background") mark.background = val;
+    else if (key === "text-decoration" && val.toLowerCase() === "none" && mark.link != null)
+      mark.underline = false;
   }
 }
 

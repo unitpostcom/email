@@ -22,7 +22,7 @@ import type {
   TextBlock,
   Theme,
 } from "./schema";
-import { STYLE_TOKENS, isBuiltInContactField } from "./schema";
+import { EmailDocumentSchema, STYLE_TOKENS, isBuiltInContactField } from "./schema";
 import {
   cssValue,
   escapeHtml,
@@ -39,6 +39,7 @@ import { sanitizeEmailHtml, safeUrl, safeImageUrl } from "./sanitize";
 import { compileClasses, rulesToCss, type CompiledClasses, type CssRule } from "./tw-compile";
 import { resolveHtmlImageSrcs, resolveImageSrc } from "./library-image-url";
 import { renderSimpleHtml } from "./render-simple";
+import { LINKED_FALLBACK_FOOTER_ONLY } from "./render-flags";
 import {
   matchMarkdownLine,
   parseBackgroundDecl,
@@ -47,6 +48,7 @@ import {
   trimEndChars,
   trimTrailingSeparator,
 } from "./linear-scans";
+import { editOutsideUrls } from "./markdown-urls";
 import { rowEmptyShare } from "./blocks";
 import { documentFill, usesTemplateLogic, type TemplateLogic } from "./fill";
 import { documentRequiredNames } from "./document-logic";
@@ -67,6 +69,20 @@ import {
 } from "./dark-mode";
 import { contrastRatio, parseColor } from "./color";
 import { darkModeIconTwin } from "./email-assets";
+import {
+  addsUnitpostFooter,
+  documentMentionsUnsubscribeToken,
+  effectiveUnitpostFooter,
+  normalizeDocumentHrefs,
+  normalizeVariableHrefs,
+  ownUnsubscribeLinkTracker,
+  resolvedUnsubscribeUrl,
+  type OwnUnsubscribeLinkTracker,
+} from "./unsubscribe-link";
+
+// The unsubscribe-link rule's stable functions are public (public.ts names
+// them); its scanners, hints and wording stay internal (index.ts), so they
+// can change without a breaking release (promotion audit F7-6).
 
 // Cross-client email HTML renderer.
 //
@@ -80,9 +96,9 @@ type Vars = Record<string, string>;
 // Render options. `editor` injects data-block-id attributes so the live preview
 // can map clicks back to blocks; production sends omit it for clean output.
 // `marketingFooter` is the workspace's customizable compliance footer (a
-// ComponentFragment); when provided AND the doc is marketing AND the author
-// didn't inline their own {{unsubscribe_url}}, its blocks are rendered through
-// the normal block pipeline and appended after the body. Falls back to the
+// ComponentFragment); when provided AND the doc is marketing AND the rendered
+// body has no link to {{unsubscribe_url}} (or the template says "always"), its
+// blocks go through the block pipeline after the body (ADR-0269). Falls back to the
 // built-in hardcoded footer when omitted (back-compat / no stored footer yet).
 export type RenderOptions = {
   editor?: boolean;
@@ -123,6 +139,10 @@ export type RenderOptions = {
   // to copy, for an email whose one action is that link (a team invite). Off
   // by default; customer emails never set it.
   buttonLinkFallback?: boolean;
+  // Told whether the Unitpost footer was added to this message (ADR-0269), so
+  // the caller can hand the same decision to the text part
+  // (TextRenderOptions.unitpostFooter).
+  onUnitpostFooter?: (added: boolean) => void;
   // Template language v2 (fill.ts): the message's session, from
   // createTemplateLogic(data). Pass one to render a v2 document strictly (a
   // template or data problem throws, and the session gathers missing data
@@ -219,7 +239,20 @@ type RenderCtx = {
   // section's background image can size its Outlook VML shape. Unset = the
   // theme's content width. It never changes any other output.
   width?: number;
+  // ADR-0269 `auto`: shown every leaf the body renders for this recipient,
+  // so the footer decision reads which of our unsubscribe components showed
+  // (ownUnsubscribeLinkTracker). Unset for the footer and when the decision
+  // doesn't depend on it.
+  ownLink?: OwnUnsubscribeLinkTracker;
 };
+
+// The tracker for one render, or undefined when the footer decision doesn't
+// read it: not marketing, a mode other than `auto`, or a document that never
+// mentions the token (nothing to find).
+function ownLinkTrackerFor(doc: EmailDocument): OwnUnsubscribeLinkTracker | undefined {
+  if (doc.category !== "marketing" || effectiveUnitpostFooter(doc) !== "auto") return undefined;
+  return documentMentionsUnsubscribeToken(doc) ? ownUnsubscribeLinkTracker(doc) : undefined;
+}
 
 // Text / links in the THEME's colours on the theme's body card get the dark
 // mode class; anything with its own colour or background is left alone.
@@ -567,6 +600,7 @@ function resolveBorder(border: BorderLike): {
 }
 
 function renderLeaf(block: LeafBlock, outer: RenderCtx): string {
+  outer.ownLink?.visit(block, outer.fill);
   // A leaf with its own background (customCss, a bg- class, backgroundColor)
   // is its own surface, like a section: its copy and links keep their colours
   // in dark mode (verifier on #1056: a white Text block's default text was
@@ -741,23 +775,34 @@ function renderButtonBlock(block: ButtonBlock, ctx: RenderCtx): string {
     },
     block.customCss,
   );
+  // Every optional look field is emitted only when set, so a button saved
+  // before they existed renders byte-identically.
+  const stroke =
+    block.border && (block.border.width ?? 0) > 0
+      ? `${block.border.width}px ${block.border.style ?? "solid"} ${cssValue(block.border.color ?? block.textColor)}`
+      : undefined;
   const cellStyle = inlineStyle({
     "background-color": block.backgroundColor,
     "border-radius": `${block.borderRadius}px`,
+    border: stroke,
   });
   const linkStyle = inlineStyle({
-    display: "inline-block",
+    display: block.fullWidth ? "block" : "inline-block",
     padding: `${block.innerPaddingY}px ${block.innerPaddingX}px`,
     color: block.textColor,
-    "font-size": `${STYLE_TOKENS.buttonFontSize}px`,
-    "font-weight": STYLE_TOKENS.buttonFontWeight,
+    "font-family": block.fontFamily,
+    "font-size": `${block.fontSize ?? STYLE_TOKENS.buttonFontSize}px`,
+    "font-weight": block.fontWeight ?? STYLE_TOKENS.buttonFontWeight,
+    "text-align": block.fullWidth ? "center" : undefined,
     "text-decoration": "none",
     "border-radius": `${block.borderRadius}px`,
   });
   const href = escapeHtml(safeUrl(ctx.fill.text(block.href)));
+  const tableStyle = block.fullWidth ? "width:100%;" : "display:inline-table;";
+  const tableWidth = block.fullWidth ? ` width="100%"` : "";
   return [
     `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}">`,
-    `<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="display:inline-table;">`,
+    `<table role="presentation"${tableWidth} border="0" cellpadding="0" cellspacing="0" style="${tableStyle}">`,
     `<tr><td style="${cellStyle}" align="center">`,
     `<a href="${href}" target="_blank" style="${linkStyle}">${ctx.fill.html(block.text)}</a>`,
     `</td></tr></table>`,
@@ -1001,7 +1046,9 @@ function renderHtmlBlock(block: HtmlBlock, ctx: RenderCtx): string {
   // markup injected via {{vars}} is sanitized too.
   // Library images resolve against the asset host, as an Image block's do.
   const markup = resolveHtmlImageSrcs(
-    sanitizeEmailHtml(ctx.fill.markup(block.html)).html,
+    // A `{{variable}}` href written as entities, percent-encoded, in triple
+    // braces or padded with whitespace fills like the plain one (ADR-0269).
+    sanitizeEmailHtml(ctx.fill.markup(normalizeVariableHrefs(block.html))).html,
     ctx.assetBaseUrl,
   );
   const inner = SETS_WORD_BREAK.test(block.customCss ?? "")
@@ -1082,25 +1129,30 @@ function compileInline(
   // Inline code keeps its light chip in dark mode, so it keeps light-mode
   // text too, like a highlight (verifier on #1056: near-white on #f4f4f5).
   const codeColor = onBackgroundColor ? `color:${cssValue(onBackgroundColor)};` : "";
-  return (
-    // links [text](href) — href is already escaped; quotes became &#39;/&quot;.
-    // Guard the scheme too so a javascript:/vbscript: link can't slip through.
-    // A scan for /\[([^\]]+)\]\(([^)\s]+)\)/g (linear-scans.ts): the regex
-    // rescanned a run of "[" from every position in it.
-    replaceMarkdownLinks(
-      escaped,
-      (text, href) =>
-        `<a href="${safeUrl(href)}" target="_blank"${cls} style="color:${cssValue(theme.linkColor)};text-decoration:underline;">${text}</a>`,
-    )
-      // bold **text**
-      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      // italic *text*
-      .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
-      // inline code `code`
-      .replace(
-        /`([^`]+)`/g,
-        `<code style="${codeColor}font-family:Consolas,Menlo,monospace;background-color:#f4f4f5;padding:2px 4px;border-radius:3px;">$1</code>`,
-      )
+  // links [text](href) — href is already escaped; quotes became &#39;/&quot;.
+  // Guard the scheme too so a javascript:/vbscript: link can't slip through.
+  // replaceMarkdownLinks is a linear scan (linear-scans.ts). The emphasis and
+  // code regexes run with every href and bare URL masked (markdown-urls.ts):
+  // a `*` pair inside `?_gl=1*abc*_ga` used to become <em> inside the href.
+  return editOutsideUrls(
+    escaped,
+    (s, keep) =>
+      replaceMarkdownLinks(
+        s,
+        (text, href) =>
+          `<a href="${keep(safeUrl(href))}" target="_blank"${cls} style="color:${cssValue(theme.linkColor)};text-decoration:underline;">${text}</a>`,
+      ),
+    (s) =>
+      s
+        // bold **text**
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        // italic *text*
+        .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
+        // inline code `code`
+        .replace(
+          /`([^`]+)`/g,
+          `<code style="${codeColor}font-family:Consolas,Menlo,monospace;background-color:#f4f4f5;padding:2px 4px;border-radius:3px;">$1</code>`,
+        ),
   );
 }
 
@@ -1550,12 +1602,13 @@ function previewSpan(previewText: string, fill: Fill): string {
   return `<div data-unitpost-preheader="true" style="${style}">${text}${filler}</div>`;
 }
 
-// Does this document need a marketing footer (unsubscribe + postal address)?
-// Marketing email legally requires an unsubscribe mechanism (CAN-SPAM/GDPR);
-// transactional does not. The managed compliance footer is ALWAYS appended to
-// marketing sends — we no longer suppress it when the author happens to inline
-// their own {{unsubscribe_url}}, so the workspace-controlled unsubscribe +
-// postal address + "Sent with Unitpost" mark are guaranteed on every marketing email.
+// Is this a marketing document (one that carries a per-recipient unsubscribe
+// link, ours or the author's)? Marketing email legally requires an
+// unsubscribe mechanism (CAN-SPAM/GDPR); transactional does not. Whether OUR
+// footer is added is decided per recipient on the rendered body
+// (addsUnitpostFooter, ADR-0269): the email's own link to {{unsubscribe_url}}
+// replaces it, unless the template says "always". The "Sent with Unitpost"
+// mark is separate and never depends on it.
 function needsUnsubscribeFooter(doc: EmailDocument): boolean {
   return doc.category === "marketing";
 }
@@ -1675,10 +1728,11 @@ function footerBandOnCard(
 
 // Render the full document to a complete, standalone HTML email.
 export function renderToHtml(
-  doc: EmailDocument,
+  rawDoc: EmailDocument,
   variables: Vars = {},
   options: RenderOptions = {},
 ): string {
+  const doc = normalizeDocumentHrefs(rawDoc);
   // SIMPLE emails never go through the designed shell: they render as the
   // mail-client fragment (render-simple.ts) so they arrive looking like a
   // message typed in Gmail / Outlook / Spark. The footer collapses to one
@@ -1687,6 +1741,7 @@ export function renderToHtml(
   if (doc.compositionMode === "simple") {
     const fv = { ...variables, ...(options.footerVars ?? {}) };
     const unsub = fv.unsubscribe_url;
+    const ownLink = ownLinkTrackerFor(doc);
     return renderSimpleHtml(doc, {
       variables,
       fill,
@@ -1697,6 +1752,19 @@ export function renderToHtml(
             companyAddress: fv.company_address || undefined,
           }
         : null,
+      // The one-line footer is what the email's own link replaces (ADR-0269).
+      onLeaf: ownLink ? (block, f) => ownLink.visit(block, f) : undefined,
+      keepFooter: (bodyHtml) => {
+        // `own` reads the body: its links hold the body's own value.
+        const added = addsUnitpostFooter(
+          doc,
+          ownLink?.shown ?? false,
+          bodyHtml,
+          resolvedUnsubscribeUrl(variables),
+        );
+        options.onUnitpostFooter?.(added);
+        return added;
+      },
       showPoweredBy: options.showPoweredBy ?? false,
       // Pasted / library images resolve against the same asset host as a
       // designed email's image blocks.
@@ -1719,6 +1787,7 @@ export function renderToHtml(
     // Dark mode ships with a send, never in the editor canvas (its preview
     // frame would follow the author's OS theme mid-edit).
     dark: !options.editor && darkModeEnabled(theme),
+    ownLink: ownLinkTrackerFor(doc),
     // The card's inner width (for VML sizing only).
     width:
       theme.contentWidth -
@@ -1787,8 +1856,8 @@ export function renderToHtml(
 
   // Marketing footer: render the workspace's stored, customizable footer
   // fragment when provided (so edits propagate to every marketing email);
-  // otherwise fall back to the built-in default. Only injected when the doc is
-  // marketing and the author didn't already inline {{unsubscribe_url}}. The
+  // otherwise fall back to the built-in default. Injected on a marketing doc
+  // unless the body links to {{unsubscribe_url}} (addsUnitpostFooter). The
   // footer goes through the same block pipeline as the body so it inherits the
   // theme and hoists any responsive rules.
   //
@@ -1812,6 +1881,7 @@ export function renderToHtml(
   };
   const footerCtx: RenderCtx = {
     ...ctx,
+    ownLink: undefined,
     vars: footerVars,
     // Our tokens, not the customer's data: always legacy, even under v2.
     fill: legacyFill(footerVars),
@@ -1827,11 +1897,30 @@ export function renderToHtml(
   const footerOnCard = ctx.dark ? footerBandOnCard(options.marketingFooter, theme) : null;
   if (footerOnCard) footerCtx.footerTones = footerOnCard.tones;
   const footerBlocks = footerOnCard?.blocks ?? options.marketingFooter?.blocks;
-  const footer = needsUnsubscribeFooter(doc)
+  // The email's own link to this recipient's {{unsubscribe_url}}, in the body
+  // as rendered for them, replaces our footer (ADR-0269).
+  // `own` reads the body, whose links hold the body's own value: a preview
+  // without one still shows the unfilled token (E-07 on a send).
+  const addFooter = addsUnitpostFooter(
+    doc,
+    ctx.ownLink?.shown ?? false,
+    body,
+    resolvedUnsubscribeUrl(ctx.vars),
+  );
+  options.onUnitpostFooter?.(addFooter);
+  const footerOnly = (options as Record<symbol, unknown>)[FOOTER_ONLY] === true;
+  // The library's React render() asks for the built-in fallback only with a
+  // recipient's real unsubscribe link (LINKED_FALLBACK_FOOTER_ONLY, F7-3).
+  const linkedOnly = (options as Record<symbol, unknown>)[LINKED_FALLBACK_FOOTER_ONLY] === true;
+  const footer = addFooter
     ? footerBlocks && footerBlocks.length > 0
       ? footerBlocks.map((b) => renderBlock(b, footerCtx)).join("\n")
-      : defaultFooterHtml(theme, footerCtx.vars)
+      : !linkedOnly || resolvedUnsubscribeUrl(ctx.vars, options.footerVars)
+        ? defaultFooterHtml(theme, footerCtx.vars)
+        : ""
     : "";
+
+  if (footerOnly) return footer;
 
   // "Sent with Unitpost" mark: a brand badge pinned at the very bottom of the
   // email — marketing AND transactional — when the caller (which resolved the
@@ -2014,9 +2103,10 @@ export function renderToHtml(
 // means a subject-only variable enters the same missing-var report + resolution
 // as body tokens, instead of shipping as a literal `{{token}}` in the subject.
 export function collectVariables(
-  doc: EmailDocument,
+  rawDoc: EmailDocument,
   extraTexts: (string | undefined)[] = [],
 ): string[] {
+  const doc = normalizeDocumentHrefs(rawDoc);
   // Template language v2: the names the template needs, read from its data
   // schema (a regex would take `{{ x | money }}` and loop items for names).
   if (usesTemplateLogic(doc)) return documentRequiredNames(doc, extraTexts);
@@ -2055,7 +2145,7 @@ export function collectVariables(
     // Raw-HTML blocks interpolate {{vars}} at render time (renderHtmlBlock),
     // so their tokens must join the referenced set — otherwise the send
     // pre-flight never resolves them and a literal {{token}} ships.
-    if (b.type === "html") scan(b.html);
+    if (b.type === "html") scan(normalizeVariableHrefs(b.html));
     if (b.type === "button" || b.type === "link") scan(b.href);
     if (b.type === "image") {
       scan(b.src);
@@ -2228,4 +2318,38 @@ export function documentHasPerRecipientVariables(doc: EmailDocument): boolean {
   if ([...referenced].some((name) => isBuiltInContactField(name))) return true;
   // Marketing footer injects a per-recipient {{unsubscribe_url}}.
   return needsUnsubscribeFooter(doc);
+}
+
+// ---------------------------------------------------------------------------
+// Our footer on a raw-HTML marketing send (ADR-0269): the same workspace
+// footer a marketing template gets, under the sender's own HTML, when that
+// HTML has no link to {{unsubscribe_url}}.
+// ---------------------------------------------------------------------------
+
+const FOOTER_ONLY = Symbol("unitpost.footerOnly");
+const FOOTER_ONLY_DOC: EmailDocument = EmailDocumentSchema.parse({
+  category: "marketing",
+  unitpostFooter: "always",
+});
+
+export type UnitpostFooterOptions = {
+  marketingFooter?: ComponentFragment;
+  footerVars?: Record<string, string>;
+};
+
+/** The Unitpost footer as an HTML table, on its own. */
+export function unitpostFooterHtml(options: UnitpostFooterOptions): string {
+  const footer = renderToHtml(FOOTER_ONLY_DOC, {}, {
+    marketingFooter: options.marketingFooter,
+    footerVars: options.footerVars,
+    [FOOTER_ONLY]: true,
+  } as RenderOptions);
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff"><tr><td style="padding:0;word-break:break-word">${footer}</td></tr></table>`;
+}
+
+/** Raw HTML with the Unitpost footer added just before `</body>` (or at the end). */
+export function appendUnitpostFooter(html: string, options: UnitpostFooterOptions): string {
+  const row = unitpostFooterHtml(options);
+  const i = html.search(/<\/body\s*>/i);
+  return i >= 0 ? `${html.slice(0, i)}${row}${html.slice(i)}` : `${html}${row}`;
 }

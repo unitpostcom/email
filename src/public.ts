@@ -19,6 +19,22 @@ export * from "./schema";
 // send engine uses).
 export * from "./render";
 export * from "./text";
+
+// The unsubscribe-link rule (ADR-0269): the footer setting and the decision
+// the send makes. Only these are public; the scanners, editor hints and
+// wording behind them are internal.
+export {
+  UNITPOST_FOOTER_MODES,
+  type UnitpostFooterMode,
+  addsUnitpostFooter,
+  documentAddsUnitpostFooter,
+  documentHasUnsubscribeLink,
+  documentLinksToUnsubscribeUrl,
+  effectiveUnitpostFooter,
+  hasUnsubscribeLink,
+  isUnsubscribeToken,
+  unitpostFooterProblem,
+} from "./unsubscribe-link";
 export * from "./simple";
 
 // Marketing footer derived from workspace branding (editor preview + send

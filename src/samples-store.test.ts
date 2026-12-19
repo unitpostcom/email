@@ -3,11 +3,16 @@ import { test } from "node:test";
 
 import { SAMPLE_TEMPLATES } from "./samples";
 import {
+  STORE_BRAND_NAME_MAX,
+  STORE_SAMPLE_BRAND,
   STORE_SAMPLE_CHECKOUT,
   STORE_SAMPLE_ORDER,
   STORE_SAMPLE_TEMPLATES,
   getStoreSampleTemplate,
+  storeBrandText,
+  withStoreBrand,
 } from "./samples-store";
+import type { EmailDocument } from "./schema";
 import { EmailDocumentSchema } from "./schema";
 import { renderTemplateForSend } from "./template-send";
 
@@ -137,13 +142,22 @@ test("order confirmation: number, lines, totals in the event's currency", () => 
   lacks(out.text, "Discount");
   has(out.html, 'href="https://alderandfinch.example/orders/');
 
+  // S-16: a buyer charged in EUR by a store that reports in USD reads euros
+  // only; the store's own total never prints.
   const euro = {
     ...(t.design.sampleData as Data),
-    event: { ...STORE_SAMPLE_ORDER, currency: "EUR", discounts: 20, shipping: 4.5 },
+    event: {
+      ...STORE_SAMPLE_ORDER,
+      currency: "EUR",
+      discounts: 20,
+      shipping: 4.5,
+      shop_total: 528.19,
+      shop_currency: "USD",
+    },
   };
   const eur = sent(t.key, euro);
   has(eur.text, "€488.16", "Discount", "€20.00", "€4.50");
-  lacks(eur.text, "$");
+  lacks(eur.text, "$", "528.19");
 });
 
 test("shipping confirmation: the parcel's contents and the order status link", () => {
@@ -276,4 +290,118 @@ test("an item without a photo gets no image", () => {
   }
   // Variant missing → "One size".
   has(sent("order-confirmation-store", withItems("order-confirmation-store", 2)).text, "One size");
+});
+
+// ---- a workspace's copy carries its store's name (O-4) ------------------------------
+
+/** Render a design (not the registry's) with its own sample data. */
+function renderDoc(doc: EmailDocument, subject: string) {
+  const r = renderTemplateForSend({
+    doc,
+    subject,
+    provided: doc.sampleData as Data,
+    html: {},
+    text: {},
+    logic: { now: NOW, limits: ROOMY },
+  });
+  assert.equal(r.outcome, "rendered", JSON.stringify({ outcome: r.outcome, error: r.error }));
+  return { subject: r.subject!, html: r.html!, text: r.text! };
+}
+
+/** Every `text` field of a design's blocks. */
+function blockTexts(doc: EmailDocument): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object")
+      for (const [k, x] of Object.entries(v)) {
+        if (k === "text" && typeof x === "string") out.push(x);
+        else walk(x);
+      }
+  };
+  walk(doc.blocks);
+  return out;
+}
+
+test("withStoreBrand: the store's name in the header and sign-off of every store design", () => {
+  const signatures: Record<string, string> = {
+    "order-confirmation-store": "The Cleo & Co. team",
+    "shipping-confirmation-store": "Cleo & Co.",
+    "review-request-store": "The Cleo & Co. team",
+    "abandoned-cart-store": "Cleo & Co.",
+  };
+  for (const t of STORE_SAMPLE_TEMPLATES) {
+    const before = blockTexts(t.design).filter((x) => x.includes(STORE_SAMPLE_BRAND));
+    assert.ok(before.length >= 1, `${t.key}: the sample brand is in the design`);
+    const copy = withStoreBrand(t.design, "Cleo & Co.");
+    assert.deepEqual(
+      blockTexts(copy).filter((x) => x.includes(STORE_SAMPLE_BRAND)),
+      [],
+      `${t.key}: no sample brand left in a text`,
+    );
+    const out = renderDoc(copy, t.subject);
+    finished(out);
+    has(out.text, signatures[t.key]!);
+    // Plain text: the renderer escapes it once.
+    has(out.html, "Cleo &amp; Co.");
+    lacks(out.html, "Cleo &amp;amp; Co.", "Alder &amp; Finch");
+    lacks(out.text, STORE_SAMPLE_BRAND);
+    // The gallery's design is untouched: its preview keeps the sample.
+    assert.ok(
+      blockTexts(t.design).some((x) => x.includes(STORE_SAMPLE_BRAND)),
+      t.key,
+    );
+  }
+});
+
+test("withStoreBrand changes text only: every tag, condition, loop and link stays", () => {
+  for (const t of STORE_SAMPLE_TEMPLATES) {
+    const copy = withStoreBrand(t.design, "Cleo");
+    // The copy is the design with the brand swapped in text, nothing else.
+    const expected = JSON.parse(
+      JSON.stringify(t.design.blocks).split(STORE_SAMPLE_BRAND).join("Cleo"),
+    ) as unknown;
+    assert.deepEqual(copy.blocks, expected, t.key);
+    const { sampleData: a, ...restA } = copy;
+    const { sampleData: b, ...restB } = t.design;
+    assert.deepEqual({ ...restA, blocks: null }, { ...restB, blocks: null }, t.key);
+    // Sample data: only the footer's company name follows; products and links stay samples.
+    const event = (a as Data).event as Data;
+    assert.deepEqual(event, (b as Data).event);
+    if ((b as Data).company_name !== undefined) assert.equal((a as Data).company_name, "Cleo");
+  }
+});
+
+test("withStoreBrand: a name with tag marks or markup prints as written", () => {
+  const t = getStoreSampleTemplate("order-confirmation-store")!;
+  const tagged = renderDoc(withStoreBrand(t.design, "{{ first_name }} {% if x %}Shop"), t.subject);
+  has(tagged.text, "The {{ first_name }} {% if x %}Shop team");
+  lacks(tagged.text, "The Maya");
+  // Its own raw tags can't end the wrapper early.
+  const sneaky = renderDoc(withStoreBrand(t.design, "A{% endraw %}{{ first_name }}"), t.subject);
+  has(sneaky.text, "The A{{ first_name }} team");
+  // Nor can raw tags nested so that removing one builds another (verifiers on #2058).
+  for (const nested of [
+    "A{% end{% raw %}raw %}{{ first_name }}{% ra{% raw %}w %}",
+    "{%{% raw %} endraw %}{% skip 'x' %}{%{% raw %} raw %}",
+    "B{% en{% end{% raw %}raw %}draw %}{{ first_name }}",
+  ]) {
+    const r = renderDoc(withStoreBrand(t.design, nested), t.subject);
+    lacks(r.text, "The Maya", "endraw");
+    assert.match(r.text, /The [^\n]*(\{\{ first_name \}\}|\{% skip 'x' %\})[^\n]* team/, nested);
+  }
+  const markup = renderDoc(withStoreBrand(t.design, "<b>Bold</b> & Co"), t.subject);
+  has(markup.html, "&lt;b&gt;Bold&lt;/b&gt; &amp; Co");
+  lacks(markup.html, "<b>Bold</b>");
+});
+
+test("withStoreBrand: no name keeps the design; a long one is cut", () => {
+  const t = getStoreSampleTemplate("abandoned-cart-store")!;
+  for (const none of [null, undefined, "", "   ", STORE_SAMPLE_BRAND]) {
+    assert.equal(withStoreBrand(t.design, none), t.design, String(none));
+  }
+  assert.equal(storeBrandText("  Cleo \n &\tCo  "), "Cleo & Co");
+  const long = "x".repeat(STORE_BRAND_NAME_MAX + 20);
+  assert.equal(storeBrandText(long)!.length, STORE_BRAND_NAME_MAX);
+  assert.ok(blockTexts(withStoreBrand(t.design, long)).includes("x".repeat(STORE_BRAND_NAME_MAX)));
 });

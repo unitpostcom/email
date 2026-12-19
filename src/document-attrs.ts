@@ -5,13 +5,15 @@ import {
   type EmailDocument,
   type Theme,
 } from "./schema";
+import { UNITPOST_FOOTER_MODES, type UnitpostFooterMode } from "./unsubscribe-link";
 
 // The <Email> document element — the ONE place the page-level settings live in
 // code: the theme (backdrop, paper, width, padding, radius, border, fonts,
 // colors), the inbox preview text, the category, and the body className.
 //
 //   <Email background-color="#f5f5f4" body-color="#ffffff" content-width={560}
-//          body-radius={16} body-padding={0} preview-text="…" category="marketing">
+//          body-radius={16} body-padding={0} preview-text="…" category="marketing"
+//          unitpost-footer="auto">
 //     <Section>…</Section>
 //   </Email>
 //
@@ -48,6 +50,7 @@ const BORDER_KEYS = {
 const OTHER_KEYS = new Set([
   "previewText",
   "category",
+  "unitpostFooter",
   "language",
   "className",
   "class",
@@ -75,6 +78,7 @@ export const EMAIL_ELEMENT_ATTRIBUTES = [
   "dark-colors",
   "preview-text",
   "category",
+  "unitpost-footer",
   "className",
 ] as const;
 
@@ -161,6 +165,15 @@ export function applyDocumentAttrs(
     else
       warnings.push(`<Email> \`category\` must be "transactional" or "marketing"; it was ignored.`);
   }
+  // When the Unitpost footer is added to a marketing email (ADR-0269).
+  if (flat.unitpostFooter !== undefined) {
+    if ((UNITPOST_FOOTER_MODES as readonly unknown[]).includes(flat.unitpostFooter))
+      next.unitpostFooter = flat.unitpostFooter as UnitpostFooterMode;
+    else
+      warnings.push(
+        `<Email> \`unitpost-footer\` must be "auto", "always" or "own"; it was ignored.`,
+      );
+  }
   const className = flat.className ?? flat.class ?? flat.tw;
   if (typeof className === "string") next.className = className.trim() || undefined;
 
@@ -224,6 +237,8 @@ export function printDocumentOpenTag(doc: EmailDocument, options: { meta?: boole
   }
   if (meta && doc.previewText) parts.push(`preview-text="${attrString(doc.previewText)}"`);
   if (meta) parts.push(`category="${doc.category}"`);
+  // Printed only when set, so a document without the setting prints as before.
+  if (meta && doc.unitpostFooter) parts.push(`unitpost-footer="${doc.unitpostFooter}"`);
   if (doc.className) parts.push(`className="${attrString(doc.className)}"`);
   return `<Email ${parts.join(" ")}>`;
 }

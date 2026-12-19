@@ -22,6 +22,7 @@
 // Running it twice changes nothing more.
 
 import { compileTemplate } from "./template-language";
+import { attributeQuotesAt } from "./util";
 import {
   isBuiltInContactField,
   isSystemVariableName,
@@ -257,7 +258,9 @@ function mapFilled(
   return out ?? obj;
 }
 
-type Part = { kind: "text"; text: string } | { kind: "token"; text: string; key: string };
+type Part =
+  | { kind: "text"; text: string }
+  | { kind: "token"; text: string; key: string; at: number };
 
 // Split text the way v1 reads it: its `{{name}}` tokens and the text between.
 function splitV1(source: string): Part[] {
@@ -265,7 +268,7 @@ function splitV1(source: string): Part[] {
   let last = 0;
   for (const m of source.matchAll(V1_TOKEN)) {
     if (m.index > last) parts.push({ kind: "text", text: source.slice(last, m.index) });
-    parts.push({ kind: "token", text: m[0], key: m[1] });
+    parts.push({ kind: "token", text: m[0], key: m[1], at: m.index });
     last = m.index + m[0].length;
   }
   if (last < source.length) parts.push({ kind: "text", text: source.slice(last) });
@@ -328,12 +331,17 @@ function rewriteText(
 ): string {
   if (!source.includes("{")) return source;
   const parts = splitV1(source);
+  // An HTML block's token inside an attribute value: v1 escapes it for the
+  // attribute (interpolateMarkup), so v2 escapes it too (no `| raw`).
+  const quotes = markup
+    ? attributeQuotesAt(source, new Set(parts.flatMap((p) => (p.kind === "token" ? [p.at] : []))))
+    : null;
   // The blocks opened by new tags, innermost last, across the whole field.
   const live: string[] = [];
   let out = "";
   parts.forEach((part, i) => {
     if (part.kind === "token") {
-      out += rewriteToken(part, markup, old, problem);
+      out += rewriteToken(part, markup && quotes?.get(part.at) == null, old, problem);
       return;
     }
     let text = wrapOldTags(part.text, old, live, problem);
@@ -425,6 +433,7 @@ function rewriteToken(
     );
     return part.text;
   }
+  // `markup`: an HTML block's token outside any attribute value.
   // " | raw" goes before the close, keeping the token's own spacing:
   // {{rows}} → {{rows | raw}}, {{ rows }} → {{ rows | raw }}. Found by a scan
   // back from the close, not a regex: a token's spacing has no length limit.
