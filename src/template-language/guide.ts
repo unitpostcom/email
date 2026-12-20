@@ -57,10 +57,19 @@ function markdown(): string {
   const out: string[] = [
     "# Template logic",
     "",
-    "Liquid-compatible. Works in subjects, email bodies, plain text and SMS.",
+    "Liquid-compatible. Works in an email template's subject, preview text, body and plain-text part. SMS templates fill plain {{name}} variables only: a tag or filter is refused.",
     "",
   ];
   out.push("## Rules", "", ...rules().map((r) => `- ${r}`), "");
+  out.push(
+    "## Built-in values",
+    "",
+    "- `first_name`, `last_name`, `email`: the recipient's contact. A send can't set them in its data.",
+    "- `contact.<field>`: any contact field; `contact.tags` is the contact's tags as a list; `contact.commerce.*` its shopping totals from a connected store.",
+    "- `unsubscribe_url`: the recipient's own unsubscribe link, in marketing email to one contact only. A transactional template that prints it can't send.",
+    "- `forloop.index`, `index0`, `first`, `last`, `length`, `rindex`: inside a loop.",
+    "",
+  );
   out.push("## Tags", "", "| Tag | What it does | Example |", "|---|---|---|");
   for (const t of TAGS)
     out.push(`| \`${cell(t.syntax)}\` | ${cell(t.summary)} | \`${cell(t.example)}\` |`);
@@ -128,12 +137,12 @@ function compact(): string {
   const filters = new Map<FilterGroup, string[]>();
   for (const f of FILTERS.values()) filters.set(f.group, [...(filters.get(f.group) ?? []), f.name]);
   return [
-    "Template language (Liquid-compatible; subjects, bodies, text, SMS):",
+    "Template language (Liquid-compatible; email subjects, preview text, bodies, text parts; SMS fills plain {{name}} only):",
     ...rules().map((r) => `- ${r}`),
     `- Tags: ${TAGS.map((t) => t.syntax).join("; ")}.`,
     `- Conditions: ${CONDITION_SYNTAX.operators.join(" ")}; compare with blank or empty to test emptiness. Only false and nil are false.`,
     '- Blocks: <Condition if="…">…</Condition> (or <Branch if="…"> children; a Branch with no if is otherwise) and <Loop each="list" as="item" max={20}>…</Loop> wrap whole blocks and add nothing of their own.',
     `- Filters: ${[...filters].map(([g, names]) => `${GROUP_TITLES[g].toLowerCase()}: ${names.join(", ")}`).join("; ")}.`,
-    '- money takes units (19.90), money_from_cents takes cents (1990). date takes ISO text or epoch seconds: {{ order.created_at | date: "%b %-d, %Y" }}.',
+    '- money takes units (19.90), money_from_cents takes cents (1990). date takes ISO text or epoch seconds, in UTC unless timezone: names one: {{ order.created_at | date: "%b %-d, %Y" }}.',
   ].join("\n");
 }

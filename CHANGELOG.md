@@ -4,9 +4,11 @@ Notable changes to `@unitpost/email`. A change to the HTML a published document 
 
 ## Unreleased
 
+## 0.10.1
+
 ### Changed
 
-- **A calendar day prints as that day in every time zone (dates audit D-11).** `date`, `days_until` and `days_since` read a bare `2026-09-26`, or a Date field's `2026-09-26T00:00:00.000Z`, as the day itself: `{{ trial_ends_at | date: "medium", timezone: "America/New_York" }}` printed "Sep 25, 2026" and now prints "Sep 26, 2026". A date with any other time still shows in the workspace's zone or the one the filter names. This changes rendered text only for a calendar day in a zone behind UTC (a day earlier before) or far ahead of it.
+- The template-language guide (`template-language/guide.ts`) says that SMS fills plain `{{name}}` only and lists the built-in values. Guide text only: no rendered HTML changes.
 
 ## 0.10.0
 
@@ -31,6 +33,7 @@ Changes the HTML that sanitizing and rendering produce for some input, so it nee
 - **A TSX or React `<Button>` border draws.** `<Button border-color="#ff0000" border-width={2}>` was dropped silently; before `style="background-color:#18181b;border-radius:6px"`, now `…;border:2px solid #ff0000"`.
 - **A Markdown link whose URL has a `*…*` or `_…_` pair keeps its URL.** Before `href="https://x.com/?_gl=1<em>abc</em>_ga"` (text `?gl=1*abc*ga`), now the URL as written.
 - **A `{{variable}}` href written HTML-escaped, percent-encoded or in triple braces is filled** (`&#123;&#123;cta_url&#125;&#125;`, `%7B%7Bcta_url%7D%7D`, `{{{cta_url}}}`); before it shipped as written.
+- **A calendar day prints as that day in every time zone (dates audit D-11).** `date`, `days_until` and `days_since` read a bare `2026-09-26`, or a Date field's `2026-09-26T00:00:00.000Z`, as the day itself: `{{ trial_ends_at | date: "medium", timezone: "America/New_York" }}` printed "Sep 25, 2026" and now prints "Sep 26, 2026". A date with any other time still shows in the workspace's zone or the one the filter names. This changes rendered text only for a calendar day in a zone behind UTC (a day earlier before) or far ahead of it.
 
 ### Fixed
 

@@ -118,6 +118,8 @@ The HTML is only your email: the library adds no branding, tracking or links of 
 
 **Variables.** `render()` and `renderToHtml()` take an optional second argument that fills `{{tokens}}`. In JSX, write a token as a string, like `{"{{first_name}}"}` or `href="{{cta_url}}"`. Values are HTML-escaped, `javascript:` URLs are dropped, and a token without a value stays as written.
 
+**Template logic.** `<Loop each="order.items" as="item">` repeats its blocks per item, `<Condition if="order.discount_code != blank">` shows them only when the rule holds, and text can hold tags and filters (`{"{{ item.price | money: order.currency }}"}`, `{% if %}`, `{% for %}`). They run when Unitpost renders a saved template: save `printTsx(fromJsx(<Email>…</Email>))` as the template's `tsx` and pass the data as `template.variables`. `render()` and `renderToHtml()` fill flat `{{tokens}}` only, so tags print as written and a Loop's blocks render once; `renderTemplate(text, data)` runs the language on one string. Reference: `templateLanguageGuide()` and https://unitpost.com/docs/dynamic-templates.
+
 **Formatting.** Use `<strong>`, `<em>`, `<u>`, `<a href>` and `<span style>` inside `<Text>`, `<Heading>` and list items. For multi-line `<Markdown>` or `<Code>`, pass a template literal: ``<Markdown>{`…`}</Markdown>``.
 
 ### Without React

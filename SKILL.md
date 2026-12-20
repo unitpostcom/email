@@ -96,6 +96,37 @@ const welcome = getSampleTemplate("welcome")!;
 
 Look up every component, layout, and sample at https://unitpost.com/components. Do not invent tags or layout keys.
 
+## Template logic
+
+Loops, conditions and filters run when Unitpost renders a saved template. Write them in the email, save its string TSX as a template's `tsx` (`printTsx(fromJsx(OrderConfirmation))`), and pass the data at send time as `template.variables`.
+
+```tsx
+import { Email, Section, Row, Column, Text, Loop, Condition } from "@unitpost/email/react";
+
+export const OrderConfirmation = (
+  <Email>
+    <Section paddingY={24}>
+      <Text>{'Thanks, {{ first_name | default: "there" }}. Order #{{ order.number }} is confirmed.'}</Text>
+    </Section>
+    <Loop each="order.items" as="item" max={20}>
+      <Row paddingY={10}>
+        <Column width={70}><Text marginBottom={0}>{"{{ item.quantity }} × {{ item.title }}"}</Text></Column>
+        <Column width={30}><Text marginBottom={0}>{"{{ item.price | money: order.currency }}"}</Text></Column>
+      </Row>
+    </Loop>
+    <Condition if="order.discount_code != blank">
+      <Section><Text>{"Code {{ order.discount_code }} applied."}</Text></Section>
+    </Condition>
+  </Email>
+);
+```
+
+- `<Loop each as max>` repeats its blocks per item (max 1–100, default 20). `<Condition if>` shows them only when the rule holds; `<Branch if>` children add else-if, and a last `<Branch>` with no `if` is otherwise. In string TSX: `<Loop each="order.items" as="item">`, same names.
+- Tags in text: `{% if %}`, `{% for %}`, `{% unless %}`, `{% case %}`, `{% skip "reason" %}`, `{% raw %}`. Filters: `money` (units, 19.90), `money_from_cents` (1990), `date` (UTC unless `timezone:`), `default`, `pluralize`, `truncate`, `where`, `map`, `sum` and more.
+- A value the template prints and the data lacks fails the send, unless a condition tests it or `| default:` covers it.
+- `render()` and `renderToHtml()` fill flat `{{tokens}}` only: tags print as written and a Loop's blocks render once. `renderTemplate(text, data)` runs the language on one string, such as a subject.
+- Full reference: `templateLanguageGuide()`, or https://unitpost.com/docs/dynamic-templates.
+
 ## Components
 
 | Group | Tags |
@@ -118,9 +149,9 @@ Keys (use these exactly): `header-logo`, `header-logo-nav`, `hero-simple`, `hero
 
 ## Public API
 
-`@unitpost/email`: `parseTsx`, `parseTsxDocument`, `printTsx`, `renderToHtml`, `renderToText`, `resolveVariables`, `COMPONENT_CATALOG`, `SECTION_LAYOUTS`, `getSectionLayout`, `SAMPLE_TEMPLATES`, `getSampleTemplate`, `createBlock`, `emptyDocument`.
+`@unitpost/email`: `parseTsx`, `parseTsxDocument`, `printTsx`, `renderToHtml`, `renderToText`, `resolveVariables`, `renderTemplate`, `templateLanguageGuide`, `COMPONENT_CATALOG`, `SECTION_LAYOUTS`, `getSectionLayout`, `SAMPLE_TEMPLATES`, `getSampleTemplate`, `createBlock`, `emptyDocument`.
 
-`@unitpost/email/react`: `Email`, `Section`, `Heading`, `Text`, `List`, `Button`, `Row`, `Column`, `Image`, `Link`, `Divider`, `Spacer`, `Markdown`, `Code`, `Html`, `fromJsx`, `render`. Optional `react` peer.
+`@unitpost/email/react`: `Email`, `Section`, `Heading`, `Text`, `List`, `Button`, `Row`, `Column`, `Image`, `Link`, `Divider`, `Spacer`, `Markdown`, `Code`, `Html`, `Loop`, `Condition`, `Branch`, `fromJsx`, `render`. Optional `react` peer.
 
 Do not import `@unitpost/email/internal`.
 
