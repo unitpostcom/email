@@ -142,7 +142,31 @@ export function brandPalette(opts: { accent?: string | null } = {}): BrandPalett
 export const NEUTRAL_PALETTE: BrandPalette = brandPalette();
 
 /** Who the email is from: the wordmark / logo in the header and the sign-off. */
-export type BandBrand = { name: string; logo?: string | null };
+export type BandBrand = {
+  name: string;
+  logo?: string | null;
+  /**
+   * The background the logo needs (the Brand Kit graphic's `canvas`). `dark`
+   * (white ink) sits on a small chip in the brand's ink, so it shows on the
+   * light header; anything else is placed as is.
+   */
+  logoCanvas?: "light" | "dark" | "any" | "own" | null;
+};
+
+/** A white logo's backing: a chip in the brand's ink, padded so the logo keeps its size. */
+const LOGO_CHIP_PAD = 6;
+const logoBacking = (p: BrandPalette, brand: BandBrand): B =>
+  brand.logoCanvas === "dark"
+    ? {
+        backgroundColor: p.ink,
+        padding: {
+          top: LOGO_CHIP_PAD,
+          right: LOGO_CHIP_PAD,
+          bottom: LOGO_CHIP_PAD,
+          left: LOGO_CHIP_PAD,
+        },
+      }
+    : {};
 
 // ------------------------------------------------------------ primitives --
 
@@ -326,10 +350,20 @@ export function headerBrand(
   const columns = [
     ...(brand.logo
       ? [
-          column([imageBlock(brand.logo, brand.name, { width: 28, borderRadius: 8 })], 10, {
-            paddingX: 0,
-            customCss: "vertical-align: middle; width: 40px",
-          }),
+          column(
+            [
+              imageBlock(brand.logo, brand.name, {
+                width: 28,
+                borderRadius: 8,
+                ...logoBacking(p, brand),
+              }),
+            ],
+            10,
+            {
+              paddingX: 0,
+              customCss: `vertical-align: middle; width: ${brand.logoCanvas === "dark" ? 52 : 40}px`,
+            },
+          ),
         ]
       : []),
     name((brand.logo ? 90 : 100) - (label ? 40 : 0)),
@@ -1484,6 +1518,7 @@ export function headerCentered(
               borderRadius: 10,
               align: "center",
               marginBottom: line ? 8 : 0,
+              ...logoBacking(p, brand),
             })
           : textBlock(brand.name, {
               align: "center",

@@ -979,14 +979,18 @@ export const VARIABLE_SOURCES = ["input", "contact"] as const;
 export type VariableSource = (typeof VARIABLE_SOURCES)[number];
 
 // Built-in contact fields that always exist on a Contact. Custom properties
-// are any other string key.
+// are any other string key. The registry's contact values
+// (variables/registry.ts), written out for the published literal type;
+// variables/built-in-lists.test.ts pins the two together.
 export const CONTACT_FIELDS = ["first_name", "last_name", "email"] as const;
 export type ContactField = (typeof CONTACT_FIELDS)[number];
 
 // System-minted token: a per-recipient one-click unsubscribe link the engine
 // fills at send time. It is NOT a contact field and may never be declared as a
 // user variable (declaring it would let a template inject a spoofed/static
-// unsubscribe link over the real per-recipient one).
+// unsubscribe link over the real per-recipient one). The registry's system
+// values on the email channel (the SMS opt-out link is SMS-only), pinned by
+// variables/built-in-lists.test.ts.
 export const SYSTEM_VARIABLE_NAMES = ["unsubscribe_url"] as const;
 export type SystemVariableName = (typeof SYSTEM_VARIABLE_NAMES)[number];
 

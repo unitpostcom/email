@@ -4,6 +4,21 @@ Notable changes to `@unitpost/email`. A change to the HTML a published document 
 
 ## Unreleased
 
+## 0.11.0
+
+Additions only. A document that uses none of them renders the HTML it rendered in 0.10.1.
+
+### Added
+
+- The built-in variable names in one list, with who fills each (`variables/registry`), and a tokenizer for `{{ }}` text on the template parser (`variables/tokens`).
+- `renameDocumentVariable`, `renameVariableInSource`, `renameVariableInExpression` and `documentRenameForms`: rename a variable everywhere a document reads it.
+- An in-app preview mode (`annotate` on a render, `annotateHtml`, `stripAnnotations`, `PREVIEW_ANNOTATION_CSS`): values, `{% if %}` / `{% for %}` tags and Condition / Loop blocks come back marked. A send refuses it.
+- `template-check` is exported: what a template reads, and what a recipient is missing for it.
+- A check-only render (`checkOnly`) runs the tags and reports what is missing without returning a body; the href clean-up keeps one answer per source.
+- `lintEmailDesign` takes `logoCanvases` (the background each Brand Kit graphic needs, by library image id) and reports `logo-contrast` when a white logo sits on a light background or a dark one on a dark background.
+- `recipeStarter` takes `logoCanvas`: a `dark` logo (white ink) gets a chip in the brand's ink behind it in the header bands. Without it the starters render as before.
+- A design-guide rule: put a logo only on a background it shows on.
+
 ## 0.10.1
 
 ### Changed

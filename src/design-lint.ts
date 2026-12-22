@@ -19,6 +19,7 @@ import {
   unsubscribeHints,
 } from "./unsubscribe-link";
 import { isLogicBlock, logicChildren } from "./logic-blocks";
+import { BUILT_IN_VARIABLES } from "./variables/registry";
 import type {
   Block,
   ButtonBlock,
@@ -47,6 +48,7 @@ export type DesignHintRule =
   | "button-style"
   | "button-contrast"
   | "icon-contrast"
+  | "logo-contrast"
   | "text-contrast"
   | "image-alt"
   | "placeholder-link"
@@ -85,14 +87,10 @@ export type DesignHint = {
 // The stroke colour of our `ink` icons (render-email-assets.mts).
 const ICON_INK = "#18181b";
 
-const SELF_FILLING = new Set([
-  "first_name",
-  "last_name",
-  "email",
-  "company_name",
-  "company_address",
-  "unsubscribe_url",
-]);
+// What an email fills by itself: the built-in registry's email names.
+const SELF_FILLING = new Set(
+  BUILT_IN_VARIABLES.filter((v) => v.channels.includes("email")).map((v) => v.name),
+);
 
 /** Ids of blocks (any depth) whose className carries a conditional background. */
 function conditionalBgBlocks(node: unknown, out: string[] = []): string[] {
@@ -274,6 +272,9 @@ const isStarterFiller = (t: string) =>
 const FOOTER_COPY =
   /\{\{\s*unsubscribe_url\s*\}\}|\byou(?:'| a)re receiving this (email|message)\b|^\s*(unsubscribe|manage (your )?(email )?preferences)\s*\.?$/i;
 
+/** A library image's id in an image src: `/img/{id}`, bare or on the asset host. */
+const LIBRARY_IMAGE_SRC = /\/img\/([A-Za-z0-9_-]{6,80})(?:\.[a-z]{3,4})?(?:$|[?#])/;
+
 const GRADIENT_RE = /[a-z-]*gradient\((?:[^()]|\([^()]*\))*\)/iy;
 
 /**
@@ -282,7 +283,17 @@ const GRADIENT_RE = /[a-z-]*gradient\((?:[^()]|\([^()]*\))*\)/iy;
  */
 export function lintEmailDesign(
   doc: EmailDocument,
-  opts: { max?: number; companyAddress?: string | null } = {},
+  opts: {
+    max?: number;
+    companyAddress?: string | null;
+    /**
+     * The background each of the workspace's Brand Kit graphics needs, by
+     * library image id (`/img/{id}`): its `canvas`. A white logo (`dark`) on
+     * a light background, or a dark one (`light`) on a dark background, is a
+     * `logo-contrast` fix.
+     */
+    logoCanvases?: Readonly<Record<string, "light" | "dark" | "any" | "own" | null | undefined>>;
+  } = {},
 ): DesignHint[] {
   if (doc.compositionMode === "simple" || doc.blocks.length === 0) return [];
   // The email's own unsubscribe link takes our footer's place (ADR-0269).
@@ -410,7 +421,10 @@ export function lintEmailDesign(
       }
       case "image":
         checkImage(b);
-        if (!ctx.bgUnknown && !paintsCssBackground(b)) checkIconOn(b, b.backgroundColor ?? ctx.bg);
+        if (!ctx.bgUnknown && !paintsCssBackground(b)) {
+          checkIconOn(b, b.backgroundColor ?? ctx.bg);
+          checkLogoOn(b, b.backgroundColor ?? ctx.bg);
+        }
         break;
       case "markdown":
         // A Markdown block renders its own syntax; only the copy rules apply.
@@ -495,6 +509,26 @@ export function lintEmailDesign(
       "icon-contrast",
       "fix",
       `The ${icon.name} icon is ${icon.variant === "ink" ? "near-black" : "white"} on ${bg} and barely shows; use the ${other} look (${emailIconUrl(icon.name as EmailIconName, other)}), or the soft / solid chip.`,
+      b.id,
+    );
+  }
+
+  // A Brand Kit logo knows the background it needs (its canvas): white ink
+  // vanishes on a light band, dark ink on a dark one. Judged against the
+  // logo canvases' own ink: white, and #111111.
+  function checkLogoOn(b: ImageBlock, bg: string) {
+    if (!opts.logoCanvases) return;
+    const id = LIBRARY_IMAGE_SRC.exec(b.src)?.[1];
+    const canvas = id ? opts.logoCanvases[id] : undefined;
+    if (canvas !== "dark" && canvas !== "light") return;
+    const ratio = contrastRatio(canvas === "dark" ? "#ffffff" : "#111111", bg);
+    if (ratio === null || ratio >= 2) return;
+    add(
+      "logo-contrast",
+      "fix",
+      canvas === "dark"
+        ? `This logo is white and doesn't show on ${bg}: put it on a dark band, give the image a dark backgroundColor and padding (a chip), or use the Brand Kit's dark version.`
+        : `This logo is dark and doesn't show on ${bg}: put it on a light band, give the image a white backgroundColor and padding (a chip), or use the Brand Kit's white version.`,
       b.id,
     );
   }

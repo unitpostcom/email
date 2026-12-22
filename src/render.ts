@@ -51,6 +51,7 @@ import {
 import { editOutsideUrls } from "./markdown-urls";
 import { rowEmptyShare } from "./blocks";
 import { documentFill, usesTemplateLogic, type TemplateLogic } from "./fill";
+import { annotateHtml, declaredContactField, isBlankFill, type AnnotateOptions } from "./annotate";
 import { documentRequiredNames } from "./document-logic";
 import {
   CONDITIONAL_BG_RE,
@@ -149,6 +150,13 @@ export type RenderOptions = {
   // across subject, HTML and text). Without it a v2 document renders
   // leniently from `variables`, a failing part shown as written.
   logic?: TemplateLogic;
+  // In-app previews only (annotate.ts, ADR-0275): values, {% if %} / {% for %}
+  // tags and Condition / Loop blocks come back marked as the editor draws
+  // them (classes `up-var`, `up-tag`, `up-logic`), for a frame that adds
+  // PREVIEW_ANNOTATION_CSS. With `logic`, the session decides (its own
+  // `annotate`) and its maker finishes the HTML (renderDocumentMessage).
+  // Never on a send: the send path refuses it (template-send.ts).
+  annotate?: boolean | AnnotateOptions;
 };
 
 // A className compiled once per render, however many times it renders (a
@@ -673,7 +681,7 @@ function renderTextBlock(block: TextBlock, ctx: RenderCtx): string {
   if (ctx.dropEmptyText && isEffectivelyEmpty(inner)) return "";
   // An intentionally blank paragraph (Enter twice, Gmail-style spacing) must
   // keep its line height in every client — an empty <p> collapses to nothing.
-  const body = inner.trim() === "" ? "&nbsp;" : inner;
+  const body = isBlankFill(inner, ctx.fill) ? "&nbsp;" : inner;
   return `<p${idAttr(block.id, ctx)}${classAttr} style="${style}">${body}</p>`;
 }
 
@@ -752,7 +760,7 @@ function renderListBlock(block: ListBlock, ctx: RenderCtx): string {
               onBackground(ctx, themeText),
             )
           : ctx.fill.html(item.text).replace(/\n/g, "<br />");
-      return `<li style="margin:0 0 4px 0;">${inner.trim() === "" ? "&nbsp;" : inner}</li>`;
+      return `<li style="margin:0 0 4px 0;">${isBlankFill(inner, ctx.fill) ? "&nbsp;" : inner}</li>`;
     })
     .join("");
   if (ctx.dropEmptyText && block.items.every((i) => isEffectivelyEmpty(i.text))) return "";
@@ -1045,12 +1053,14 @@ function renderHtmlBlock(block: HtmlBlock, ctx: RenderCtx): string {
   // but the renderer is the last line before output. Interpolate first so any
   // markup injected via {{vars}} is sanitized too.
   // Library images resolve against the asset host, as an Image block's do.
-  const markup = resolveHtmlImageSrcs(
-    // A `{{variable}}` href written as entities, percent-encoded, in triple
-    // braces or padded with whitespace fills like the plain one (ADR-0269).
-    sanitizeEmailHtml(ctx.fill.markup(normalizeVariableHrefs(block.html))).html,
-    ctx.assetBaseUrl,
-  );
+  // A `{{variable}}` href written as entities, percent-encoded, in triple
+  // braces or padded with whitespace fills like the plain one (ADR-0269).
+  const filled = ctx.fill.markup(normalizeVariableHrefs(block.html));
+  // A check reads only what the tags reported (Fill.checkOnly): the filled
+  // source stands in for the block, so the output limits still count it.
+  const markup = ctx.fill.checkOnly
+    ? filled
+    : resolveHtmlImageSrcs(sanitizeEmailHtml(filled).html, ctx.assetBaseUrl);
   const inner = SETS_WORD_BREAK.test(block.customCss ?? "")
     ? markup
     : `${HTML_BLOCK_WORD_BREAK_OPEN}${markup}</div>`;
@@ -1732,12 +1742,30 @@ export function renderToHtml(
   variables: Vars = {},
   options: RenderOptions = {},
 ): string {
+  const html = renderDocumentHtml(rawDoc, variables, options);
+  // A preview without a session of its own: its marks are drawn here. With
+  // a session, its maker draws them after its own checks (dynamic.ts).
+  if (!options.annotate || options.logic) return html;
+  return annotateHtml(html, {
+    isContactField: declaredContactField(rawDoc),
+    ...(typeof options.annotate === "object" ? options.annotate : {}),
+  });
+}
+
+function renderDocumentHtml(
+  rawDoc: EmailDocument,
+  variables: Vars,
+  options: RenderOptions,
+): string {
   const doc = normalizeDocumentHrefs(rawDoc);
   // SIMPLE emails never go through the designed shell: they render as the
   // mail-client fragment (render-simple.ts) so they arrive looking like a
   // message typed in Gmail / Outlook / Spark. The footer collapses to one
   // muted text line (marketing only) and the Powered-by mark to a text link.
-  const fill = documentFill(doc, variables, options);
+  const fill = documentFill(doc, variables, {
+    logic: options.logic,
+    annotate: Boolean(options.annotate),
+  });
   if (doc.compositionMode === "simple") {
     const fv = { ...variables, ...(options.footerVars ?? {}) };
     const unsub = fv.unsubscribe_url;

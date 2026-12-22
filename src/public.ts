@@ -109,6 +109,8 @@ export {
   hasTemplateSyntax,
   inferDataSchema,
   templateLanguageGuide,
+  builtInValueLines,
+  CUSTOM_FIELD_RULE,
   TemplateError,
   SkipSignal,
   RenderSession,
@@ -144,6 +146,7 @@ export {
   type GuideFormat,
 } from "./template-language";
 export * from "./template-send";
+export * from "./template-check";
 export {
   upgradeToLogic,
   isLogicUpgraded,

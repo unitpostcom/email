@@ -7,6 +7,7 @@ import { FILTERS, type FilterGroup } from "./filters";
 import { LIMITS } from "./limits";
 import { CONDITION_OPERATORS } from "./conditions";
 import { CONDITION_SYNTAX, TAGS } from "./tags";
+import { BUILT_IN_VARIABLES, type BuiltInVariable } from "../variables/registry";
 
 const GROUP_TITLES: Record<FilterGroup, string> = {
   values: "Values",
@@ -38,6 +39,33 @@ export function templateLanguageGuide(format: GuideFormat = "markdown"): string 
   return format === "compact" ? compact() : markdown();
 }
 
+const names = (pick: (v: BuiltInVariable) => boolean, wrap = (n: string) => `\`${n}\``) =>
+  BUILT_IN_VARIABLES.filter(pick)
+    .map((v) => wrap(v.name))
+    .join(", ");
+
+/**
+ * The names Unitpost fills by itself, one line each, from the registry
+ * (variables/registry.ts). The full guide and the docs' template logic page
+ * print these lines, so a built-in added there is listed everywhere.
+ */
+export function builtInValueLines(): string[] {
+  const company = BUILT_IN_VARIABLES.filter((v) => v.kind === "company");
+  return [
+    `${names((v) => v.kind === "contact")}: the recipient's contact. A send can't set them in its data.`,
+    `${company.map((v) => `\`${v.name}\` (${v.filledBy})`).join(", ")}: your company, filled in marketing email only; a transactional send passes them in its data.`,
+    "`contact.<field>`: any contact field; `contact.tags` is the contact's tags as a list; `contact.commerce.*` its shopping totals from a connected store.",
+    CUSTOM_FIELD_RULE,
+    "`unsubscribe_url`: the recipient's own unsubscribe link, in marketing email to one contact only. A transactional template that prints it can't send.",
+    `${names((v) => v.kind === "system" && v.channels.includes("sms") && !v.channels.includes("email"))}: in an SMS, the recipient's own opt-out link.`,
+    "`forloop.index`, `index0`, `first`, `last`, `length`, `rindex`: inside a loop.",
+  ];
+}
+
+/** How a custom field is read, in every guide and the save-time refusal (F-033). */
+export const CUSTOM_FIELD_RULE =
+  "A custom field reads as `{{ contact.<key> }}` or `{{ <key> }}`, never `contact.custom_fields.<key>`.";
+
 function rules(): string[] {
   return [
     'Print a value with {{ path }}: {{ first_name }}, {{ order.items[0].title }}, {{ item["Product name"] }}.',
@@ -61,15 +89,7 @@ function markdown(): string {
     "",
   ];
   out.push("## Rules", "", ...rules().map((r) => `- ${r}`), "");
-  out.push(
-    "## Built-in values",
-    "",
-    "- `first_name`, `last_name`, `email`: the recipient's contact. A send can't set them in its data.",
-    "- `contact.<field>`: any contact field; `contact.tags` is the contact's tags as a list; `contact.commerce.*` its shopping totals from a connected store.",
-    "- `unsubscribe_url`: the recipient's own unsubscribe link, in marketing email to one contact only. A transactional template that prints it can't send.",
-    "- `forloop.index`, `index0`, `first`, `last`, `length`, `rindex`: inside a loop.",
-    "",
-  );
+  out.push("## Built-in values", "", ...builtInValueLines().map((l) => `- ${l}`), "");
   out.push("## Tags", "", "| Tag | What it does | Example |", "|---|---|---|");
   for (const t of TAGS)
     out.push(`| \`${cell(t.syntax)}\` | ${cell(t.summary)} | \`${cell(t.example)}\` |`);
@@ -133,15 +153,24 @@ function markdown(): string {
   return out.join("\n");
 }
 
+/** One kind's built-ins, an SMS-only one marked "(SMS)" (the compact guide stays under 2,500 characters). */
+const channelNames = (kind: BuiltInVariable["kind"]) =>
+  BUILT_IN_VARIABLES.filter((v) => v.kind === kind)
+    .map((v) => (v.channels.includes("email") ? v.name : `${v.name} (SMS)`))
+    .join(", ");
+
 function compact(): string {
   const filters = new Map<FilterGroup, string[]>();
   for (const f of FILTERS.values()) filters.set(f.group, [...(filters.get(f.group) ?? []), f.name]);
   return [
     "Template language (Liquid-compatible; email subjects, preview text, bodies, text parts; SMS fills plain {{name}} only):",
     ...rules().map((r) => `- ${r}`),
+    // An SMS-only built-in (sms_unsubscribe_url) is marked: this guide is read
+    // for email templates too (review M3).
+    `- Built-ins: ${channelNames("contact")}; ${channelNames("company")} (marketing); ${channelNames("system")}. Custom fields: {{ contact.key }} or {{ key }}, not contact.custom_fields.key.`,
     `- Tags: ${TAGS.map((t) => t.syntax).join("; ")}.`,
-    `- Conditions: ${CONDITION_SYNTAX.operators.join(" ")}; compare with blank or empty to test emptiness. Only false and nil are false.`,
-    '- Blocks: <Condition if="…">…</Condition> (or <Branch if="…"> children; a Branch with no if is otherwise) and <Loop each="list" as="item" max={20}>…</Loop> wrap whole blocks and add nothing of their own.',
+    `- Conditions: ${CONDITION_SYNTAX.operators.join(" ")}; test emptiness with blank or empty. Only false and nil are false.`,
+    '- Blocks: <Condition if="…">…</Condition> (or <Branch if="…"> children; one with no if is otherwise) and <Loop each="list" as="item" max={20}>…</Loop> wrap whole blocks and add no markup.',
     `- Filters: ${[...filters].map(([g, names]) => `${GROUP_TITLES[g].toLowerCase()}: ${names.join(", ")}`).join("; ")}.`,
     '- money takes units (19.90), money_from_cents takes cents (1990). date takes ISO text or epoch seconds, in UTC unless timezone: names one: {{ order.created_at | date: "%b %-d, %Y" }}.',
   ].join("\n");

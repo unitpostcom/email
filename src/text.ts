@@ -29,6 +29,7 @@ import {
   textHasPostalAddress,
 } from "./unsubscribe-link";
 import { documentFill, type TemplateLogic } from "./fill";
+import { stripAnnotations } from "./annotate";
 import { expandLogic, isLogicBlock, TEXT_METER } from "./logic-blocks";
 
 type Vars = Record<string, string>;
@@ -271,8 +272,14 @@ function leafToText(block: LeafBlock, fill: Fill, links: TextLinks): string {
       return markdownToText(fill.text(block.markdown), links);
     case "code":
       return fill.text(block.code);
-    case "html":
-      return htmlToPlainText(fill.markup(normalizeVariableHrefs(block.html)));
+    case "html": {
+      const markup = fill.markup(normalizeVariableHrefs(block.html));
+      // A check reads only what the tags reported (Fill.checkOnly).
+      if (fill.checkOnly) return markup;
+      // A preview's marks (annotate.ts) go before the markup becomes text,
+      // so its spacing is what a send's is.
+      return htmlToPlainText(fill.marks ? stripAnnotations(markup) : markup);
+    }
   }
 }
 
@@ -317,7 +324,10 @@ function nodeToParts(
       column.children.flatMap((child) => nodeToParts(child, fill, links)),
     );
   }
-  const text = cleanLines(leafToText(block, fill, links));
+  // A check keeps the leaf as written (see `tidy` in renderToText): an HTML
+  // block's leaf is its whole markup.
+  const leaf = leafToText(block, fill, links);
+  const text = fill.checkOnly ? leaf : cleanLines(leaf);
   return text ? [text] : [];
 }
 
@@ -345,6 +355,12 @@ export function renderToText(
   const simple = doc.compositionMode === "simple";
   const links = options.links ?? true;
   const fill = documentFill(doc, variables, options);
+  // A check (Fill.checkOnly) throws the text away: tidying its lines only
+  // shapes output nobody reads, and an HTML block's whole markup is in it
+  // (nodeToParts hands it back as written), so that tidying was a quarter of
+  // a member's cost. The tags have all run by then; what they reported is
+  // the same.
+  const tidy = fill.checkOnly ? (value: string) => value : cleanLines;
   const parts = doc.blocks.flatMap((block) => nodeToParts(block, fill, links, simple));
   // ADR-0269: the HTML's decision. When the email's own link replaces our
   // footer, the text part still carries the URL: one "Unsubscribe: <url>"
@@ -382,7 +398,7 @@ export function renderToText(
     // The same one-line mark as every other text part (POWERED_BY_TEXT).
     if (options.showPoweredBy ?? false) pieces.push(POWERED_BY_TEXT);
     if (pieces.length) parts.push(pieces.join(" · "));
-    return cleanLines(parts.filter(Boolean).join("\n\n"));
+    return tidy(parts.filter(Boolean).join("\n\n"));
   }
 
   if (addFooter) {
@@ -411,7 +427,7 @@ export function renderToText(
     parts.push(POWERED_BY_TEXT);
   }
 
-  return cleanLines(parts.filter(Boolean).join("\n\n"));
+  return tidy(parts.filter(Boolean).join("\n\n"));
 }
 
 // The footer decision for a text part rendered on its own (no HTML decision

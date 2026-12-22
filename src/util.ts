@@ -1,5 +1,6 @@
 // Shared low-level helpers for the renderer and codec.
 
+import type { LogicMark } from "./annotate";
 import { safeUrl } from "./sanitize";
 
 // A background that paints nothing shows what's behind it: a null keyword, or
@@ -240,6 +241,18 @@ export type Fill = {
     add(part: OutputPart, chars: number): void;
     total(part: OutputPart): number;
   };
+  // In-app previews only (annotate.ts): this fill's html and markup carry
+  // marks, and a Condition or Loop block's HTML goes inside the marks of its
+  // frame. Absent on every fill a send uses.
+  marks?: true;
+  markLogic?: (mark: LogicMark) => { open: string; close: string };
+  // Template language v2, a check whose output nobody reads (the pre-send
+  // recipient check, renderTemplateForSend `checkOnly: "logic"`): an HTML
+  // block's tags still run, so missing data and template errors are found as
+  // on a send, but its markup is not sanitized or turned into text. That was
+  // 92 % of a check's time (2026-12-21, a 5 KB HTML block: 1.7 ms a member
+  // for two passes), all of it on output that is thrown away.
+  checkOnly?: boolean;
 };
 
 // The part of the message a renderer builds (logic-blocks.ts OutputMeter).

@@ -40,7 +40,12 @@ export type { Limits } from "./limits";
 export { inferDataSchema } from "./data-schema";
 export type { DataSchema, DataPath, DataType, JsonSchema } from "./data-schema";
 export { parseExpression, parseTemplate } from "./parser";
-export { templateLanguageGuide, LOOP_ITEM_SPACING } from "./guide";
+export {
+  templateLanguageGuide,
+  LOOP_ITEM_SPACING,
+  builtInValueLines,
+  CUSTOM_FIELD_RULE,
+} from "./guide";
 export {
   CONDITION_OPERATORS,
   TEMPLATE_CONDITION_OPERATORS,

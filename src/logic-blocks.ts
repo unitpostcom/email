@@ -8,6 +8,7 @@
 // an image inside a condition is still seen by the screens that read it.
 
 import type { Block, ColumnChild, ConditionBlock, LogicBlock, SectionChild } from "./schema";
+import type { LogicMark } from "./annotate";
 import type { Fill, OutputPart } from "./util";
 
 /** How a renderer measures one child's render, for Fill.output. */
@@ -55,17 +56,41 @@ export function expandLogic<T>(
       }
     : renderChild;
   const many = (children: Block[]) => children.map(one);
+  // An in-app preview (annotate.ts): the HTML renders go inside one frame
+  // that says which branch showed, or how many items repeated: its marks
+  // open on the first render and close on the last, so the caller joins them
+  // as it always does. Only HTML: the text part and every send render
+  // without it (Fill.markLogic).
+  const markLogic = meter?.part === "html" ? fill.markLogic : undefined;
+  const frame = markLogic
+    ? (mark: LogicMark, renders: T[]): T[] => {
+        const { open, close } = markLogic(mark);
+        const html = renders as unknown as string[];
+        if (html.length === 0) return [`${open}${close}`] as unknown as T[];
+        const out = html.slice();
+        out[0] = `${open}${out[0]}`;
+        out[out.length - 1] = `${out[out.length - 1]}${close}`;
+        return out as unknown as T[];
+      }
+    : undefined;
   if (block.type === "loop") {
     if (!fill.loop) return many(block.children);
-    return fill
-      .loop({ each: block.each, as: block.as ?? "item", max: block.max }, () =>
-        many(block.children),
-      )
-      .flat();
+    const items = fill.loop({ each: block.each, as: block.as ?? "item", max: block.max }, () =>
+      many(block.children),
+    );
+    const renders = items.flat();
+    return frame
+      ? frame(
+          { kind: "loop", as: block.as ?? "item", each: block.each, count: items.length },
+          renders,
+        )
+      : renders;
   }
   if (!fill.pick) return block.branches.flatMap((b) => many(b.children));
-  const picked = fill.pick(block.branches.map((b) => b.if));
-  return picked < 0 ? [] : many(block.branches[picked]!.children);
+  const conditions = block.branches.map((b) => b.if);
+  const picked = fill.pick(conditions);
+  const renders = picked < 0 ? [] : many(block.branches[picked]!.children);
+  return frame ? frame({ kind: "condition", branch: picked, conditions }, renders) : renders;
 }
 
 /** A list of children with every logic block replaced by its renders (see expandLogic). */

@@ -259,6 +259,11 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
         core: true,
         text: "Dark mode: set explicit backgrounds, keep text near-black rather than #000, give transparent dark logos a light backing (the soft chip style) or use a logo with its own background, and never bake text into images.",
       },
+      {
+        // Not core: the Brand Kit block in the prompt carries it whenever a
+        // kit's logo needs one background (brand-kit.server.ts).
+        text: 'Put a logo only on a background it shows on. A Brand Kit graphic says which (its canvas): "dark" is white ink, so a dark band or a dark chip behind it (pass logo_canvas to design_library and the starter adds the chip), never a white or light band; "light" is dark ink, so never a dark band; "any" goes anywhere; "own" brings its own background, so it goes anywhere and sits seamlessly on a band or chip of that exact colour when the Brand Kit names it. If the kit has both a white and a dark version, use the one that suits the band.',
+      },
     ],
   },
   {
@@ -464,6 +469,8 @@ export type StarterBrand = {
   name?: string | null;
   /** Logo: `/img/{id}` from Brand Kit graphics, or an https URL. Without it the header is a wordmark. */
   logo?: string | null;
+  /** The logo's Brand Kit `canvas`: `dark` (white ink) gets a dark chip behind it in the header. */
+  logoCanvas?: BandBrand["logoCanvas"];
   /** Brand accent hex (Brand Kit ACCENT, or the colour the user asked for). */
   accent?: string | null;
   /** Brand website: used for links instead of {{variables}}. */
@@ -1297,6 +1304,7 @@ export function recipeStarter(
   const bandBrand: BandBrand = {
     name: brand.name?.trim() || "{{company_name}}",
     logo: brand.logo?.trim() || null,
+    logoCanvas: brand.logoCanvas ?? null,
   };
   const built = recipe.build({ p, brand: bandBrand, link: linkFor(brand.website), now });
   const document = EmailDocumentSchema.parse({

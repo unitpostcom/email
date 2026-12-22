@@ -14,6 +14,9 @@ export * from "./public";
 // Editor-only machinery — intentionally NOT part of the public npm surface.
 // The unsubscribe-link rule's internals: scanners, editor hints, wording.
 export * from "./unsubscribe-link";
+// Built-in variable names (who fills them) and the chip icon rule.
+export * from "./variables/registry";
+export * from "./variables/tokens";
 // The React render()'s fallback-footer flag, for parity tests (F7-3).
 export { LINKED_FALLBACK_FOOTER_ONLY } from "./render-flags";
 export * from "./ops";
@@ -90,3 +93,32 @@ export {
   withStoreBrand,
   type StoreSampleTemplate,
 } from "./samples-store";
+
+// In-app preview marks (annotate.ts, ADR-0275): values, {% if %} / {% for %}
+// tags and Condition / Loop blocks drawn as the editor draws them. Never on a
+// send (template-send.ts refuses `annotate`).
+export {
+  annotateHtml,
+  stripAnnotations,
+  hasAnnotations,
+  withPreviewAnnotationStyles,
+  declaredContactField,
+  PREVIEW_ANNOTATION_CSS,
+  ANNOTATION_CLASSES,
+  ANNOTATION_SENTINELS,
+  type AnnotateOptions,
+  type LogicMark,
+  type VariableState,
+} from "./annotate";
+
+// Renaming a variable everywhere a template reads it (a custom field's key
+// change with `rewrite_references`).
+export {
+  documentRenameForms,
+  renameDocumentVariable,
+  renameVariableInExpression,
+  renameVariableInSource,
+  type DocumentRenameResult,
+  type RenameForms,
+  type RenameResult,
+} from "./rename-variable";

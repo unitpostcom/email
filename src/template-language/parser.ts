@@ -131,6 +131,7 @@ export function parseTemplate(source: string): TemplateAst {
         const node: TemplateNode = {
           type: "if",
           branches: [{ cond: parseCondition(args, loc), negate: name === "unless", body: [] }],
+          tags: [tagAsWritten(name, args)],
           loc,
         };
         current().push(node);
@@ -146,6 +147,7 @@ export function parseTemplate(source: string): TemplateAst {
           body: [] as TemplateNode[],
         };
         (top.node as Extract<TemplateNode, { type: "if" }>).branches.push(branch);
+        (top.node as Extract<TemplateNode, { type: "if" }>).tags?.push(tagAsWritten(name, args));
         top.target = branch.body;
         return;
       }
@@ -159,6 +161,7 @@ export function parseTemplate(source: string): TemplateAst {
         p.finish();
         const when = { values, body: [] as TemplateNode[] };
         (top.node as Extract<TemplateNode, { type: "case" }>).whens.push(when);
+        (top.node as Extract<TemplateNode, { type: "case" }>).tags?.push(tagAsWritten(name, args));
         top.target = when.body;
         return;
       }
@@ -170,6 +173,7 @@ export function parseTemplate(source: string): TemplateAst {
         top.sawElse = true;
         const otherwise: TemplateNode[] = [];
         (top.node as { otherwise?: TemplateNode[] }).otherwise = otherwise;
+        (top.node as { tags?: string[] }).tags?.push(tagAsWritten(name, args));
         top.target = otherwise;
         return;
       }
@@ -178,6 +182,7 @@ export function parseTemplate(source: string): TemplateAst {
           type: "case",
           subject: parseCondition(args, loc),
           whens: [],
+          tags: [tagAsWritten(name, args)],
           loc,
         };
         current().push(node);
@@ -229,6 +234,7 @@ export function parseTemplate(source: string): TemplateAst {
           offset,
           reversed,
           body: [],
+          tags: [tagAsWritten(name, args)],
           loc,
         };
         current().push(node);
@@ -269,6 +275,12 @@ export function parseTemplate(source: string): TemplateAst {
     if (Object.hasOwn(UNSUPPORTED, name)) fail(`{% ${name} %}: ${UNSUPPORTED[name]}`);
     fail(`Unknown tag {% ${name} %}.`);
   }
+}
+
+// A tag as a preview labels it: `{% if plan == "pro" %}`, spacing made even.
+function tagAsWritten(name: string, args: string): string {
+  const rest = args.trim();
+  return `{% ${name}${rest ? ` ${rest}` : ""} %}`;
 }
 
 // One expression on its own: a Loop block's list (`each`) and a Condition

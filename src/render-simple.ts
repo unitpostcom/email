@@ -49,6 +49,7 @@ import {
   renderText,
   type Fill,
 } from "./util";
+import { isBlankFill } from "./annotate";
 import { safeUrl } from "./sanitize";
 import { resolveImageSrc } from "./library-image-url";
 import { expandSimpleBlocks } from "./simple";
@@ -155,7 +156,7 @@ function renderLine(block: TextBlock, fill: Fill): string {
       : fill.html(block.text).replace(/\n/g, "<br>");
   const style = lineStyle(block);
   // A blank line is `<div><br></div>` — Gmail's Enter-twice.
-  if (inner.trim() === "") return `<div${style ? ` style="${style}"` : ""}><br></div>`;
+  if (isBlankFill(inner, fill)) return `<div${style ? ` style="${style}"` : ""}><br></div>`;
   return `<div${style ? ` style="${style}"` : ""}>${inner}</div>`;
 }
 
@@ -180,7 +181,7 @@ function renderSimpleList(block: ListBlock, fill: Fill): string {
         item.content && item.content.length
           ? renderSimpleRuns(item.content, fill)
           : fill.html(item.text).replace(/\n/g, "<br>");
-      return `<li>${inner.trim() === "" ? "<br>" : inner}</li>`;
+      return `<li>${isBlankFill(inner, fill) ? "<br>" : inner}</li>`;
     })
     .join("");
   return `<${tag}>${items}</${tag}>`;

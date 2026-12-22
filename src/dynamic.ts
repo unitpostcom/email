@@ -11,6 +11,12 @@
 //
 // A v1 (legacy) document goes through the renderers exactly as before.
 
+import {
+  annotateHtml,
+  declaredContactField,
+  stripAnnotations,
+  type AnnotateOptions,
+} from "./annotate";
 import { createTemplateLogic, usesTemplateLogic, type TemplateLogicOptions } from "./fill";
 import { renderToHtml, type RenderOptions } from "./render";
 import { normalizeDocumentHrefs } from "./unsubscribe-link";
@@ -48,10 +54,15 @@ export type DocumentMessageInput = {
   data?: Record<string, unknown>;
   // Flat strings: every value for a v1 document, and the footer's own tokens.
   variables?: Record<string, string>;
-  html?: Omit<RenderOptions, "logic">;
+  html?: Omit<RenderOptions, "logic" | "annotate">;
   // false: no text part.
   text?: Omit<TextRenderOptions, "logic"> | false;
-  logic?: Omit<TemplateLogicOptions, "strict">;
+  logic?: Omit<TemplateLogicOptions, "strict" | "annotate">;
+  // In-app previews only (annotate.ts, ADR-0275): the HTML comes back with
+  // its values, tags and logic blocks marked for PREVIEW_ANNOTATION_CSS. The
+  // outcome, missing list, warnings, subject and text are what they are
+  // without it. A send never sets it (template-send.ts refuses it).
+  annotate?: boolean | AnnotateOptions;
 };
 
 export function renderDocumentMessage(input: DocumentMessageInput): DocumentMessage {
@@ -65,8 +76,14 @@ export function renderDocumentMessage(input: DocumentMessageInput): DocumentMess
     unitpostFooter = added;
     input.html?.onUnitpostFooter?.(added);
   };
+  const annotate = input.annotate
+    ? {
+        isContactField: declaredContactField(doc),
+        ...(typeof input.annotate === "object" ? input.annotate : {}),
+      }
+    : undefined;
   if (!usesTemplateLogic(doc)) {
-    const html = renderToHtml(doc, variables, { ...input.html, onUnitpostFooter });
+    const html = renderToHtml(doc, variables, { ...input.html, annotate, onUnitpostFooter });
     return {
       outcome: "rendered",
       subject: input.subject === undefined ? undefined : interpolate(input.subject, variables),
@@ -82,7 +99,11 @@ export function renderDocumentMessage(input: DocumentMessageInput): DocumentMess
   }
   let logic: ReturnType<typeof createTemplateLogic> | undefined;
   try {
-    logic = createTemplateLogic(input.data ?? {}, { ...input.logic, strict: true });
+    logic = createTemplateLogic(input.data ?? {}, {
+      ...input.logic,
+      annotate: annotate !== undefined,
+      strict: true,
+    });
     // A subject is one line: a line break from a value becomes a space, so a
     // value can't start a header line ("…\nBcc: x@y.z"). Nothing else changes
     // (no trim), so a template that gets logic keeps its subject as v1 sent
@@ -98,8 +119,12 @@ export function renderDocumentMessage(input: DocumentMessageInput): DocumentMess
     if (input.text !== false) {
       logic.session.startPart();
       text = renderToText(doc, variables, { ...input.text, logic, unitpostFooter });
+      // An HTML block's marks reach the text part through its markup.
+      if (annotate) text = stripAnnotations(text);
     }
-    const bytes = new TextEncoder().encode(html).length;
+    // Sized as sent: a preview's marks don't count.
+    const sent = annotate ? stripAnnotations(html) : html;
+    const bytes = new TextEncoder().encode(sent).length;
     if (bytes > LIMITS.maxOutputBytes) {
       throw new TemplateError(
         "limit_exceeded",
@@ -111,12 +136,16 @@ export function renderDocumentMessage(input: DocumentMessageInput): DocumentMess
         `The HTML is ${Math.round(bytes / 1024)} KB. Gmail clips an email over about 102 KB behind "View entire message".`,
       );
     }
+    // A check (Fill.checkOnly) did not sanitize its HTML blocks: its body is
+    // never handed back, whoever asked (verifier on #2204).
+    const body = input.logic?.checkOnly
+      ? {}
+      : { html: annotate ? annotateHtml(html, annotate) : html, text };
     return {
       outcome: logic.session.missing.length ? "missing_data" : "rendered",
       subject,
       fromName,
-      html,
-      text,
+      ...body,
       missing: logic.session.missing,
       warnings: logic.session.warnings,
     };

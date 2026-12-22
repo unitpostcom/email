@@ -82,9 +82,53 @@ export function normalizeVariableHref(href: string): string {
   return m[2] ? `{{${m[1]} | raw}}` : `{{${m[1]}}}`;
 }
 
+// A campaign's check and its send hand the SAME block source to this for every
+// recipient, twice (the HTML part and the text part). The answer depends on
+// the source alone, so it is kept: the regex walk is skipped, and the caller
+// gets the same string object back each time, which is what makes the
+// template parser's cache lookup cheap (a Map keyed by an 8 KB string hashes
+// a fresh copy on every lookup; on 2026-12-21's check that lookup and this
+// walk were about a third of a member's cost). Bounded by count and by the
+// sources' total length, the least recently used out first; a source is
+// customer content, kept only as the key of its own answer.
+const HREFS_CACHE_ENTRIES = 200;
+const HREFS_CACHE_CHARS = 4 * 1024 * 1024;
+const hrefsCache = new Map<string, string>();
+let hrefsCacheChars = 0;
+
+/** For tests: how much the href clean-up cache holds. */
+export function variableHrefsCacheStats(): { entries: number; chars: number } {
+  return { entries: hrefsCache.size, chars: hrefsCacheChars };
+}
+
 /** Every href attribute in this HTML (any quoting), cleaned up as normalizeVariableHref does. */
 export function normalizeVariableHrefs(html: string): string {
-  if (!html || html.toLowerCase().indexOf("href") < 0) return html;
+  if (!html) return html;
+  const hit = hrefsCache.get(html);
+  if (hit !== undefined) {
+    hrefsCache.delete(html);
+    hrefsCache.set(html, hit);
+    return hit;
+  }
+  if (!/href/i.test(html)) return html;
+  // A short string is not worth an entry: cleaning it costs less.
+  if (html.length < 256) return cleanVariableHrefs(html);
+  const cleaned = cleanVariableHrefs(html);
+  // Unchanged: hand back the caller's own string, not an equal copy.
+  const result = cleaned === html ? html : cleaned;
+  if (html.length <= HREFS_CACHE_CHARS / 4) {
+    hrefsCache.set(html, result);
+    hrefsCacheChars += html.length;
+    while (hrefsCache.size > HREFS_CACHE_ENTRIES || hrefsCacheChars > HREFS_CACHE_CHARS) {
+      const oldest = hrefsCache.keys().next().value as string;
+      hrefsCache.delete(oldest);
+      hrefsCacheChars -= oldest.length;
+    }
+  }
+  return result;
+}
+
+function cleanVariableHrefs(html: string): string {
   return html.replace(
     /(\shref\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi,
     (all, lead: string, dq?: string, sq?: string, bare?: string) => {

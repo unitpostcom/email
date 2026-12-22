@@ -58,6 +58,10 @@ export type TemplateNode =
       // `unless` is an `if` whose first branch is negated.
       branches: { cond: Expr; negate: boolean; body: TemplateNode[] }[];
       otherwise?: TemplateNode[];
+      // Each branch's tag as written, then the {% else %}: a preview shows
+      // the one that held (RenderOptions.annotate). Absent from a tree
+      // cached before it existed.
+      tags?: string[];
       loc: SourceLocation;
     }
   | {
@@ -65,6 +69,8 @@ export type TemplateNode =
       subject: Expr;
       whens: { values: Expr[]; body: TemplateNode[] }[];
       otherwise?: TemplateNode[];
+      // {% case %}, each {% when %}, then the {% else %}, as written.
+      tags?: string[];
       loc: SourceLocation;
     }
   | {
@@ -77,6 +83,8 @@ export type TemplateNode =
       body: TemplateNode[];
       // `{% else %}` inside a for: rendered when the list is empty.
       otherwise?: TemplateNode[];
+      // {% for %}, then the {% else %}, as written.
+      tags?: string[];
       loc: SourceLocation;
     }
   | { type: "break"; loc: SourceLocation }

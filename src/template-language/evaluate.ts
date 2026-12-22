@@ -3,6 +3,7 @@
 // step and byte counts against LIMITS, shared by all the parts of one message
 // (subject, HTML, text) through a RenderSession.
 
+import { markTag, variableMarks, type VariableState } from "../annotate";
 import { withoutRawFilter } from "../logic-scans";
 import { escapeHtml } from "../util";
 import {
@@ -45,6 +46,12 @@ export type RenderOptions = {
   limits?: Partial<Limits>;
   // Milliseconds, for the time budget. Injected in tests.
   clock?: () => number;
+  // In-app previews only (annotate.ts, ADR-0275): text bound for HTML marks
+  // each printed value (filled, fallback, missing) and each {% if %} /
+  // {% for %} with sentinels that annotateHtml turns into the editor's chips
+  // and tag pills. Nothing else changes: the same values, the same missing
+  // list, the same budgets. A send never sets it (template-send.ts refuses it).
+  annotate?: boolean;
 };
 
 export type MissingPath = { path: string; line?: number; column?: number };
@@ -149,6 +156,13 @@ export class RenderSession {
   // `escapedAfter`): the `escape` filter then leaves it to the caller.
   private escapedAfter = false;
   private outChars = 0;
+  // RenderOptions.annotate, and whether the part being rendered is marked
+  // (render's `mark`: text bound for HTML only, never a link or a subject).
+  private readonly annotate: boolean;
+  private marking = false;
+  // Each time a fallback (`default`) was used: a value printed after the
+  // count moved is the fallback's, for its mark.
+  private fallbacksUsed = 0;
   // What Loop and Condition blocks have rendered of each part (blockOutput).
   private blockChars = { html: 0, text: 0 };
   // work(), for helpers outside the class (equals reads nested lists).
@@ -161,6 +175,7 @@ export class RenderSession {
     warmIntl();
     this.started = this.clock();
     this.onMissing = options.onMissing ?? "empty";
+    this.annotate = options.annotate === true;
     this.locale = options.locale ?? "en-US";
     this.currency =
       data !== null &&
@@ -191,15 +206,23 @@ export class RenderSession {
   // render their text with the item.
   // `escapedAfter`: the caller escapes the whole text afterwards (a Design
   // block's plain-text field, fill.html), so `escape` must not escape it too.
-  render(ast: TemplateAst, output: OutputMode, opts: { escapedAfter?: boolean } = {}): string {
+  // `mark`: this part ends up as visible HTML (fill.html, fill.markup), so a
+  // session with `annotate` marks what it prints (annotate.ts).
+  render(
+    ast: TemplateAst,
+    output: OutputMode,
+    opts: { escapedAfter?: boolean; mark?: boolean } = {},
+  ): string {
     this.output = output;
     this.escapedAfter = opts.escapedAfter ?? false;
+    this.marking = this.annotate && opts.mark === true;
     this.outChars = 0;
     const out: string[] = [];
     try {
       this.renderNodes(ast.nodes, out);
     } finally {
       this.escapedAfter = false;
+      this.marking = false;
     }
     return out.join("");
   }
@@ -360,21 +383,41 @@ export class RenderSession {
       case "output":
         this.renderOutput(node, out);
         return undefined;
-      case "if":
-        for (const branch of node.branches) {
+      case "if": {
+        const end = node.branches[0]?.negate ? "{% endunless %}" : "{% endif %}";
+        for (const [i, branch] of node.branches.entries()) {
           let hit = truthy(this.evalExpr(branch.cond, false));
           if (branch.negate) hit = !hit;
-          if (hit) return this.renderNodes(branch.body, out);
+          if (hit) return this.renderMarkedBody(branch.body, out, node.tags?.[i], end);
         }
-        return node.otherwise ? this.renderNodes(node.otherwise, out) : undefined;
+        if (node.otherwise)
+          return this.renderMarkedBody(
+            node.otherwise,
+            out,
+            node.tags?.[node.branches.length] ?? "{% else %}",
+            end,
+          );
+        if (this.marking)
+          out.push(markTag({ written: node.tags?.[0] ?? "{% if %}", state: "skipped" }));
+        return undefined;
+      }
       case "case": {
         const subject = this.evalExpr(node.subject, false);
-        for (const when of node.whens) {
+        for (const [i, when] of node.whens.entries()) {
           if (when.values.some((v) => this.compare("==", subject, this.evalExpr(v, false)))) {
-            return this.renderNodes(when.body, out);
+            return this.renderMarkedBody(when.body, out, node.tags?.[i + 1], "{% endcase %}");
           }
         }
-        return node.otherwise ? this.renderNodes(node.otherwise, out) : undefined;
+        if (node.otherwise)
+          return this.renderMarkedBody(
+            node.otherwise,
+            out,
+            node.tags?.[node.whens.length + 1] ?? "{% else %}",
+            "{% endcase %}",
+          );
+        if (this.marking)
+          out.push(markTag({ written: node.tags?.[0] ?? "{% case %}", state: "skipped" }));
+        return undefined;
       }
       case "for":
         return this.renderFor(node, out);
@@ -387,8 +430,48 @@ export class RenderSession {
     }
   }
 
+  // The branch of an {% if %} or {% case %} that holds, between its tag and
+  // the closing one when the part is marked (annotate.ts).
+  private renderMarkedBody(
+    body: TemplateNode[],
+    out: string[],
+    tag: string | undefined,
+    end: string,
+  ): Signal {
+    if (!this.marking) return this.renderNodes(body, out);
+    out.push(markTag({ written: tag ?? end.replace("end", ""), state: "taken" }));
+    const signal = this.renderNodes(body, out);
+    out.push(markTag({ written: end, state: "end" }));
+    return signal;
+  }
+
+  // A printed value or a kept tag, between its marks when the part is marked.
+  // The marks aren't output: they count toward no limit, so a preview stops
+  // where the send would.
+  private emitValue(
+    out: string[],
+    printed: string,
+    node: Extract<TemplateNode, { type: "output" }>,
+    state: VariableState,
+  ): void {
+    if (!this.marking) {
+      this.emit(out, printed);
+      return;
+    }
+    const input = node.expr.kind === "filtered" ? node.expr.input : node.expr;
+    const marks = variableMarks({
+      path: input.kind === "path" ? pathToString(input.segments) : undefined,
+      state,
+      written: node.written ?? `{{ ${node.source} }}`,
+    });
+    out.push(marks.open);
+    this.emit(out, printed);
+    out.push(marks.close);
+  }
+
   private renderOutput(node: Extract<TemplateNode, { type: "output" }>, out: string[]): void {
     const before = this.missingReads;
+    const fallbacksBefore = this.fallbacksUsed;
     let value = this.evalExpr(node.expr, true);
     // A null printed as is counts as missing, the same as leaving the value
     // out (v1 does the same, so a template keeps its behaviour when it gets
@@ -400,9 +483,10 @@ export class RenderSession {
     }
     if (value === undefined) {
       if (this.onMissing === "keep" && this.missingReads > before)
-        this.emit(out, keptAsWritten(node));
+        this.emitValue(out, keptAsWritten(node), node, "missing");
       return;
     }
+    const state: VariableState = this.fallbacksUsed > fallbacksBefore ? "fallback" : "filled";
     if (value === BLANK || value === EMPTY) return;
     this.work(units(value));
     // Too big to print, refused before it is turned into text and escaped
@@ -415,7 +499,7 @@ export class RenderSession {
       );
     }
     if (value instanceof SafeString) {
-      this.emit(out, value.value);
+      this.emitValue(out, value.value, node, state);
       return;
     }
     if (isPlainObject(value)) {
@@ -438,18 +522,40 @@ export class RenderSession {
       );
     }
     const text = stringify(value);
-    this.emit(out, this.output === "html" ? escapeHtml(text) : text);
+    this.emitValue(out, this.output === "html" ? escapeHtml(text) : text, node, state);
   }
 
   private renderFor(node: Extract<TemplateNode, { type: "for" }>, out: string[]): Signal {
+    // Marked: the {% for %} pill says how many times the body ran, so its
+    // place is kept and it is written once the loop has run.
+    const marking = this.marking;
+    const at = out.length;
+    if (marking) out.push("");
+    let count = 0;
     const ran = this.iterate(
       node.collection,
       node.item,
       { offset: node.offset, limit: node.limit, reversed: node.reversed },
       node.loc,
-      () => this.renderNodes(node.body, out),
+      () => {
+        count++;
+        return this.renderNodes(node.body, out);
+      },
     );
-    if (!ran && node.otherwise) return this.renderNodes(node.otherwise, out);
+    const written = node.tags?.[0] ?? "{% for %}";
+    if (!ran && node.otherwise) {
+      if (marking) {
+        out[at] = markTag({ written, state: "skipped", count: 0 });
+        out.push(markTag({ written: node.tags?.[1] ?? "{% else %}", state: "taken" }));
+      }
+      const signal = this.renderNodes(node.otherwise, out);
+      if (marking) out.push(markTag({ written: "{% endfor %}", state: "end" }));
+      return signal;
+    }
+    if (marking) {
+      out[at] = markTag({ written, state: ran ? "taken" : "skipped", count });
+      out.push(markTag({ written: "{% endfor %}", state: "end" }));
+    }
     return undefined;
   }
 
@@ -698,6 +804,7 @@ export class RenderSession {
         Object.entries(call.named).map(([k, v]) => [k, plain(this.evalExpr(v, false))]),
       );
       const used = spec.usesFallback ? spec.usesFallback(plain(input), named) : true;
+      if (used) this.fallbacksUsed++;
       args = call.args.map((a) => plain(this.evalExpr(a, used && fallbackReport)));
     } else {
       // An argument with no data is missing, like the value the filter reads,

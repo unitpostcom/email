@@ -14,7 +14,8 @@
 // The marketing footer and the "Sent with Unitpost" mark always use legacy:
 // their tokens are ours, resolved from footer variables, never customer data.
 
-import { escapeHtml, legacyFill, type Fill, type LoopSpec } from "./util";
+import { logicBlockMarks, markTag, markVariable } from "./annotate";
+import { escapeHtml, interpolate, legacyFill, type Fill, type LoopSpec } from "./util";
 import {
   compileExpression,
   compileTemplate,
@@ -37,20 +38,30 @@ export type TemplateLogic = {
   // Lenient (a v2 template reaching a renderer that didn't create a session,
   // like a thumbnail): a part that fails shows as written, as legacy does.
   strict: boolean;
+  // An in-app preview (RenderOptions.annotate): the HTML holds marks for
+  // annotateHtml. Whoever made the session finishes it (renderDocumentMessage).
+  annotate: boolean;
   fill: Fill;
 };
 
-export type TemplateLogicOptions = LogicRenderOptions & { strict?: boolean };
+export type TemplateLogicOptions = LogicRenderOptions & {
+  strict?: boolean;
+  /** Fill.checkOnly: run the tags, skip what only shapes the output. */
+  checkOnly?: boolean;
+};
 
 export function createTemplateLogic(
   data: unknown,
   options: TemplateLogicOptions = {},
 ): TemplateLogic {
-  const { strict = true, ...renderOptions } = options;
+  const { strict = true, checkOnly = false, ...renderOptions } = options;
   const session = new RenderSession(data, renderOptions);
-  const run = (source: string, mode: "text" | "html", escapedAfter = false) =>
+  const annotate = renderOptions.annotate === true;
+  // `mark`: the text ends up as visible HTML (html, markup), never a link,
+  // a subject or the text part (text).
+  const run = (source: string, mode: "text" | "html", escapedAfter = false, mark = false) =>
     hasTemplateSyntax(source)
-      ? session.render(compileTemplate(source), mode, { escapedAfter })
+      ? session.render(compileTemplate(source), mode, { escapedAfter, mark })
       : source;
   const guard = <T>(attempt: () => T, fallback: () => T): T => {
     if (strict) return attempt();
@@ -72,13 +83,13 @@ export function createTemplateLogic(
     // doesn't escape a second time (verifier on #1954).
     html: (s) =>
       guard(
-        () => escapeHtml(run(s, "text", true)),
+        () => escapeHtml(run(s, "text", true, true)),
         () => escapeHtml(s),
       ),
     // Markup's tags may hold entities an HTML editor wrote (decodeTagEntities).
     markup: (s) =>
       guard(
-        () => run(decodeTagEntities(s), "html"),
+        () => run(decodeTagEntities(s), "html", false, true),
         () => s,
       ),
     loop: <T>(spec: LoopSpec, render: () => T): T[] =>
@@ -112,8 +123,10 @@ export function createTemplateLogic(
       add: (part, chars) => session.blockOutput(part, chars),
       total: (part) => session.blockOutputTotal(part),
     },
+    ...(annotate ? { marks: true as const, markLogic: logicBlockMarks } : {}),
+    ...(checkOnly ? { checkOnly: true } : {}),
   };
-  return { session, strict, fill };
+  return { session, strict, annotate, fill };
 }
 
 // Whether a document's text runs through the template language.
@@ -125,16 +138,47 @@ export function usesTemplateLogic(doc: { language?: "v1" | "v2" | null }): boole
 // session from the caller gets a lenient one over `variables`, so every
 // renderer that predates v2 (thumbnails, galleries, the inspector) shows it
 // the way legacy shows an unknown tag: as written.
+//
+// `annotate` (an in-app preview, annotate.ts): the lenient session marks what
+// it prints, and a legacy document's {{name}} and {% %} as written.
 export function documentFill(
   doc: { language?: "v1" | "v2" | null },
   variables: Record<string, string>,
-  options: { logic?: TemplateLogic } = {},
+  options: { logic?: TemplateLogic; annotate?: boolean } = {},
 ): Fill {
   if (options.logic) return options.logic.fill;
-  if (!usesTemplateLogic(doc)) return legacyFill(variables);
+  if (!usesTemplateLogic(doc))
+    return options.annotate ? annotatedLegacyFill(variables) : legacyFill(variables);
   try {
-    return createTemplateLogic(variables, { strict: false, onMissing: "keep" }).fill;
+    return createTemplateLogic(variables, {
+      strict: false,
+      onMissing: "keep",
+      annotate: options.annotate === true,
+    }).fill;
   } catch {
-    return legacyFill(variables);
+    return options.annotate ? annotatedLegacyFill(variables) : legacyFill(variables);
   }
+}
+
+// A legacy document in a preview: the same calls as legacyFill, plus marks
+// on a plain-text field's {{name}} (filled or kept) and {% %} tags, which
+// legacy prints as written (a v2 document shown "as written"). Links,
+// subjects and HTML blocks render exactly as legacyFill renders them.
+const LEGACY_TOKEN = /\{\{\s*([\w.]+)\s*\}\}|\{%-?[^%]*?-?%\}/g;
+function annotatedLegacyFill(vars: Record<string, string>): Fill {
+  const plain = legacyFill(vars);
+  return {
+    ...plain,
+    marks: true,
+    html: (s) =>
+      escapeHtml(
+        s.replace(LEGACY_TOKEN, (match, key: string | undefined) => {
+          if (key === undefined) return markTag({ written: match, state: "taken" });
+          const filled = interpolate(match, vars);
+          return filled === match
+            ? markVariable(match, { path: key, state: "missing", written: match })
+            : markVariable(filled, { path: key, state: "filled", written: match });
+        }),
+      ),
+  };
 }

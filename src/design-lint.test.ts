@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { parseTsx } from "./codec";
+import { EMAIL_RECIPE_KEYS, recipeStarter } from "./design-guide";
 import { lintEmailDesign, type DesignHintRule } from "./design-lint";
 import { emailIconUrl, emailPlaceholderUrl } from "./email-assets";
 import { SAMPLE_TEMPLATES } from "./samples";
@@ -603,5 +604,56 @@ describe("lintEmailDesign — space between a Loop's items", () => {
       const hints = lintEmailDesign(t.design).filter((h) => h.rule === "loose-loop");
       assert.deepEqual(hints, [], `${t.key}: ${hints.map((h) => h.message).join(" / ")}`);
     }
+  });
+});
+
+// A Brand Kit logo knows the background it needs (its canvas, measured from
+// the image): white ink vanishes on white, dark ink on a dark band.
+describe("logo-contrast", () => {
+  const WHITE = "/img/logo_white01";
+  const INK = "/img/logo_ink0001";
+  const logoCanvases = { logo_white01: "dark", logo_ink0001: "light" } as const;
+  const on = (bg: string | null, src: string) =>
+    `<Section${bg ? ` background-color="${bg}"` : ""} padding-x={32} padding-y={28}><Heading level={1}${bg ? ' color="#ffffff"' : ""}>Welcome to Acme</Heading><Image src="${src}" alt="Acme" width={120} /></Section>`;
+  const logoHints = (tsx: string, canvases: typeof logoCanvases | null = logoCanvases) =>
+    lintEmailDesign(doc(tsx), { logoCanvases: canvases ?? undefined }).filter(
+      (h) => h.rule === "logo-contrast",
+    );
+
+  test("a white logo on white, or a dark one on a dark band, is a fix", () => {
+    const white = logoHints(on(null, WHITE));
+    assert.equal(white.length, 1);
+    assert.equal(white[0]!.severity, "fix");
+    assert.match(white[0]!.message, /logo is white/);
+    assert.match(logoHints(on("#18181b", INK))[0]!.message, /logo is dark/);
+    // On the asset host too.
+    assert.equal(logoHints(on(null, `https://assets.unitpost.com${WHITE}.png`)).length, 1);
+  });
+
+  test("on a background it shows on, unknown, or not a kit graphic: nothing", () => {
+    assert.deepEqual(logoHints(on("#18181b", WHITE)), []);
+    assert.deepEqual(logoHints(on(null, INK)), []);
+    assert.deepEqual(logoHints(on(null, WHITE), null), []);
+    assert.deepEqual(logoHints(on(null, "/img/someother1")), []);
+  });
+
+  test("every recipe's starter puts a white logo on a chip that the lint accepts", () => {
+    let flaggedWithout = 0;
+    for (const key of EMAIL_RECIPE_KEYS) {
+      const brand = { name: "Acme", logo: WHITE, accent: "#635bff" };
+      const chip = recipeStarter(key, { ...brand, logoCanvas: "dark" })!;
+      assert.deepEqual(
+        lintEmailDesign(chip.document, { logoCanvases }).filter((h) => h.rule === "logo-contrast"),
+        [],
+        key,
+      );
+      const bare = recipeStarter(key, brand)!;
+      if (lintEmailDesign(bare.document, { logoCanvases }).some((h) => h.rule === "logo-contrast"))
+        flaggedWithout += 1;
+    }
+    assert.ok(
+      flaggedWithout > 0,
+      "without the canvas, a white logo on the light header is flagged",
+    );
   });
 });

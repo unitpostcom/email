@@ -280,16 +280,23 @@ export function renderTemplateForSend(input: {
   /** The recipient's shopping totals, for `{{ contact.commerce.* }}` (buildTemplateData). */
   contactCommerce?: Readonly<Record<string, unknown>>;
   defaults?: Record<string, string | number>;
-  html: Omit<RenderOptions, "logic">;
+  // No `annotate`: the in-app preview marks (annotate.ts) never reach a
+  // message this renders (ADR-0275). The type leaves it out and the render
+  // refuses it at run time too, for a caller that gets past the type.
+  html: Omit<RenderOptions, "logic" | "annotate">;
   text: Omit<TextRenderOptions, "logic">;
   // A test send or a preview: render with what there is, missing data shown
   // as written. A send: missing data stops the message.
   preview?: boolean;
   // Only the outcome matters (the API pre-flight): a v2 template renders
-  // both parts as the send does, and neither is returned.
-  checkOnly?: boolean;
-  logic?: Omit<LogicOptions, "onMissing">;
+  // both parts as the send does, and neither is returned. "logic": the same
+  // outcome and the same missing data, without sanitizing an HTML block or
+  // turning it into text (Fill.checkOnly). The tags run exactly as on a
+  // send; what is skipped only shapes output this check throws away.
+  checkOnly?: boolean | "logic";
+  logic?: Omit<LogicOptions, "onMissing" | "annotate">;
 }): TemplateSendRender {
+  refusePreviewMarks(input.html, input.logic);
   const { doc } = input;
   if (!usesTemplateLogic(doc)) {
     const { values, missing } = resolveVariablesWithContact(
@@ -344,6 +351,7 @@ export function renderTemplateForSend(input: {
         ...input.logic,
         ...(limits ? { limits: { ...input.logic?.limits, ...limits } } : {}),
         onMissing: input.preview ? "keep" : "empty",
+        ...(input.checkOnly === "logic" ? { checkOnly: true } : {}),
       },
     });
   let result = render();
@@ -395,6 +403,20 @@ export function templateReadsContactCommerce(doc: EmailDocument, subject?: strin
   return (
     CONTACT_COMMERCE_PATH.test(subject ?? "") || CONTACT_COMMERCE_PATH.test(JSON.stringify(doc))
   );
+}
+
+// The send path's guard on the preview/send line (ADR-0275): an `annotate`
+// that got past the type (a cast, a spread of a preview's options) is a bug,
+// and a message must never carry the marks.
+function refusePreviewMarks(html: object | undefined, logic: object | undefined): void {
+  if (
+    (html && "annotate" in html && (html as { annotate?: unknown }).annotate) ||
+    (logic && "annotate" in logic && (logic as { annotate?: unknown }).annotate)
+  ) {
+    throw new Error(
+      "renderTemplateForSend: `annotate` is for in-app previews only and never reaches a send.",
+    );
+  }
 }
 
 // HTML, then text with the HTML's footer decision (ADR-0269).

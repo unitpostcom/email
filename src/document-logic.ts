@@ -46,9 +46,73 @@ export type DocumentLogicCheck = {
   problems: DocumentProblem[];
   // The data the document reads, inferred from every tag, Condition and Loop.
   schema: DataSchema;
+  // Every `contact.custom_fields…` path it reads, one entry per read (the
+  // problems name only the first in each field). A save compares these with
+  // the stored version's: a read already there stays a warning, a new one is
+  // refused (templateLogicProblems; review R1, 2026-12-21).
+  customFieldsReads?: string[];
 };
 
 const LOC = { line: 1, column: 1 };
+
+/**
+ * A custom field is read as `{{ contact.<key> }}` or `{{ <key> }}`: there is
+ * no `contact.custom_fields`, the shape `contacts_get` returns them in, so a
+ * template that reads one never gets a value (F-033). Each such path in the
+ * compiled tags or expression, with where it starts; refused at save (every
+ * save path reads this check) with the form that works.
+ */
+type CustomFieldsHit = { key?: string; path: string; loc?: { line: number; column: number } };
+
+/** Every `contact.custom_fields…` path in compiled tags or an expression, in order. */
+function customFieldsPathHits(found: unknown): CustomFieldsHit[] {
+  const hits: CustomFieldsHit[] = [];
+  const walk = (v: unknown, depth: number): void => {
+    if (depth > 200 || !v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x, depth + 1);
+      return;
+    }
+    const o = v as Record<string, unknown>;
+    // `{% for contact in team %}`: inside, `contact` is the loop's item, not
+    // the recipient. Its list, limit, offset and `{% else %}` are outside.
+    if (o.type === "for" && o.item === "contact") {
+      for (const x of [o.collection, o.limit, o.offset, o.otherwise]) walk(x, depth + 1);
+      return;
+    }
+    if (o.kind === "path" && Array.isArray(o.segments)) {
+      const segs = o.segments as { key?: unknown }[];
+      if (segs[0]?.key === "contact" && segs[1]?.key === "custom_fields") {
+        const key = typeof segs[2]?.key === "string" ? segs[2].key : undefined;
+        hits.push({
+          key,
+          path: key ? `contact.custom_fields.${key}` : "contact.custom_fields",
+          loc: o.loc as { line: number; column: number } | undefined,
+        });
+        return;
+      }
+    }
+    for (const x of Object.values(o)) walk(x, depth + 1);
+  };
+  walk(found, 0);
+  return hits;
+}
+
+export function customFieldsPathError(found: unknown): TemplateErrorJSON | null {
+  const hit = customFieldsPathHits(found)[0];
+  return hit ? customFieldsHitError(hit) : null;
+}
+
+function customFieldsHitError({ key, path, loc }: CustomFieldsHit): TemplateErrorJSON {
+  return {
+    code: "syntax_error",
+    message: key
+      ? `Custom fields are read as {{ contact.${key} }}, not {{ contact.custom_fields.${key} }}.`
+      : "Custom fields are read one at a time as {{ contact.<key> }}; there is no contact.custom_fields.",
+    path,
+    ...(loc ? { line: loc.line, column: loc.column } : {}),
+  };
+}
 
 type CheckOptions = { subject?: string; extra?: { field: string; source: string }[] };
 
@@ -78,12 +142,30 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
   const problems: DocumentProblem[] = [];
   const nodes: TemplateNode[] = [];
   const v2 = usesTemplateLogic(doc);
+  // A name the template declares as the caller's input (a v1 `{{contact.x}}`
+  // upgraded) is the send's own data, so it does get a value.
+  const callerInput = doc.variables.filter((d) => d.source !== "contact").map((d) => d.name);
+  // Inside a Loop block whose items are named `contact`, `contact.…` reads
+  // the item, not the recipient.
+  let contactShadowed = 0;
+  const customFieldsReads: string[] = [];
+  const wrongPath = (compiled: unknown): TemplateErrorJSON | null => {
+    if (contactShadowed > 0) return null;
+    const hits = customFieldsPathHits(compiled).filter(
+      ({ path }) => !callerInput.some((n) => path === n || path.startsWith(`${n}.`)),
+    );
+    customFieldsReads.push(...hits.map((h) => h.path));
+    return hits[0] ? customFieldsHitError(hits[0]) : null;
+  };
   const parse = (source: string | undefined, field: string, blockId?: string): TemplateNode[] => {
     if (!source || !hasTemplateSyntax(source)) return [];
     // A v1 document prints its text as written; only {{name}} is a tag there.
     if (!v2) return [];
     try {
-      return compileTemplate(source).nodes;
+      const compiled = compileTemplate(source).nodes;
+      const wrong = wrongPath(compiled);
+      if (wrong) problems.push({ blockId, field, error: wrong });
+      return compiled;
     } catch (err) {
       if (!(err instanceof TemplateError)) throw err;
       const error = err.toJSON();
@@ -174,7 +256,10 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
 
   const expr = (source: string, field: string, blockId: string): Expr | undefined => {
     try {
-      return compileExpression(source);
+      const compiled = compileExpression(source);
+      const wrong = wrongPath(compiled);
+      if (wrong) problems.push({ blockId, field, error: wrong });
+      return compiled;
     } catch (err) {
       if (!(err instanceof TemplateError)) throw err;
       problems.push({ blockId, field, error: err.toJSON() });
@@ -219,7 +304,9 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
       }
       if (loopDepthSoFar + 1 > LIMITS.maxLoopNesting) problems.push(tooDeep(id, "each"));
       const collection = expr(block.each, "each", id);
+      if (as === "contact") contactShadowed++;
       const body = block.children.flatMap((c) => blockNodes(c, loopDepthSoFar + 1));
+      if (as === "contact") contactShadowed--;
       if (!collection) return body;
       return [
         {
@@ -274,7 +361,12 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
   };
 
   for (const block of doc.blocks) nodes.push(...blockNodes(block, 0));
-  return { ok: problems.length === 0, problems, schema: inferDataSchema({ version: 1, nodes }) };
+  return {
+    ok: problems.length === 0,
+    problems,
+    schema: inferDataSchema({ version: 1, nodes }),
+    customFieldsReads,
+  };
 }
 
 function loopDepth(nodes: TemplateNode[]): number {
