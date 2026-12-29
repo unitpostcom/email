@@ -60,7 +60,7 @@ test("init: a TypeScript project gets emails/welcome.tsx, the script, and an ins
   assert.equal(result.jsxHint, null);
   const email = readFileSync(join(cwd, "emails", "welcome.tsx"), "utf8");
   assert.match(email, /export function WelcomeEmail\(\{ name \}: \{ name: string \}\)/);
-  assert.match(email, /WelcomeEmail\.PreviewProps = \{ name: "Ada" \};/);
+  assert.match(email, /WelcomeEmail\.PreviewProps = \{ name: "Eve" \};/);
   const pkg = readJson(join(cwd, "package.json"));
   assert.deepEqual(pkg.scripts, { build: "tsc", [DEV_SCRIPT]: "unitpost-email dev" });
 });
@@ -200,7 +200,7 @@ test("init: the starter email previews in the dev server", async () => {
       error: string | null;
     };
     assert.equal(preview.error, null);
-    assert.match(preview.html, /Welcome, Ada/);
+    assert.match(preview.html, /Welcome, Eve/);
   } finally {
     await server.close();
   }

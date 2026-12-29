@@ -36,6 +36,7 @@ import {
   type Theme,
 } from "./schema";
 import { createBlock, newBlockId } from "./blocks";
+import { wordSize } from "./word-size";
 import { normalizeBorderAttrs } from "./border-attrs";
 import { dedentText } from "./dedent";
 import {
@@ -194,11 +195,10 @@ export type EmailProps = Partial<Omit<Theme, "bodyBorder" | "bodyPaddingSides">>
   category?: TemplateCategory;
   /**
    * Marketing: when Unitpost adds its unsubscribe footer at send, as the
-   * API's `unitpost_footer` (ADR-0269). "auto": unless the email has an
-   * Unsubscribe <Link> or <Button> to {{unsubscribe_url}}; "always": ours
-   * too; "own": never ours, the email keeps its own visible link. Left out,
-   * an email that mentions {{unsubscribe_url}} reads as "always" (the rule
-   * before the setting existed). render() itself adds no footer: send its
+   * API's `unitpost_footer` (ADR-0269). "auto", the same as leaving it out:
+   * unless the email has a link to {{unsubscribe_url}} readers can see.
+   * "own": never ours, the email keeps its own link. "always" is accepted
+   * and means "auto". render() itself adds no footer: send its
    * HTML with `category: "marketing"` (and `unitpost_footer: "own"` to keep
    * only yours) and Unitpost adds the workspace's footer.
    */
@@ -273,10 +273,14 @@ const INLINE_TAG_MARKS: Record<string, InlineMarks> = {
   strike: { strike: true },
 };
 
-// color / background from a React style object (or a CSS string, which the
-// TSX dialect uses).
+// color / background / font / size from a React style object (or a CSS string,
+// which the TSX dialect uses).
 function styleMarks(style: unknown): InlineMarks {
   const out: InlineMarks = {};
+  const size = (value: unknown) => {
+    const px = wordSize(value);
+    if (px) out.fontSize = px;
+  };
   if (typeof style === "string") {
     for (const decl of style.split(";")) {
       const at = decl.indexOf(":");
@@ -285,6 +289,8 @@ function styleMarks(style: unknown): InlineMarks {
       const value = decl.slice(at + 1).trim();
       if (key === "color") out.color = value;
       else if (key === "background-color" || key === "background") out.background = value;
+      else if (key === "font-family") out.fontFamily = value;
+      else if (key === "font-size") size(value);
       else if (key === "text-decoration" && value.toLowerCase() === "none") out.underline = false;
     }
   } else if (style && typeof style === "object") {
@@ -294,6 +300,8 @@ function styleMarks(style: unknown): InlineMarks {
       out.underline = false;
     const bg = s.backgroundColor ?? s.background;
     if (typeof bg === "string") out.background = bg;
+    if (typeof s.fontFamily === "string") out.fontFamily = s.fontFamily;
+    size(s.fontSize);
   }
   return out;
 }

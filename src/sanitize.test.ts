@@ -8,6 +8,8 @@ import {
   safeImageUrl,
   sanitizeDesignHtml,
 } from "./sanitize";
+import { parseDocument } from "./schema";
+import { renderTemplateForSend } from "./template-send";
 
 test("strips <script> tags and their contents", () => {
   const { html, report, changed } = sanitizeEmailHtml("<p>Hi</p><script>alert(1)</script>");
@@ -181,6 +183,67 @@ test("sanitizeDesignHtml leaves clean designs unchanged", () => {
   };
   const { changed } = sanitizeDesignHtml(design);
   assert.equal(changed, false);
+});
+
+// UI-46: Google's font tags left an "Empty HTML" block on the canvas.
+const FONT_LINK = '<link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet">';
+const htmlBlock = (id: string, html: string) => ({ type: "html", id, html });
+
+test("dropEmptied takes out a block with nothing left in it, however deep", () => {
+  const text = { type: "text", id: "t", text: "Hello" };
+  const link = (id: string) => htmlBlock(id, `${FONT_LINK}\n${FONT_LINK}`);
+  const design = {
+    blocks: [
+      link("top"),
+      text,
+      { type: "section", id: "s", children: [link("in-section"), text] },
+      {
+        type: "row",
+        id: "r",
+        columns: [{ type: "column", id: "c", width: 100, children: [text, link("in-column")] }],
+      },
+      { type: "condition", id: "if", branches: [{ if: "a == 1", children: [link("in-if")] }] },
+      { type: "loop", id: "each", each: "items", children: [link("in-loop"), text] },
+    ],
+  };
+  const sent = JSON.stringify(design);
+  const { design: clean, report } = sanitizeDesignHtml(design, { dropEmptied: true });
+  assert.deepEqual(clean, {
+    blocks: [
+      text,
+      { type: "section", id: "s", children: [text] },
+      {
+        type: "row",
+        id: "r",
+        columns: [{ type: "column", id: "c", width: 100, children: [text] }],
+      },
+      { type: "condition", id: "if", branches: [{ if: "a == 1", children: [] }] },
+      { type: "loop", id: "each", each: "items", children: [text] },
+    ],
+  });
+  assert.equal(report.tags.has("link"), true, "what was removed is still said");
+  assert.equal(JSON.stringify(design), sent, "the input isn't touched");
+});
+
+test("dropEmptied leaves a block that was empty already, or still holds something", () => {
+  const kept = [
+    htmlBlock("new", ""),
+    htmlBlock("blank", " \n"),
+    htmlBlock("space", "&nbsp;"),
+    htmlBlock("value", "{{ first_name }}"),
+    htmlBlock("style", "<style>.a{color:red}</style>"),
+    htmlBlock("mixed", `${FONT_LINK}<p>Hi</p>`),
+  ];
+  const { design } = sanitizeDesignHtml({ blocks: kept }, { dropEmptied: true });
+  assert.deepEqual(
+    (design as { blocks: { id: string }[] }).blocks.map((b) => b.id),
+    kept.map((b) => b.id),
+  );
+});
+
+test("without dropEmptied every block stays where it was", () => {
+  const { design } = sanitizeDesignHtml({ blocks: [htmlBlock("h", FONT_LINK)] });
+  assert.deepEqual(design, { blocks: [htmlBlock("h", "")] });
 });
 
 // V140: the <style> placeholder must not be forgeable, and a <style> block can
@@ -608,4 +671,171 @@ test("a CSS escape followed by CRLF, CR or FF, or split by a line continuation, 
       "p{color:red}",
     ),
   );
+});
+
+// ---- Template tags inside attributes, when a template is saved (prod E2E 2026-12-22) ----
+
+const savedHtml = (html: string) =>
+  (
+    sanitizeDesignHtml({ blocks: [{ type: "html", id: "h", html }] }).design as {
+      blocks: { html: string }[];
+    }
+  ).blocks[0]!.html;
+
+// What one contact gets from the template as saved.
+const sentHtml = (html: string, contact: Record<string, string | number>) => {
+  const doc = parseDocument({
+    language: "v2",
+    blocks: [{ type: "html", id: "h", html: savedHtml(html) }],
+  });
+  const out = renderTemplateForSend({ doc, subject: "s", contact });
+  assert.equal(out.outcome, "rendered", out.error?.message);
+  return out.html!;
+};
+
+test("a save keeps a tag's quotes inside an attribute", () => {
+  const pro = { plan: "pro", first_name: "Ann" };
+  const free = { plan: "free" };
+  // The parser ended the value at the inner quote: `plan == " pro"`, never true.
+  const alt = '<img src="https://x.test/a.png" alt="{% if plan == "pro" %}Pro{% endif %}">';
+  assert.match(savedHtml(alt), /alt="\{% if plan == &quot;pro&quot; %\}Pro\{% endif %\}"/);
+  assert.match(sentHtml(alt, pro), /alt="Pro"/);
+  assert.match(sentHtml(alt, free), /alt=""/);
+
+  const link =
+    '<a href="https://x.test/?n={{ first_name | default: "you" | url_encode }}&amp;p={{ plan | default: "none" }}">Go</a>';
+  assert.match(sentHtml(link, pro), /href="https:\/\/x\.test\/\?n=Ann&amp;p=pro"/);
+  assert.match(sentHtml(link, {}), /href="https:\/\/x\.test\/\?n=you&amp;p=none"/);
+
+  const single = "<p title='{{ first_name | default: 'you' }}'>x</p>";
+  assert.match(sentHtml(single, {}), /title="you"/);
+});
+
+test("a save keeps a style that holds a tag", () => {
+  // sanitize-html's CSS parser couldn't read it and dropped the attribute.
+  const html = '<p style="margin:0; color: {{ color | default: "#111" }}">x</p>';
+  assert.match(sentHtml(html, { color: "red" }), /style="margin:0;color:red"/);
+  assert.match(sentHtml(html, {}), /style="margin:0;color:#111"/);
+  const branch = `<p style="{% if plan == 'pro' %}color:red;{% endif %}margin:0">x</p>`;
+  assert.match(sentHtml(branch, { plan: "pro" }), /style="color:red;margin:0"/);
+  assert.match(sentHtml(branch, {}), /style="margin:0"/);
+});
+
+test("a save keeps a comment's quotes inside an attribute", () => {
+  const html = '<p title="a{% comment %}"b"{% endcomment %}c" style="margin:0">x</p>';
+  const once = savedHtml(html);
+  assert.equal(savedHtml(once), once);
+  assert.match(sentHtml(html, {}), /title="ac" style="margin:0"/);
+  const style = '<p style="{%- comment -%} it\'s {%- endcomment -%} color:{{ c }}">x</p>';
+  assert.match(sentHtml(style, { c: "red" }), /style="color:red"/);
+});
+
+test("saving a saved template changes nothing, and text and clean attributes stay as typed", () => {
+  for (const html of [
+    `<p>Hi {{ first_name | default: "there" }}</p>`,
+    `<a href="https://x.test/{{ plan | default: 'sale' }}?a=1&amp;b=2">Open</a>`,
+    `<p title="{% raw %}{{ x }}{% endraw %}">{% comment %}"{% endcomment %}x</p>`,
+  ]) {
+    assert.equal(savedHtml(html), html);
+  }
+  for (const html of [
+    '<img alt="{% if plan == "pro" %}Pro &amp; Co{% endif %}" width="20">',
+    `<p style='font-family:"Arial";color:{{ c | default: "blue" }}'>x</p>`,
+  ]) {
+    const once = savedHtml(html);
+    assert.equal(savedHtml(once), once);
+  }
+});
+
+test("a kept tag opens no way around the sanitizer", () => {
+  const bad = [
+    '<p style="{% if a %}background:url(java{% endif %}script:alert(1))">x</p>',
+    '<p style="color:{{ c }};width:expression(alert(1))">x</p>',
+    '<p style="{{ c }}" onclick="alert(1)">x</p>',
+    `<p title="{{ a | default: "x" onmouseover="alert(1) }}">x</p>`,
+    `<p style="{{ c | default: '"><script>alert(1)</script>' }}">x</p>`,
+  ];
+  for (const html of bad) {
+    const out = savedHtml(html);
+    assert.doesNotMatch(out, /<script|javascript:|expression\(/i, out);
+    // No live handler: any `on…=` left is text inside a quoted value.
+    assert.doesNotMatch(out.replace(/"[^"]*"/g, '""'), /\son\w+\s*=/i, out);
+  }
+  // Tags that print nothing join the text around them once sent.
+  for (const split of [
+    "java{% comment %}x{% endcomment %}script:alert(1)",
+    "java{% raw %}{% endraw %}script:alert(1)",
+    "java{% raw %}script{% endraw %}:alert(1)",
+    "java{% raw %}{% endraw %}{% if a %}{% endif %}script:alert(1)",
+    "java{% raw %}{% endraw %}{{ a }}{% comment %}{% endcomment %}{% if a %}{% endif %}script:alert(1)",
+    "java {%- if a -%} {%- endif -%} script:alert(1)",
+    "java {% comment %}x{% endcomment %}{%- if a %}{% endif %}script:alert(1)",
+    "java{%- comment -%}x{%- endcomment -%} script:alert(1)",
+  ]) {
+    const html = `<p style="background:url(${split})">x</p>`;
+    assert.equal(savedHtml(html), "<p>x</p>", split);
+  }
+  assert.equal(savedHtml('<p style="width:expre{% raw %}{% endraw %}ssion(1)">x</p>'), "<p>x</p>");
+  // The final pass runs on the filled email, so a value can't bring one either.
+  const filled = sentHtml('<p style="color:{{ c }}">x</p>', {
+    c: 'red;background:url(javascript:alert(1))"><script>alert(1)</script>',
+  });
+  assert.doesNotMatch(filled, /<script|javascript:/i);
+});
+
+test("a placeholder an author types is not expanded", () => {
+  const html = '<p style="unitposttagstyleaaaaaaaxaaaaaaaxaaaaaaa:q0">{{ x }}</p>';
+  assert.equal(savedHtml(html), html);
+});
+
+test("HTML about to be sent is cleaned exactly as before", () => {
+  const html = '<p style="color:{{ c }}">x</p>';
+  assert.equal(sanitizeEmailHtml(html).html, "<p>x</p>");
+});
+
+test("many tags in one attribute cost one pass", () => {
+  const long = `<p title="${'{{ a | default: "x" }} '.repeat(4000)}" style="${"{{ a }}".repeat(4000)}">x</p>`;
+  const start = process.cpuUsage();
+  savedHtml(long);
+  savedHtml(`<p title="${"{{ ".repeat(40_000)}">x</p>`);
+  const { user, system } = process.cpuUsage(start);
+  assert.ok((user + system) / 1000 < 2000, `${(user + system) / 1000} ms`);
+});
+
+// --- <body>: the font and colors a sender sets there -------------------------
+
+const BODY_DOC =
+  '<!doctype html><html lang="ar" dir="rtl"><head><style>.a{color:red}</style></head><body class="bg" bgcolor="#112233" onload="x()" style="margin:0;font-family:&quot;Georgia&quot;, serif;color:#eee;background:url(javascript:alert(1));line-height:1.4"><p>Hi</p></body></html>';
+
+test("keepBody: a whole raw email keeps its <body> attributes, cleaned, after its styles", () => {
+  assert.equal(
+    sanitizeEmailHtml(BODY_DOC, { keepBody: true }).html,
+    '<style>.a{color:red}</style><body class="bg" bgcolor="#112233" style="margin:0;font-family:&quot;Georgia&quot;, serif;color:#eee;line-height:1.4" lang="ar" dir="rtl"><p>Hi</p></body>',
+  );
+});
+
+test("an html block keeps the inherited part of a <body> style on a div", () => {
+  assert.equal(
+    sanitizeEmailHtml(BODY_DOC, { templateTags: true }).html,
+    '<style>.a{color:red}</style><div dir="rtl" style="font-family:&quot;Georgia&quot;, serif;color:#eee;line-height:1.4" class="ee-body-style"><p>Hi</p></div>',
+  );
+});
+
+test("<body>: idempotent, and a plain one or none adds nothing", () => {
+  for (const options of [{ keepBody: true, keepColorScheme: true }, { templateTags: true }]) {
+    const once = sanitizeEmailHtml(BODY_DOC, options).html;
+    assert.equal(sanitizeEmailHtml(once, options).html, once);
+    for (const plain of [
+      "<p>x</p>",
+      "<body><p>x</p></body>",
+      '<!--<body style="color:red">--><p>x</p>',
+    ])
+      assert.equal(sanitizeEmailHtml(plain, options).html, "<p>x</p>");
+  }
+});
+
+test("<body>: an Outlook table that opens the layout stays inside it", () => {
+  const html =
+    '<style>a{color:red}</style><body style="color:red"><!--[if mso]><table><tr><td><![endif]--><p>x</p><!--[if mso]></td></tr></table><![endif]--></body>';
+  assert.equal(sanitizeEmailHtml(html, { keepBody: true }).html, html);
 });

@@ -129,6 +129,8 @@ const MISSING = Symbol("missing");
 export class RenderSession {
   readonly missing: MissingPath[] = [];
   readonly warnings: string[] = [];
+  // What Loop blocks with no `max` left out, also in `warnings` (loopCutNotes).
+  readonly loopCuts: string[] = [];
   private readonly data: Record<string, unknown>;
   private readonly limits: Limits;
   private readonly clock: () => number;
@@ -160,6 +162,8 @@ export class RenderSession {
   // (render's `mark`: text bound for HTML only, never a link or a subject).
   private readonly annotate: boolean;
   private marking = false;
+  // Where the part being rendered printed a value (render's `printed`).
+  private printed: [number, number][] | undefined;
   // Each time a fallback (`default`) was used: a value printed after the
   // count moved is the fallback's, for its mark.
   private fallbacksUsed = 0;
@@ -208,14 +212,17 @@ export class RenderSession {
   // block's plain-text field, fill.html), so `escape` must not escape it too.
   // `mark`: this part ends up as visible HTML (fill.html, fill.markup), so a
   // session with `annotate` marks what it prints (annotate.ts).
+  // `printed`: filled with where each printed value starts and ends in the
+  // result (html-block-cache.ts). Not with marks: they move every offset.
   render(
     ast: TemplateAst,
     output: OutputMode,
-    opts: { escapedAfter?: boolean; mark?: boolean } = {},
+    opts: { escapedAfter?: boolean; mark?: boolean; printed?: [number, number][] } = {},
   ): string {
     this.output = output;
     this.escapedAfter = opts.escapedAfter ?? false;
     this.marking = this.annotate && opts.mark === true;
+    this.printed = opts.printed;
     this.outChars = 0;
     const out: string[] = [];
     try {
@@ -223,6 +230,7 @@ export class RenderSession {
     } finally {
       this.escapedAfter = false;
       this.marking = false;
+      this.printed = undefined;
     }
     return out.join("");
   }
@@ -241,8 +249,11 @@ export class RenderSession {
   // A Loop block: run `body` once per item of the list, with
   // the item under `as` and `forloop` in scope, under the same caps as a
   // {% for %} tag. False when the list is empty or missing.
+  // A block with no `max` of its own shows LIMITS.defaultRepeatItems, and a
+  // longer list is said: nobody chose to cut it.
   repeat(collection: Expr, as: string, max: number | undefined, body: () => void): boolean {
-    return this.iterate(collection, as, { limit: max }, { line: 1, column: 1 }, () => {
+    const opts = { limit: max ?? LIMITS.defaultRepeatItems, chosen: max !== undefined };
+    return this.iterate(collection, as, opts, { line: 1, column: 1 }, () => {
       body();
       return undefined;
     });
@@ -455,7 +466,9 @@ export class RenderSession {
     state: VariableState,
   ): void {
     if (!this.marking) {
+      const start = this.outChars;
       this.emit(out, printed);
+      this.printed?.push([start, this.outChars]);
       return;
     }
     const input = node.expr.kind === "filtered" ? node.expr.input : node.expr;
@@ -564,7 +577,7 @@ export class RenderSession {
   private iterate(
     collection: Expr,
     item: string,
-    opts: { offset?: Expr; limit?: Expr | number; reversed?: boolean },
+    opts: { offset?: Expr; limit?: Expr | number; reversed?: boolean; chosen?: boolean },
     loc: SourceLocation,
     each: () => Signal,
   ): boolean {
@@ -597,6 +610,11 @@ export class RenderSession {
     // A limit: or offset: with no data is missing (recorded), and the loop
     // repeats nothing, as a range with a missing bound does.
     if (offset === MISSING || limit === MISSING) return false;
+    if (opts.chosen === false && limit !== undefined && entries.length > limit) {
+      const note = `${where} has ${entries.length} items, and this Loop shows the first ${limit}. Set Show at most (max) to show more.`;
+      this.warn(note);
+      if (!this.loopCuts.includes(note)) this.loopCuts.push(note);
+    }
     entries = entries.slice(offset, limit === undefined ? undefined : offset + limit);
     if (opts.reversed) entries.reverse();
     if (entries.length > this.limits.maxItemsPerLoop) {

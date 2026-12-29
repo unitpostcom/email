@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { parseTsx } from "./codec";
 import { EMAIL_RECIPE_KEYS, recipeStarter } from "./design-guide";
-import { lintEmailDesign, type DesignHintRule } from "./design-lint";
+import { leftoverNotes, lintEmailDesign, type DesignHintRule } from "./design-lint";
 import { emailIconUrl, emailPlaceholderUrl } from "./email-assets";
 import { SAMPLE_TEMPLATES } from "./samples";
 import { STORE_SAMPLE_TEMPLATES } from "./samples-store";
@@ -245,16 +245,23 @@ describe("lintEmailDesign", () => {
     );
   });
 
-  test("Markdown in copy and a hand-written unsubscribe line are fixes; a Markdown block is fine", () => {
+  test("Markdown in copy and footer copy with no unsubscribe link are fixes; an own link is fine", () => {
     assert.ok(
       rules(GOOD.replace("Your account is ready.", "Your account is **ready**.")).includes(
         "markdown-syntax",
       ),
     );
     assert.ok(
-      rules(`${GOOD}<Link href="{{unsubscribe_url}}">Unsubscribe</Link>`, {
+      rules(`${GOOD}<Text>You are receiving this email because you signed up. Unsubscribe</Text>`, {
         category: "marketing",
       }).includes("footer-in-body"),
+    );
+    // Their own footer replaces ours: nothing to fix but the postal address.
+    assert.deepEqual(
+      rules(`${GOOD}<Link href="{{unsubscribe_url}}">Unsubscribe</Link>`, {
+        category: "marketing",
+      }),
+      ["no-postal-address"],
     );
     assert.deepEqual(
       rules(`${GOOD}<Text>Not for you? No hard feelings — you can unsubscribe below.</Text>`, {
@@ -315,7 +322,12 @@ describe("lintEmailDesign", () => {
   // Our own starting points are the model's raw material: none may need a fix.
   test("no built-in sample or layout band needs a fix", () => {
     for (const s of SAMPLE_TEMPLATES) {
-      const fixes = lintEmailDesign(s.design).filter((h) => h.severity === "fix");
+      // A sample sender's site is a made-up .example one: a copy of it needs the real address.
+      const fixes = lintEmailDesign(s.design, { max: Infinity }).filter(
+        (h) =>
+          h.severity === "fix" &&
+          !(h.rule === "placeholder-link" && /https:\/\/[a-z]+\.example\b(?!\.)/.test(h.message)),
+      );
       assert.deepEqual(fixes, [], `sample ${s.key}: ${fixes.map((f) => f.message).join(" / ")}`);
     }
     for (const l of SECTION_LAYOUTS) {
@@ -338,6 +350,13 @@ describe("lintEmailDesign — variables", () => {
     const many = Array.from({ length: 7 }, (_, i) => `{{field_${i}}}`).join(" ");
     const hints = lintEmailDesign(doc(`${GOOD}<Text>${many}</Text>`));
     assert.equal(hints.find((h) => h.rule === "variable-heavy")?.severity, "check");
+    // A loop's items are data by design.
+    const items = Array.from({ length: 7 }, (_, i) => `{{ row.f${i} }}`).join(" ");
+    for (const loop of [
+      `<Loop each="rows" as="row"><Text>${items} {{ forloop.index }}</Text></Loop>`,
+      `<Text>{% for row in rows %}${items}{% endfor %}</Text>`,
+    ])
+      assert.ok(!rules(GOOD + loop).includes("variable-heavy"), loop);
     const builtIns =
       "{{first_name}} {{last_name}} {{email}} {{company_name}} {{company_address}} {{a}} {{b}} {{c}}";
     assert.ok(
@@ -509,6 +528,41 @@ describe("lintEmailDesign — spacing and email-safe CSS", () => {
   });
 });
 
+// Labels in one column, values in the other: on a phone "Additional seats × 3"
+// wrapped and our own receipt put "Tax" beside the $84.00 total (2026-12-23).
+describe("lintEmailDesign — a table drawn as two columns", () => {
+  const lint = (tsx: string) =>
+    lintEmailDesign(EmailDocumentSchema.parse({ ...parseTsx(tsx), previewText: "x" }));
+  const col = (texts: string[], more = "") =>
+    `<Column${more}>${texts.map((t) => `<Text margin-bottom={8}>${t}</Text>`).join("")}</Column>`;
+  const paired = (tsx: string) => lint(tsx).filter((h) => h.rule === "paired-columns");
+  const labels = ["Seats", "Tax", "Total"];
+  const values = ["$27", "$8", "$84"];
+
+  test("side by side with a value per label is worth a look, also inside a Condition", () => {
+    const table = `<Row stack-on-mobile={false}>${col(labels)}${col(values)}</Row>`;
+    assert.equal(paired(table).length, 1);
+    assert.match(paired(table)[0]!.message, /give each pair its own Row/);
+    assert.equal(paired(`<Condition if="a">${table}</Condition>`).length, 1);
+  });
+
+  test("columns that stack, or don't pair up, are fine", () => {
+    assert.deepEqual(paired(`<Row>${col(labels)}${col(values)}</Row>`), []);
+    assert.deepEqual(
+      paired(`<Row stack-on-mobile={false}>${col(labels)}${col(values.slice(1))}</Row>`),
+      [],
+    );
+  });
+
+  test("one Row per line passes, and its lines aren't sections sitting too close", () => {
+    const rows = labels.map(
+      (l, i) => `<Row stack-on-mobile={false}>${col([l])}${col([values[i]!])}</Row>`,
+    );
+    const rules = lint(rows.join("")).map((h) => h.rule);
+    assert.ok(!rules.includes("paired-columns") && !rules.includes("tight-spacing"), `${rules}`);
+  });
+});
+
 // A Loop repeats its items' outer space: the 12-11 E2E abandoned-cart reminder
 // wrapped each line in a 24px band plus a 16px Text margin, 64px between lines.
 describe("lintEmailDesign — space between a Loop's items", () => {
@@ -654,6 +708,78 @@ describe("logo-contrast", () => {
     assert.ok(
       flaggedWithout > 0,
       "without the canvas, a white logo on the light header is flagged",
+    );
+  });
+});
+
+describe("leftoverNotes: what a layout left in, for whoever publishes it", () => {
+  test("links, pictures and sample text, one sentence each", () => {
+    const left = doc(
+      `<Section><Heading level={3}>Feature headline</Heading><Image src="${emailPlaceholderUrl("wide")}" alt="Describe the image" /><Text>Our own words.</Text><Button href="https://example.com">Shop now</Button><Link href="#">More</Link></Section>`,
+    );
+    assert.deepEqual(leftoverNotes(left), [
+      '2 links go nowhere yet ("Shop now", "More"). Add their addresses.',
+      "1 picture is still a gray placeholder. Replace it or delete it.",
+      'Sample text is still in it: "Feature headline".',
+    ]);
+  });
+
+  test("a picture never chosen takes its link with it, and both hints say so", () => {
+    const linked = doc(
+      '<Section><Image src="" alt="Sale" href="https://acme.test/sale" /><Text>Hi</Text></Section>',
+    );
+    assert.deepEqual(leftoverNotes(linked), [
+      "1 Image block has no picture, so the email leaves it out, and its link too. Add one or delete the block.",
+    ]);
+    const hint = lintEmailDesign(linked).find((h) => h.rule === "placeholder-image");
+    assert.match(
+      hint!.message,
+      /leaves it out, and its link to https:\/\/acme\.test\/sale with it/,
+    );
+  });
+
+  test("a picture never chosen; and somebody's own example.com.au is no sample", () => {
+    const empty = '<Image src="" alt="" />';
+    const site = '<Button href="https://example.com.au/shop">Shop</Button>';
+    assert.deepEqual(leftoverNotes(doc(`<Section>${empty}${site}</Section>`)), [
+      "1 Image block has no picture, so the email leaves it out. Add one or delete the block.",
+    ]);
+    for (const own of [
+      "https://shop.example.com/a",
+      "https://my.example.shop",
+      "https://example.io",
+    ])
+      assert.deepEqual(
+        leftoverNotes(doc(`<Section><Button href="${own}">Shop</Button></Section>`)),
+        [],
+      );
+    for (const href of [
+      "https://example.com/shop",
+      "https://www.example.com?a=1",
+      "https://harbor.example",
+      "https://www.harbor.example/weekly/18",
+    ])
+      assert.match(
+        leftoverNotes(doc(`<Section><Button href="${href}">Shop</Button></Section>`))[0]!,
+        /goes nowhere yet/,
+      );
+  });
+
+  test("a receipt's own Product name header is no sample; beside a gray picture it is", () => {
+    const header = "<Text>Product name</Text><Text>Price</Text>";
+    assert.deepEqual(leftoverNotes(doc(`<Section>${header}</Section>`)), []);
+    const card = `<Section><Image src="${emailPlaceholderUrl("wide")}" alt="Tea" /><Text>Product name</Text></Section>`;
+    assert.ok(
+      leftoverNotes(doc(card)).includes('Sample text is still in it: "Product name".'),
+      JSON.stringify(leftoverNotes(doc(card))),
+    );
+  });
+
+  test("a finished email, and one with variables for links, has none", () => {
+    assert.deepEqual(leftoverNotes(doc(GOOD)), []);
+    assert.deepEqual(
+      leftoverNotes(doc('<Section><Button href="{{ cta_url }}">Open</Button></Section>')),
+      [],
     );
   });
 });

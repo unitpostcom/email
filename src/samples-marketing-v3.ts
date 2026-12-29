@@ -53,7 +53,7 @@ const productAnnouncement: SampleTemplate = (() => {
     category: "marketing",
     subject: "Introducing {{feature_name}}",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Leo",
       feature_name: "Smart folders",
       cta_url: `${NW}/folders`,
       ...NW_CO,
@@ -98,7 +98,7 @@ const productAnnouncement: SampleTemplate = (() => {
         }),
         ...bands.signature(p, {
           line: "Tell us what you think: reply to this email and it reaches the team that built it.",
-          name: "Dana Reyes",
+          name: "Emma Reyes",
           role: "Product lead, Northwind",
           image: stockAvatar("portraitWoman"),
         }),
@@ -118,7 +118,7 @@ const waitlistInvite: SampleTemplate = (() => {
     category: "marketing",
     subject: "You're off the waitlist",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Zoe",
       product_name: "Northwind",
       claim_url: `${NW}/claim`,
       ...NW_CO,
@@ -180,7 +180,7 @@ const eventInvite: SampleTemplate = (() => {
     category: "marketing",
     subject: "You're invited: {{event_name}}",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Max",
       event_name: "Design Systems Live",
       event_date: "Thu 20 Nov, 10:00 PT",
       register_url: `${NW}/register`,
@@ -261,7 +261,7 @@ const webinarRecap: SampleTemplate = (() => {
     category: "marketing",
     subject: "Thanks for joining: here's the recording",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Nina",
       event_name: "Design Systems Live",
       recording_url: `${NW}/recording`,
       cta_url: `${NW}/start`,
@@ -308,7 +308,7 @@ const webinarRecap: SampleTemplate = (() => {
         ...bands.quote(p, {
           tone: "plain",
           quote: "The design system is the checklist, not the Figma file.",
-          name: "Lena Brandt",
+          name: "Luna Brandt",
           role: "Design lead, Copperline",
         }),
         ...bands.ctaContrast(p, {
@@ -336,7 +336,7 @@ const discountOffer: SampleTemplate = (() => {
     category: "marketing",
     subject: "{{discount}} off: this week only",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Emma",
       discount: "20%",
       promo_code: "THANKS20",
       shop_url: "https://alderandfinch.example/shop",
@@ -396,7 +396,7 @@ const abandonedCart: SampleTemplate = (() => {
     category: "marketing",
     subject: "You left something behind",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Finn",
       item_name: "Linen crew tee",
       cart_url: `${SHOP}/cart`,
       company_name: "Alder & Finch",
@@ -453,12 +453,12 @@ const abandonedCart: SampleTemplate = (() => {
           items: [
             {
               quote: "Softest tee I own, and it kept its shape after a year of washing.",
-              name: "Dana",
+              name: "Emma",
               meta: "Linen crew tee",
             },
             {
               quote: "Proper wax, proper pockets. It's been through two winters.",
-              name: "Marco",
+              name: "Leo",
               meta: "Waxed field jacket",
             },
           ],
@@ -483,7 +483,7 @@ const reEngagement: SampleTemplate = (() => {
     category: "marketing",
     subject: "We miss you",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Kai",
       product_name: "Northwind",
       return_url: `${NW}/app`,
       ...NW_CO,
@@ -542,7 +542,7 @@ const feedbackSurvey: SampleTemplate = (() => {
     category: "marketing",
     subject: "Got a minute? Tell us how we're doing",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Mia",
       product_name: "Northwind",
       survey_url: `${NW}/survey`,
       ...NW_CO,
@@ -599,7 +599,7 @@ const caseStudy: SampleTemplate = (() => {
     category: "marketing",
     subject: "How {{customer_name}} did it",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Jack",
       product_name: "Northwind",
       customer_name: "Lumen",
       story_url: `${NW}/stories/lumen`,
@@ -671,7 +671,7 @@ const referral: SampleTemplate = (() => {
     category: "marketing",
     subject: "Give {{reward}}, get {{reward}}",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Luna",
       product_name: "Northwind",
       reward: "$20",
       referral_url: `${NW}/refer/jules`,
@@ -724,7 +724,7 @@ const seasonalMenu: SampleTemplate = (() => {
     category: "marketing",
     subject: "The autumn menu is here",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Theo",
       promo_code: "AUTUMN15",
       order_url: `${K}/order`,
       company_name: "Salt & Ember",
@@ -883,7 +883,7 @@ const travelGuide: SampleTemplate = (() => {
     category: "marketing",
     subject: "Six mountain huts for this winter",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Ivy",
       trips_url: `${W}/winter`,
       company_name: "Wander",
       company_address: ADDRESS,
@@ -967,7 +967,7 @@ const webinarInvite: SampleTemplate = (() => {
     category: "marketing",
     subject: "Deliverability in 30 minutes: Thu, Nov 20",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Noah",
       event_date: "Thu 20 Nov, 10:00 PT",
       register_url: `${NW}/webinars/deliverability`,
       ...NW_CO,
@@ -1001,7 +1001,7 @@ const webinarInvite: SampleTemplate = (() => {
         band([h2("Your hosts", p.ink, { marginBottom: 0 })], { paddingY: 0 }),
         spacer(16),
         peopleColumns(p, [
-          { image: stockAvatar("portraitWoman"), name: "Ana Lima", role: "Deliverability lead" },
+          { image: stockAvatar("portraitWoman"), name: "Mia Lima", role: "Deliverability lead" },
           { image: stockAvatar("portraitMan"), name: "Rafa Moreno", role: "Solutions engineer" },
         ]),
         ...bands.steps(p, {

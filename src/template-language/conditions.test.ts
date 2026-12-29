@@ -8,10 +8,13 @@ import {
   conditionOperatorsFor,
   conditionRowsToExpression,
   expressionToConditionRows,
+  fieldsComparedWithNil,
   compileTemplate,
   renderTemplate,
   type ConditionRowGroup,
+  type ConditionValueKind,
 } from "./index";
+import { buildTemplateData } from "../template-send";
 
 // The condition rows the dashboard's builder edits, and the dictionary of
 // operators the docs, MCP and Unit print, against the language itself.
@@ -69,6 +72,117 @@ test("rows → expression → rows round-trips every operator, and the expressio
     assert.deepEqual(expressionToConditionRows(expr), group, expr);
     assert.equal(holds(expr, data), expected, expr);
   }
+});
+
+test("a Yes/No field: a No is known, and only a missing one isn't", () => {
+  const kindOf = (field: string): ConditionValueKind | undefined =>
+    field === "contact.vip" || field === "vip" ? "boolean" : undefined;
+  const group = (field: string, operator: "is_set" | "is_not_set"): ConditionRowGroup => ({
+    match: "all",
+    conditions: [{ field, operator }],
+  });
+  for (const field of ["contact.vip", "vip"]) {
+    const known = conditionRowsToExpression(group(field, "is_set"), kindOf);
+    const notKnown = conditionRowsToExpression(group(field, "is_not_set"), kindOf);
+    assert.equal(known, `${field} != nil`);
+    assert.equal(notKnown, `${field} == nil`);
+    for (const [vip, has] of [
+      [true, true],
+      [false, true],
+      [undefined, false],
+      [null, false],
+    ] as const) {
+      const data = buildTemplateData({
+        doc: { variables: [] },
+        contact: { vip } as Record<string, boolean>,
+      });
+      assert.equal(holds(known, data), has, `${known} for ${vip}`);
+      assert.equal(holds(notKnown, data), !has, `${notKnown} for ${vip}`);
+    }
+    // A default value fills a contact that has none, a default of No included.
+    const filled = buildTemplateData({
+      doc: { variables: [] },
+      contact: {},
+      defaults: { vip: "false", "contact.vip": "false" },
+    });
+    assert.ok(holds(known, filled) && !holds(notKnown, filled), field);
+    // Saved and reopened, it's still a row.
+    assert.deepEqual(expressionToConditionRows(known, kindOf), group(field, "is_set"));
+    assert.deepEqual(expressionToConditionRows(notKnown, kindOf), group(field, "is_not_set"));
+  }
+});
+
+test("a Yes/No field next to others: each is written its own way, nested groups too", () => {
+  const kindOf = (field: string): ConditionValueKind => (field === "vip" ? "boolean" : "text");
+  const group: ConditionRowGroup = {
+    match: "all",
+    conditions: [
+      { field: "plan", operator: "is_set" },
+      {
+        match: "any",
+        conditions: [
+          { field: "vip", operator: "is_not_set" },
+          { field: "vip", operator: "eq", value: false },
+          { field: "city", operator: "is_not_set" },
+        ],
+      },
+    ],
+  };
+  const expr = conditionRowsToExpression(group, kindOf);
+  assert.equal(expr, "plan != blank and (vip == nil or vip == false or city == blank)");
+  assert.deepEqual(expressionToConditionRows(expr, kindOf), group);
+});
+
+test("only a Yes/No field is written with nil: every other kind keeps blank", () => {
+  for (const kind of ["text", "number", "date", "list", "unknown", undefined] as const) {
+    for (const [operator, written] of [
+      ["is_set", "x != blank"],
+      ["is_not_set", "x == blank"],
+    ] as const) {
+      const group: ConditionRowGroup = { match: "all", conditions: [{ field: "x", operator }] };
+      assert.equal(
+        conditionRowsToExpression(group, () => kind),
+        written,
+        String(kind),
+      );
+      assert.equal(conditionRowsToExpression(group), written);
+      assert.deepEqual(
+        expressionToConditionRows(written, () => kind),
+        group,
+      );
+    }
+    // Hand-written, and not what a row would write back: it stays text.
+    assert.equal(
+      expressionToConditionRows("x == nil", () => kind),
+      null,
+      String(kind),
+    );
+  }
+});
+
+test("a hand-written blank test on a Yes/No field stays text: it leaves out a No", () => {
+  assert.equal(
+    expressionToConditionRows("vip != blank", () => "boolean"),
+    null,
+  );
+  assert.equal(
+    expressionToConditionRows("vip == blank", () => "boolean"),
+    null,
+  );
+  assert.ok(holds("vip == blank", { vip: false }), "blank itself still counts false as empty");
+});
+
+test("the fields a condition compares with nil, nested and negated", () => {
+  assert.deepEqual(
+    [
+      ...fieldsComparedWithNil(
+        "a.vip != nil and (b == nil or not c != nil) and d == blank and e == 1",
+      ),
+    ],
+    ["a.vip", "b", "c"],
+  );
+  assert.equal(fieldsComparedWithNil("").size, 0);
+  assert.equal(fieldsComparedWithNil("a ==").size, 0);
 });
 
 test("a value with $ patterns is written as typed and reads back the same", () => {

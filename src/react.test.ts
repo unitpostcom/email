@@ -110,7 +110,8 @@ test("inline <a>, <strong> and <span style> become marked runs", () => {
       h("a", { href: "https://example.com/docs", style: { color: "#71717a" } }, "docs"),
       " or ",
       h("strong", null, "reply"),
-      ".",
+      h("span", { style: { fontSize: 12 } }, "."),
+      h("span", { style: { fontSize: "1.5em" } }, ""),
     ),
   );
   const block = doc.blocks[0]!;
@@ -122,7 +123,7 @@ test("inline <a>, <strong> and <span style> become marked runs", () => {
     { text: "docs", marks: { link: "https://example.com/docs", color: "#71717a" } },
     { text: " or " },
     { text: "reply", marks: { bold: true } },
-    { text: "." },
+    { text: ".", marks: { fontSize: 12 } },
   ]);
 });
 

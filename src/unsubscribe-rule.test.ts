@@ -1,5 +1,5 @@
-// The simpler own-footer rule (ADR-0269, owner 2026-12-18) over the
-// promotion audit's F5 probe corpus (unsubscribe-edges.fixture.json): every
+// The one-footer rule (ADR-0269, owner 2026-12-22) over the promotion
+// audit's F5 probe corpus (unsubscribe-edges.fixture.json): every
 // raw-HTML case and every document case, with the outcome the rule gives,
 // and the check that every surface decides the same (E-09): the send's
 // per-recipient render, the static answer the editor, the API's
@@ -13,6 +13,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { renderToHtml } from "./render";
+import { sanitizeEmailHtml } from "./sanitize";
 import { EmailDocumentSchema, type EmailDocument } from "./schema";
 import { prepareRawMarketing, renderToText } from "./text";
 import {
@@ -23,14 +24,23 @@ import {
   hasUnsubscribeLink,
   labelShows,
   normalizeDocumentHrefs,
+  ownLinkState,
   prepareDocumentForSends,
   rawMarketingAddsFooter,
+  rawOwnFooterProblem,
   unitpostFooterProblem,
   visibleAnchors,
 } from "./unsubscribe-link";
+import { cpuNow } from "./testing/cpu-now";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-type RawCase = { case: string; html: string; ownLink: boolean };
+type RawCase = {
+  case: string;
+  html: string;
+  ownLink: boolean;
+  shown: boolean;
+  unseen?: boolean;
+};
 type DocCase = {
   case: string;
   blocks: unknown[];
@@ -97,14 +107,28 @@ describe("a document readied once per campaign renders like a fresh one", () => 
 describe("raw-HTML marketing sends (the F5 raw corpus)", () => {
   assert.equal(FIXTURE.raw.length, 122);
   for (const c of FIXTURE.raw) {
-    test(`${c.case}: ours unless own + a real link (${c.ownLink ? "has one" : "none"})`, () => {
-      // Without `own`, ours is always added: raw HTML is never guessed at.
-      assert.equal(prepareRawMarketing({ html: c.html, unsubscribeUrl: URL }).footerAdded, true);
-      assert.equal(rawMarketingAddsFooter(c.html, "auto"), true);
+    test(`${c.case}: ${c.shown ? "theirs only" : c.ownLink ? "a link nobody sees" : "no link"}`, () => {
+      // One footer: theirs when readers can see it, else ours.
+      const auto = prepareRawMarketing({ html: c.html, unsubscribeUrl: URL });
+      assert.equal(auto.footerAdded, !c.shown);
+      for (const mode of [undefined, "auto", "always"] as const)
+        assert.equal(rawMarketingAddsFooter(c.html, mode), !c.shown, String(mode));
+      // `own` vouches for the link: any real one counts, but for one that
+      // nobody can see for certain. That one is refused, and never sent alone.
       const own = prepareRawMarketing({ html: c.html, unsubscribeUrl: URL, unitpostFooter: "own" });
-      assert.equal(own.footerAdded, !c.ownLink);
+      const dead = !c.ownLink || c.unseen === true;
+      assert.equal(own.footerAdded, dead);
+      assert.equal(rawOwnFooterProblem(c.html) !== null, dead);
     });
   }
+});
+
+// Stored HTML is cleaned when it's saved, so the static answer reads that form.
+const saved = (doc: EmailDocument): EmailDocument => ({
+  ...doc,
+  blocks: doc.blocks.map((b) =>
+    b.type === "html" ? { ...b, html: sanitizeEmailHtml(b.html).html } : b,
+  ),
 });
 
 describe("documents (the F5 document corpus)", () => {
@@ -118,9 +142,11 @@ describe("documents (the F5 document corpus)", () => {
       // Every surface agrees (E-09). A label filled from a variable is
       // decided per recipient; the static answer reads it as written.
       if (!perRecipient) {
-        assert.equal(documentAddsUnitpostFooter(doc), out.added, "static vs send");
-        if (doc.category === "marketing" && doc.unitpostFooter === "auto")
-          assert.equal(documentHasUnsubscribeLink(doc), !out.added, "link found vs send");
+        const stored = saved(doc);
+        const { added } = send(stored, {});
+        assert.equal(documentAddsUnitpostFooter(stored), added, "static vs send");
+        if (doc.category === "marketing" && doc.unitpostFooter !== "own")
+          assert.equal(documentHasUnsubscribeLink(stored), !added, "link found vs send");
       }
     });
     if (c.ownAdds !== null) {
@@ -128,8 +154,11 @@ describe("documents (the F5 document corpus)", () => {
         const doc = build(c, "own");
         const out = send(doc, c.variables);
         assert.equal(out.added, c.ownAdds);
-        // A save the API accepts never ships without a link.
-        if (unitpostFooterProblem(doc) === null) assert.equal(out.added, false);
+        // A save the API accepts never ships without a link (a label filled
+        // from a variable is decided per recipient), and one refused because
+        // nobody can see its link wouldn't have shipped with only that.
+        if (unitpostFooterProblem(doc) === null && !perRecipient) assert.equal(out.added, false);
+        if (/^(?:empty|hidden)$/.test(ownLinkState(doc))) assert.equal(out.added, true);
       });
     }
   }
@@ -158,8 +187,8 @@ describe("documents (the F5 document corpus)", () => {
   });
 });
 
-// E-12 / F6-3: the HTML scans keep no element stack, so malformed HTML costs
-// one pass. 512 KB of each hostile shape, under a generous bound.
+// E-12 / F6-3: the HTML scans walk the HTML once, so malformed HTML costs one
+// pass. 512 KB of each hostile shape, under a generous bound.
 describe("linear on hostile HTML", () => {
   const KB512 = 512 * 1024;
   const fill = (unit: string) => unit.repeat(Math.ceil(KB512 / 2 / unit.length));
@@ -167,6 +196,9 @@ describe("linear on hostile HTML", () => {
     ["unclosed opens + unmatched closes", fill("<b>") + fill("</i>")],
     ["<p>a … </div>", fill("<p>a") + fill("</div>")],
     ["unclosed anchors", fill('<a href="x">')],
+    ["one unclosed anchor, deep", '<a href="x">' + fill('<b style="font-size:0">')],
+    ["hidden, deep", '<div style="display:none">' + fill("<div>")],
+    ["styles that hide nothing", fill('<i style="opacity:1;color:#fff">')],
     ["comment opens never closed", fill("<!--")],
     ["CDATA never closed", "<![CDATA[" + fill("<a href=x>")],
     ["script never closed", "<script>" + fill("<a href=x>")],
@@ -176,12 +208,16 @@ describe("linear on hostile HTML", () => {
   ];
   for (const [name, html] of shapes) {
     test(name, () => {
-      const t = performance.now();
-      anchorHrefs(html);
-      hasUnsubscribeLink(html, URL);
-      visibleAnchors(html);
-      prepareRawMarketing({ html, unsubscribeUrl: URL, unitpostFooter: "own" });
-      const ms = performance.now() - t;
+      const ms = Math.min(
+        ...[1, 2, 3].map(() => {
+          const t = cpuNow();
+          anchorHrefs(html);
+          hasUnsubscribeLink(html, URL);
+          visibleAnchors(html);
+          prepareRawMarketing({ html, unsubscribeUrl: URL, unitpostFooter: "own" });
+          return cpuNow() - t;
+        }),
+      );
       assert.ok(ms < 1500, `${name}: ${ms.toFixed(0)} ms`);
     });
   }

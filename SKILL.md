@@ -1,7 +1,7 @@
 ---
 name: unitpost-email
 description: >-
-  Use when authoring HTML email with @unitpost/email — React components
+  Use when authoring HTML email with @unitpost/email: React components
   (@unitpost/email/react), parseTsx, renderToHtml, layouts, Tailwind className,
   {{variables}}. No account. Works in Outlook, Gmail, and Apple Mail.
   Playground at unitpost.com/playground.
@@ -31,7 +31,7 @@ React and Next.js apps already have `react`; in a plain Node project, install it
 
 One catalog, two ways to write it. Always use this library. Never hand-roll table HTML.
 
-**React** — the default. Use it whenever the project can compile TSX (Next, Vite, a Node server with TSX). Real imports, types, and JSX:
+**React** is the default. Use it whenever the project can compile TSX (Next, Vite, a Node server with TSX). Real imports, types, and JSX:
 
 ```tsx
 import { Section, Heading, Text, Button, render } from "@unitpost/email/react";
@@ -51,13 +51,15 @@ const html = render(<Welcome name="Mike" />);
 
 `render` lowers JSX to the same `EmailDocument` the visual editor uses, then the same inbox-safe HTML. It's synchronous and returns a string: pass it as `html` to Unitpost (`unitpost.email.send`, or the SMTP relay at `smtp.unitpost.com`), Nodemailer, SES, SendGrid, Postmark, Brevo, Cloudflare Email Service, AutoSend, Mailgun, or any other sender. Never mount email components with React DOM.
 
-Wrap the email in one `<Email>` to set the page: `backgroundColor` (the backdrop), `bodyColor` (the card), `contentWidth`, `bodyPadding`, `bodyRadius`, `bodyBorderWidth` / `bodyBorderColor`, `fontFamily`, `textColor`, `linkColor`, `previewText` (in string TSX: `background-color`, `body-radius`, …). Leave it out and the defaults apply. When you send to Unitpost's templates API, send the string TSX as `tsx` (the template stays editable in the visual Design editor), not `render()`'s HTML.
+Wrap the email in one `<Email>` to set the page: `backgroundColor` (the backdrop), `bodyColor` (the card), `contentWidth`, `bodyPadding`, `bodyRadius`, `bodyBorderWidth` / `bodyBorderColor`, `fontFamily`, `headingFontFamily`, `textColor`, `linkColor`, `previewText` (in string TSX: `background-color`, `body-radius`, …). Leave it out and the defaults apply. When you send to Unitpost's templates API, send the string TSX as `tsx` (the template stays editable in the visual Design editor), not `render()`'s HTML.
 
-Marketing email: `<Email category="marketing">`, then send `render()`'s HTML with `category: "marketing"`, and Unitpost adds the workspace's unsubscribe footer and headers (`render()` itself adds no footer). For your own footer: `<Link href="{{unsubscribe_url}}">Unsubscribe</Link>` with words, not hidden, plus the postal address. A template drops ours for it (`unitpostFooter="auto"`); a raw `html` send needs `unitpost_footer: "own"` too (422 without the link). Put your legal entity name and postal address in that footer (`{{company_name}}`, `{{company_address}}` in templates): ours carried them, and CAN-SPAM requires a postal address; Unitpost warns with `own_link_no_address` but never blocks. HTML, Markdown and images never drop our footer under `auto`, so Code/HTML with its own link needs `own`. Transactional mail takes no `{{unsubscribe_url}}`. `unitpostFooter` on `<Email>` (`unitpost-footer` in string TSX): `"auto"` (default for new templates), `"always"` (ours too), `"own"` (never ours; you keep the link visible).
+Fonts: an email-safe stack (`FONT_STACKS`), or a Google Font from `WEB_FONTS` over one: `webFontStack("Inter")`, which is `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`. Write it exactly so, or call `withCanonicalFonts(doc)`: `Inter, sans-serif` isn't loaded. Gmail, Outlook and Yahoo show the fallback, so the email must look right in it. No other font loads, and never add a font `<link>`.
+
+Marketing email: `<Email category="marketing">`, then send `render()`'s HTML with `category: "marketing"`, and Unitpost adds the workspace's unsubscribe footer and headers (`render()` itself adds no footer). For your own footer, add `<Link href="{{unsubscribe_url}}">Unsubscribe</Link>`, with words and not hidden: Unitpost then leaves its footer out, in a template and in a raw `html` send alike. Put your legal entity name and postal address in it (`{{company_name}}`, `{{company_address}}` in templates): ours carried them, and CAN-SPAM requires a postal address; Unitpost warns with `own_link_no_address` but never blocks. Transactional mail takes no `{{unsubscribe_url}}`.
 
 Inside `<Text>`, `<Heading>` and `<li>`, use `<strong>`, `<em>`, `<u>`, `<a href>` and `<span style={{ color }}>` for formatting. Multi-line `<Markdown>` / `<Code>` bodies go in a template literal: ``<Markdown>{`…`}</Markdown>``.
 
-**String TSX** — no React. Visual editor, this skill in a non-React repo, or agents writing a `.ts` file:
+**String TSX** needs no React: the visual editor, this skill in a non-React repo, or agents writing a `.ts` file:
 
 ```ts
 import { parseTsx, renderToHtml } from "@unitpost/email";
@@ -72,7 +74,7 @@ const html = renderToHtml(parseTsx(`
 
 Send-time `{{tokens}}` work in parseTsx strings and in quoted attrs
 (`href="{{cta_url}}"`). In real JSX they must be a string expression:
-`{"{{first_name}}"}` — bare `{{first_name}}` is invalid JS. Compose-time
+`{"{{first_name}}"}`; bare `{{first_name}}` is invalid JS. Compose-time
 values use `{name}`. Unresolved tokens render literally. Values are HTML-escaped.
 
 | Function | Takes | Returns |
@@ -122,8 +124,15 @@ export const OrderConfirmation = (
 ```
 
 - `<Loop each as max>` repeats its blocks per item (max 1–100, default 20). `<Condition if>` shows them only when the rule holds; `<Branch if>` children add else-if, and a last `<Branch>` with no `if` is otherwise. In string TSX: `<Loop each="order.items" as="item">`, same names.
+- Show 4, then link to the rest: right after a `<Loop each="products" as="item" max={4}>`, `<Condition if="products.size > 4"><Link href="{{ collection_url }}">See all {{ products.size }} products</Link></Condition>`. Keep the two numbers the same.
 - Tags in text: `{% if %}`, `{% for %}`, `{% unless %}`, `{% case %}`, `{% skip "reason" %}`, `{% raw %}`. Filters: `money` (units, 19.90), `money_from_cents` (1990), `date` (UTC unless `timezone:`), `default`, `pluralize`, `truncate`, `where`, `map`, `sum` and more.
+- It is not JSX or Handlebars: no `<Else>`, `{{else}}`, `&&` or `!`. Text in a condition is quoted (`plan == "pro"`), and each side of `or` is its own comparison. `LOGIC_MISTAKES` lists the habits and what to write; `documentLogicMistakes(doc)` finds them in a document.
+- String TSX is not run as React: `{"Hi"}`, `{" "}` and `{/* note */}` are sent as typed. Write the words without braces.
+- Neither `<Loop>` nor `<Condition>` can wrap a `<Column>`: put it inside the column, or around the whole `<Row>`.
 - A value the template prints and the data lacks fails the send, unless a condition tests it or `| default:` covers it.
+- Know a value's type before you test it (the template's sample data, or the workspace's contact fields). Yes/No: `vip == true`, and `vip != nil` for "has an answer". Text, number, date, list: `plan != blank`. `blank` counts a No as empty, so `vip != blank` hides it, and `| default:` replaces a No unless you add `allow_false: true`.
+- A contact's custom field is `{{ plan }}` or `{{ contact.plan }}`, never `contact.custom_fields.plan` (422).
+- In HTML, a tag goes in text or inside a quoted attribute value (`style="color: {{ accent }}"`), never between attributes.
 - `render()` and `renderToHtml()` fill flat `{{tokens}}` only: tags print as written and a Loop's blocks render once. `renderTemplate(text, data)` runs the language on one string, such as a subject.
 - Full reference: `templateLanguageGuide()`, or https://unitpost.com/docs/dynamic-templates.
 
@@ -145,7 +154,7 @@ Keys (use these exactly): `header-logo`, `header-logo-nav`, `hero-simple`, `hero
 
 ## Samples
 
-`getSampleTemplate(key)` — `welcome`, `email-verification`, `magic-link`, `password-reset`, `receipt`, `invoice`, `newsletter`, `product-announcement`, …. Full list: https://unitpost.com/templates/gallery
+`getSampleTemplate(key)`: `welcome`, `email-verification`, `magic-link`, `password-reset`, `receipt`, `invoice`, `newsletter`, `product-announcement`, …. Full list: https://unitpost.com/templates/gallery
 
 ## Public API
 

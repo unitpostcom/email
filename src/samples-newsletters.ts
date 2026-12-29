@@ -85,7 +85,7 @@ const newsletter = (() => {
     // library and sends `headline` keeps getting its own (verifier on #1283).
     subject: "{{headline}}",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Zoe",
       headline: "Plan a quarter in one afternoon",
       cta_url: `${EX}/templates/quarterly-planning`,
       company_name: "Harbor",
@@ -122,7 +122,7 @@ const newsletter = (() => {
         ),
         ...bands.byline(p, {
           image: stockAvatar("portraitWoman2"),
-          name: "Rosa Lindqvist, editor",
+          name: "Ivy Lind, editor",
           meta: "Thursday, Nov 6 · 12 min read",
           link: { label: "Read online →", href: `${EX}/weekly/18` },
         }),
@@ -203,7 +203,7 @@ const newsletter = (() => {
         }),
         ...bands.signature(p, {
           line: "What's the one planning habit your team swears by? Reply and tell me. The best ones go in a future issue.",
-          name: "Rosa Lindqvist",
+          name: "Ivy Lind",
           role: "Editor, {{company_name}} Weekly",
           image: stockAvatar("portraitWoman2"),
         }),
@@ -268,7 +268,7 @@ const julyNewsletter = (() => {
     category: "marketing" as const,
     subject: "What we shipped in July",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Jack",
       changelog_url: `${EX}/changelog`,
       company_name: "Harbor",
       company_address: ADDRESS,
@@ -518,7 +518,7 @@ const dailyBrief = (() => {
           ),
           link("Get The Daily Build →", `${EX}/subscribe`, p.accentText, { marginBottom: 16 }),
           small(
-            "Written by Dana Ortiz and Sam Okoro. Reply with tips, corrections or a link we missed.",
+            "Written by Emma Ortiz and Sam Okoro. Reply with tips, corrections or a link we missed.",
             p.muted,
           ),
         ]),
@@ -538,7 +538,7 @@ const linkRoundup = (() => {
     name: "Link roundup",
     category: "marketing" as const,
     subject: "Ten links worth keeping open this week",
-    sampleValues: { first_name: "Jules", company_name: "Open Tabs", company_address: ADDRESS },
+    sampleValues: { first_name: "Eve", company_name: "Open Tabs", company_address: ADDRESS },
     design: sampleDocument({
       key: "tabs",
       category: "marketing",
@@ -762,7 +762,7 @@ const essayLetter = (() => {
         ),
         ...bands.byline(p, {
           image: stockAvatar("portraitWoman2"),
-          name: "Iris Okafor",
+          name: "Nina Cole",
           meta: "6 Nov 2026 · 9 min read",
         }),
         ...photoBand(stockWide("deskFlatlay"), "A pen resting on handwritten notes", { top: 24 }),
@@ -836,7 +836,7 @@ const essayLetter = (() => {
             "Next issue: how to tell existing customers about a price change, and the one email that keeps them.",
           ),
           para("Until then,", { marginBottom: 4 }),
-          text("Iris", {
+          text("Nina", {
             fontSize: 18,
             fontWeight: "700",
             fontFamily: SERIF,
@@ -854,8 +854,8 @@ const essayLetter = (() => {
         spacer(24),
         personRow(p, {
           image: stockAvatar("portraitWoman2"),
-          name: "About Iris",
-          meta: "Iris Okafor ran pricing at two software companies and now advises small teams. Marlow comes out every other Thursday.",
+          name: "About Nina",
+          meta: "Nina Cole ran pricing at two software companies and now advises small teams. Marlow comes out every other Thursday.",
         }),
         spacer(28),
       ],
@@ -875,7 +875,7 @@ const communityUpdate = (() => {
     category: "marketing" as const,
     subject: "412 of you walked 9,800 km in October",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Max",
       company_name: "Fernwood Trail Club",
       company_address: ADDRESS,
     },
@@ -918,7 +918,7 @@ const communityUpdate = (() => {
         band(
           [
             overline("Member spotlight", p.accentText),
-            h2("Priya has walked every trail on the club map", p.ink),
+            h2("Mia has walked every trail on the club map", p.ink),
             copy(
               "All 38 of them, over two years, mostly on Sunday mornings. Her favourite is still the first one she did: the 6 km river loop.",
               p.body,
@@ -930,7 +930,7 @@ const communityUpdate = (() => {
         ...bands.quote(p, {
           quote:
             "I joined to get out of the house once a week. Two years later, the Sunday group are the people I'd call if my car broke down.",
-          name: "Priya Sethi",
+          name: "Mia Sethi",
           role: "Member since 2024 · 38 of 38 trails",
           image: stockAvatar("portraitWoman"),
         }),

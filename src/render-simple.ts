@@ -36,7 +36,6 @@ import type {
   EmailDocument,
   HeadingBlock,
   ImageBlock,
-  InlineRun,
   ListBlock,
   TextBlock,
 } from "./schema";
@@ -49,10 +48,12 @@ import {
   renderText,
   type Fill,
 } from "./util";
-import { isBlankFill } from "./annotate";
+import { hasAnnotations, isBlankFill, isEmptyFill, stripAnnotations } from "./annotate";
 import { safeUrl } from "./sanitize";
 import { resolveImageSrc } from "./library-image-url";
 import { expandSimpleBlocks } from "./simple";
+import type { GatedRun } from "./styled-tags";
+import { documentFontStacks, loadWebFonts } from "./web-fonts";
 
 export type SimpleRenderOptions = {
   variables?: Record<string, string>;
@@ -70,11 +71,14 @@ export type SimpleRenderOptions = {
    * replaces them, ADR-0269). Omitted ⇒ they stay.
    */
   keepFooter?: (bodyHtml: string) => boolean;
+  /** Handed the body before anything goes under it (RenderOptions.onBody). */
+  onBody?: (bodyHtml: string) => void;
   /**
-   * Shown every line the body renders for this recipient, with its fill
-   * (render.ts: which of our unsubscribe links showed, ADR-0269).
+   * Handed every line the body renders for this recipient, with its fill and
+   * its HTML (render.ts: whether the email's own unsubscribe link showed,
+   * ADR-0269).
    */
-  onLeaf?: (block: Block, fill: Fill) => void;
+  onLeaf?: (block: Block, fill: Fill, html: string) => void;
   /** The minimal "Sent with Unitpost" line (resolveShowPoweredBy decides). */
   showPoweredBy?: boolean;
   /**
@@ -96,13 +100,14 @@ const FOOTER_COLOR = "#888888";
 
 /** Inline runs → Gmail-shaped inline HTML: <b>/<i>/<u>/<strike>, <a>, span color/size. */
 export function renderSimpleRuns(
-  runs: InlineRun[],
+  runs: GatedRun[],
   variables: Record<string, string> | Fill,
 ): string {
   const fill = asFill(variables);
   return runs
     .map((run) => {
       let html = fill.html(run.text).replace(/\n/g, "<br>");
+      if (run.gate && isEmptyFill(html, fill)) return html;
       const m = run.marks ?? {};
       if (m.bold) html = `<b>${html}</b>`;
       if (m.italic) html = `<i>${html}</i>`;
@@ -231,13 +236,15 @@ export function simpleImageWidth(width: unknown): number | null {
 
 // One image, one line — Gmail's pasted-image shape minus Gmail's own cid:
 // attachment: `<div><img src alt width style></div>`, inside `<a>` when the
-// image links somewhere. An image that can't be sent (empty src, http:, a
-// data: URI…) never emits a tag: its alt text stays as a line instead.
+// image links somewhere. One with no picture chosen is left out, as in a
+// designed email. One that can't be sent (http:, a data: URI…) never emits a
+// tag: its alt text stays as a line instead.
 function renderSimpleImage(
   block: ImageBlock,
   fill: Fill,
   assetBaseUrl: string | undefined,
 ): string {
+  if (!fill.text(block.src ?? "").trim()) return "";
   const alt = fill.html((block.alt ?? "").replace(/\s+/g, " ").trim());
   const rawHref = block.href ? safeUrl(fill.text(block.href)).trim() : "";
   const href = rawHref && rawHref !== "#" ? escapeHtml(rawHref) : "";
@@ -248,7 +255,7 @@ function renderSimpleImage(
 
   const src = simpleImageSrc(block.src, fill, assetBaseUrl);
   if (!src) {
-    const label = alt || (href ? "Open image" : "");
+    const label = isEmptyFill(alt, fill) ? (href ? "Open image" : "") : alt;
     return label ? line(link(label)) : "";
   }
   const width = simpleImageWidth(block.width);
@@ -263,31 +270,59 @@ function renderSimpleImage(
 // `</ul><ul>` (or ol) side by side is one list split by a loop. Item text is
 // escaped, so the tags matched are only ever the renderer's own.
 function mergeAdjacentLists(html: string): string {
-  return html.replace(/<\/(ul|ol)><\1>/g, "");
+  const merged = html.replace(/<\/(ul|ol)><\1>/g, "");
+  return hasAnnotations(merged) ? continueNumbering(merged) : merged;
+}
+
+// A preview draws a frame around each Condition and Loop, so two parts of one
+// numbered list can't be joined across it: the next part goes on counting from
+// the last one instead, as the sent list does.
+function continueNumbering(html: string): string {
+  let count = 0;
+  let closedAt = -1;
+  return html.replace(/<ol(?: start="\d+")?>|<\/ol>|<li>/g, (tag, at: number) => {
+    if (tag === "<li>") count++;
+    else if (tag === "</ol>") closedAt = at + tag.length;
+    else {
+      const goesOn = closedAt !== -1 && stripAnnotations(html.slice(closedAt, at)) === "";
+      if (!goesOn) count = 0;
+      return count ? `<ol start="${count + 1}">` : "<ol>";
+    }
+    return tag;
+  });
 }
 
 function renderSimpleBlock(
   block: Block,
   fill: Fill,
   assetBaseUrl?: string,
-  onLeaf?: (block: Block, fill: Fill) => void,
+  onLeaf?: (block: Block, fill: Fill, html: string) => void,
 ): string {
-  if (block.type !== "condition" && block.type !== "loop") onLeaf?.(block, fill);
+  if (block.type === "condition" || block.type === "loop") {
+    // Its lines in its place (v2): the branch that holds, or once per item.
+    // A list line repeated per item is one list, as written: each item's
+    // own <ul> would space the bullets apart and restart a numbered list
+    // at 1. Only here: a document without logic renders as before.
+    return mergeAdjacentLists(
+      expandLogic(
+        block,
+        fill,
+        (child) => renderSimpleBlock(child, fill, assetBaseUrl, onLeaf),
+        HTML_METER,
+      ).join(""),
+    );
+  }
+  const html = renderSimpleLine(block, fill, assetBaseUrl);
+  onLeaf?.(block, fill, html);
+  return html;
+}
+
+function renderSimpleLine(
+  block: Exclude<Block, { type: "condition" | "loop" }>,
+  fill: Fill,
+  assetBaseUrl?: string,
+): string {
   switch (block.type) {
-    case "condition":
-    case "loop":
-      // Its lines in its place (v2): the branch that holds, or once per item.
-      // A list line repeated per item is one list, as written: each item's
-      // own <ul> would space the bullets apart and restart a numbered list
-      // at 1. Only here: a document without logic renders as before.
-      return mergeAdjacentLists(
-        expandLogic(
-          block,
-          fill,
-          (child) => renderSimpleBlock(child, fill, assetBaseUrl, onLeaf),
-          HTML_METER,
-        ).join(""),
-      );
     case "text":
       return renderLine(block, fill);
     case "heading":
@@ -365,9 +400,11 @@ export function renderSimpleHtml(doc: EmailDocument, options: SimpleRenderOption
     .map((b) => renderSimpleBlock(b, fill, options.assetBaseUrl, options.onLeaf))
     .filter(Boolean)
     .join("");
+  options.onBody?.(body);
   const keep = options.footer ? (options.keepFooter?.(body) ?? true) : false;
   const line = footerLine(keep ? options : { ...options, footer: null }, variables);
-  return `<div dir="ltr">${body}${line}</div>`;
+  // Here, not only in renderToHtml: a reply from the inbox is this fragment.
+  return loadWebFonts(`<div dir="ltr">${body}${line}</div>`, () => documentFontStacks(doc));
 }
 
 /** The exact tags a Simple email may contain — the composer + tests hold to this. */

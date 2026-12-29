@@ -51,7 +51,7 @@ const orderConfirmation = (() => {
     category: "transactional" as const,
     subject: "Order {{order_number}} confirmed",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Noah",
       order_number: "#A-10482",
       order_date: "5 Nov 2026",
       delivery_window: "Mon 9 – Wed 11 Nov",
@@ -192,7 +192,7 @@ const deliveryUpdate = (() => {
     category: "transactional" as const,
     subject: "Your order {{order_number}} is out for delivery",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Leo",
       order_number: "#A-10482",
       delivery_window: "today, between 12:00 and 16:00",
       shipping_address: "14 Harbour Lane, Apt 3, Bristol BS1 4QA",
@@ -259,7 +259,7 @@ const appointmentReminder = (() => {
     category: "transactional" as const,
     subject: "Reminder: your appointment on {{appointment_date}}",
     sampleValues: {
-      first_name: "Daniel",
+      first_name: "Jack",
       appointment_date: "Thursday 12 November",
       appointment_time: "10:30 – 11:00",
       practitioner: "Dr Hannah Okafor",
@@ -326,7 +326,7 @@ const paymentFailed = (() => {
     category: "transactional" as const,
     subject: "Action needed: your payment for {{plan_name}} didn't go through",
     sampleValues: {
-      first_name: "Ada",
+      first_name: "Luna",
       plan_name: "Pro",
       amount: "$29.00",
       card_last4: "4421",
@@ -414,7 +414,7 @@ const usageAlert = (() => {
     category: "transactional" as const,
     subject: "You've used {{percent_used}}% of your {{plan_name}} plan",
     sampleValues: {
-      first_name: "Ada",
+      first_name: "Max",
       workspace_name: "Northwind Labs",
       plan_name: "Starter",
       percent_used: "82",
@@ -485,7 +485,7 @@ const exportReady = (() => {
     category: "transactional" as const,
     subject: "Your {{export_name}} export is ready",
     sampleValues: {
-      first_name: "Ada",
+      first_name: "Zoe",
       export_name: "Contacts",
       file_name: "contacts-2026-11-05.csv",
       row_count: "128,406",
@@ -552,7 +552,7 @@ const bookingConfirmation = (() => {
     category: "transactional" as const,
     subject: "You're booked: {{property_name}}, {{check_in}}",
     sampleValues: {
-      first_name: "Sofia",
+      first_name: "Noah",
       property_name: "Crescent House, Lisbon",
       confirmation_code: "KL-7Q2M9",
       check_in: "Fri 20 Nov",
@@ -630,10 +630,10 @@ const supportReply = (() => {
     category: "transactional" as const,
     subject: "Re: {{ticket_subject}} [#{{ticket_id}}]",
     sampleValues: {
-      first_name: "Ada",
+      first_name: "Leo",
       ticket_id: "4821",
       ticket_subject: "Webhook retries stopped overnight",
-      agent_name: "Priya Natarajan",
+      agent_name: "Ivy Shah",
       agent_role: "Support engineer",
       reply_body:
         "Thanks for the detail. The retries stopped because your endpoint started answering 410 at 02:14, which we treat as 'stop sending'. I've re-enabled the endpoint and replayed the 37 events from that window. Could you confirm they've arrived?",
@@ -707,7 +707,7 @@ const weeklyReport = (() => {
     category: "transactional" as const,
     subject: "Your week in numbers: {{week_label}}",
     sampleValues: {
-      first_name: "Ada",
+      first_name: "Jack",
       workspace_name: "Northwind Labs",
       week_label: "27 Oct – 2 Nov",
       sent: "24,180",
@@ -793,8 +793,8 @@ const documentToSign = (() => {
     category: "transactional" as const,
     subject: "{{sender_name}} sent you {{document_name}} to sign",
     sampleValues: {
-      first_name: "Jordan",
-      sender_name: "Elena Marsh",
+      first_name: "Luna",
+      sender_name: "Eve Marsh",
       sender_company: "Harbor Design",
       document_name: "Master services agreement",
       due_date: "Fri 14 Nov",
@@ -863,7 +863,7 @@ const reviewRequest = (() => {
     category: "transactional" as const,
     subject: "How's your {{product_name}}, {{first_name}}?",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Max",
       product_name: "Court sneaker",
       order_number: "#A-10482",
       review_url: `${EX}/review/A-10482`,
@@ -951,7 +951,7 @@ const passwordChanged = (() => {
     category: "transactional" as const,
     subject: "Your Northwind password was changed",
     sampleValues: {
-      first_name: "Ada",
+      first_name: "Zoe",
       changed_at: "Today at 09:41 UTC",
       device: "Chrome on macOS",
       location: "Lisbon, Portugal",
@@ -1006,7 +1006,7 @@ const subscriptionCancelled = (() => {
     category: "transactional" as const,
     subject: "Your {{plan_name}} plan is cancelled",
     sampleValues: {
-      first_name: "Ada",
+      first_name: "Noah",
       plan_name: "Pro",
       access_until: "1 Dec 2026",
       resubscribe_url: `${EX}/settings/billing`,

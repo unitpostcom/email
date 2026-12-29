@@ -15,6 +15,7 @@
 
 import * as bands from "./bands";
 import { BAND_GUTTER, brandPalette, type BandBlock, type BrandPalette, type Cta } from "./bands";
+import { UNITPOST_LOGO_URL, UNITPOST_LOGO_URL_2026 } from "./brand-mark";
 import { EMAIL_ICON_SIZE, emailIconUrl, type EmailIconName } from "./email-assets";
 import {
   EmailDocumentSchema,
@@ -51,7 +52,11 @@ export const BRAND = {
 // CUSTOMER's email, so each one carries a text wordmark of a fictional brand
 // (or its {{product_name}} / {{company_name}}) instead of our logo. It stays
 // exported for the editor's logo layouts and the callers that look for it.
-export const DEFAULT_LOGO_URL = "https://www.unitpost.com/web-app-manifest-192x192.png";
+export const DEFAULT_LOGO_URL = UNITPOST_LOGO_URL;
+
+/** Whether a picture is our own mark, the logo a saved layout may still carry included. */
+export const isDefaultLogo = (src: unknown): boolean =>
+  src === UNITPOST_LOGO_URL || src === UNITPOST_LOGO_URL_2026;
 
 // Shared light-mode theme of the ORIGINAL samples: white paper centered on a
 // soft zinc backdrop, our system font stack, ink text, ink links.

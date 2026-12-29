@@ -19,6 +19,9 @@ export type DataPath = {
   type: DataType;
   // The send fails without it. Inside a list, required means "each item has it".
   required: boolean;
+  // Not required, but read in a branch that can run without it (`{% if vip %}
+  // {{ plan }}{% endif %}`): the send fails for whoever lacks it there.
+  mayFail?: true;
   // What shows instead, from `| default: …`.
   fallback?: string;
   // First place the template uses it.
@@ -55,6 +58,7 @@ const RANK: Record<DataType, number> = {
 type Node = {
   type: DataType;
   required: boolean;
+  mayFail: boolean;
   referenced: boolean;
   fallback?: string;
   loc?: { line: number; column: number };
@@ -74,6 +78,8 @@ type Ref = {
   // reaches it only when a condition holds that their presence doesn't imply.
   // Infinity: optional all the way down (inside a branch that may not run).
   guardLen: number;
+  // The render can reach this read with the path missing, and fails there.
+  mayFail?: boolean;
   fallback?: string;
   loc?: { line: number; column: number };
 };
@@ -119,7 +125,13 @@ export function inferDataSchema(asts: TemplateAst | TemplateAst[]): DataSchema {
 }
 
 function newNode(): Node {
-  return { type: "any", required: false, referenced: false, children: new Map() };
+  return {
+    type: "any",
+    required: false,
+    mayFail: false,
+    referenced: false,
+    children: new Map(),
+  };
 }
 
 function add(
@@ -147,6 +159,7 @@ function add(
     node = next;
   }
   node.referenced = true;
+  if (ref.mayFail) node.mayFail = true;
   if (!node.loc && ref.loc) node.loc = ref.loc;
   if (ref.fallback !== undefined && node.fallback === undefined) node.fallback = ref.fallback;
   if (ref.use === "loop") setType(node, "list");
@@ -163,7 +176,7 @@ function setType(node: Node, t: DataType): void {
 
 // scope: loop item name → canonical segments of the list's items (["order", "items", "[]"]);
 // null for names that aren't data (range counters, forloop).
-type Scope = Map<string, string[] | null>;
+export type Scope = Map<string, string[] | null>;
 
 // One enclosing branch: the paths its condition proves are present when it
 // runs (`if a and b.c` proves a and b.c; `if a or b` proves nothing; an else
@@ -188,17 +201,22 @@ function collect(
         const holds = (b: (typeof n.branches)[number]) => whenMissing(b.cond, scope, !b.negate);
         const fails = (b: (typeof n.branches)[number]) => whenMissing(b.cond, scope, !!b.negate);
         let earlierFail: string[][] | null = null;
+        // The paths whose absence alone runs an earlier branch instead.
+        let earlierHold: string[][] = [];
         for (const b of n.branches) {
           const own = pathsIn(b.cond, scope);
           expr(b.cond, "test", scope, guards, refs, n.loc);
           const open = earlierFail ? intersectPaths(holds(b), earlierFail) : holds(b);
           // The body of `if x` runs only when x is there; `unless x` guards its else.
-          collect(b.body, scope, [...guards, guard(b.negate ? [] : own, open)], refs);
+          const never = unionPaths(earlierHold, fails(b));
+          collect(b.body, scope, [...guards, guard(b.negate ? [] : own, open, never)], refs);
+          earlierHold = unionPaths(earlierHold, holds(b));
           earlierFail = earlierFail ? intersectPaths(earlierFail, fails(b)) : fails(b);
         }
         const unless =
           n.branches.length === 1 && n.branches[0].negate ? pathsIn(n.branches[0].cond, scope) : [];
-        collect(n.otherwise, scope, [...guards, guard(unless, earlierFail ?? [])], refs);
+        const otherwise = guard(unless, earlierFail ?? [], earlierHold);
+        collect(n.otherwise, scope, [...guards, otherwise], refs);
         break;
       }
       case "case": {
@@ -218,10 +236,10 @@ function collect(
         if (n.limit) expr(n.limit, "print", scope, guards, refs, n.loc, "number");
         if (n.offset) expr(n.offset, "print", scope, guards, refs, n.loc, "number");
         expr(n.collection, "loop", scope, guards, refs, n.loc);
-        const list = canonical(
-          n.collection.kind === "filtered" ? n.collection.input : n.collection,
-          scope,
-        );
+        // `tags | split: ","` loops over pieces of a text: no list in the data.
+        const list = listFromText(n.collection)
+          ? null
+          : canonical(n.collection.kind === "filtered" ? n.collection.input : n.collection, scope);
         const inner = new Map(scope);
         // `list | batch: 2` loops over groups of the list's items: each group
         // is the list's shape, so an inner loop over it reads the items.
@@ -260,7 +278,8 @@ function expr(
       // Outside the loop the template reads list items by position, so the
       // list itself is what's needed.
       const guardLen = handled ? Infinity : guardLevel(segs, guards);
-      refs.push({ segs, use, hint, guardLen, fallback, loc: e.loc ?? loc });
+      const mayFail = !handled && use !== "test" && !neverMissing(segs, guards);
+      refs.push({ segs, use, hint, guardLen, mayFail, fallback, loc: e.loc ?? loc });
       if (!handled && use !== "test") needWhenOpen(segs, guards, refs, e.loc ?? loc);
       return;
     }
@@ -288,10 +307,11 @@ function expr(
       let inputHint: DataType | undefined;
       if (first && first.input.length === 1 && first.input[0] !== "any") inputHint = first.input[0];
       if (first?.name === "date") inputHint = "date";
-      if (use === "loop") inputHint = "list";
+      const loops = use === "loop" && !listFromText(e);
+      if (loops) inputHint = "list";
       expr(
         e.input,
-        use === "loop" ? "loop" : use === "test" ? "test" : "filter",
+        loops ? "loop" : use === "test" ? "test" : "filter",
         scope,
         guards,
         refs,
@@ -333,6 +353,12 @@ function expr(
   }
 }
 
+// Whether a loop's list is made from a text, as `split` makes one.
+function listFromText(e: Expr): boolean {
+  const takes = e.kind === "filtered" ? FILTERS.get(e.filters[0]?.name ?? "")?.input : undefined;
+  return !!takes && !takes.some((t) => t === "list" || t === "any");
+}
+
 function literalType(e: Expr): DataType | undefined {
   if (e.kind !== "literal") return undefined;
   if (typeof e.value === "number") return "number";
@@ -343,7 +369,7 @@ function literalType(e: Expr): DataType | undefined {
 
 // The data path an expression reads, with loop items rewritten to their list
 // (`item.title` → order.items[].title). Null when it isn't data.
-function canonical(e: Expr, scope: Scope): string[] | null {
+export function canonical(e: Expr, scope: Scope): string[] | null {
   if (e.kind !== "path") return null;
   const [first, ...rest] = e.segments;
   const root = (first as { key: string }).key;
@@ -462,10 +488,22 @@ function unionPaths(a: string[][], b: string[][]): string[][] {
 // guarded as before, since the branch may not run when the path is there.
 const openWhenMissing = new WeakMap<Cond, string[][]>();
 
-function guard(proven: string[][], open: string[][]): Cond {
+// A branch that never runs while one of these paths is missing (`if a`, the
+// else of `if a == blank`), whatever else it depends on.
+const closedWhenMissing = new WeakMap<Cond, string[][]>();
+
+function guard(proven: string[][], open: string[][], closed: string[][]): Cond {
   const g: Cond = [...proven];
   if (open.length) openWhenMissing.set(g, open);
+  if (closed.length) closedWhenMissing.set(g, closed);
   return g;
+}
+
+// Whether an enclosing branch keeps the render from here while `segs` is missing.
+function neverMissing(segs: string[], guards: Cond[]): boolean {
+  return guards.some((g) =>
+    [...g, ...(closedWhenMissing.get(g) ?? [])].some((p) => isPrefix(segs, p)),
+  );
 }
 
 function needWhenOpen(
@@ -513,6 +551,7 @@ function flatten(node: Node, path: string, out: DataPath[]): void {
         path: p,
         type: child.type,
         required: child.required,
+        ...(child.mayFail && !child.required ? { mayFail: true as const } : {}),
         ...(child.fallback !== undefined ? { fallback: child.fallback } : {}),
         ...(child.loc ? { line: child.loc.line, column: child.loc.column } : {}),
       });
@@ -563,7 +602,7 @@ function toJsonSchema(node: Node, isRoot = false): JsonSchema {
 }
 
 // Example values shaped by name, so a generated preview reads like a real
-// message ("Ana", "$19.90", a date) rather than "string".
+// message ("Eve", "$19.90", a date) rather than "string".
 function exampleOf(node: Node, key: string): unknown {
   switch (node.type) {
     case "object": {
@@ -604,9 +643,9 @@ function exampleNumber(key: string): number {
 
 function exampleText(key: string): string {
   const k = key.toLowerCase();
-  if (k === "first_name" || k === "firstname" || k === "name") return "Ana";
+  if (k === "first_name" || k === "firstname" || k === "name") return "Eve";
   if (k === "last_name" || k === "lastname") return "Silva";
-  if (k.includes("email")) return "ana@example.com";
+  if (k.includes("email")) return "eve@example.com";
   if (k.includes("phone")) return "+15555550123";
   if (/(image|img|photo|thumbnail|logo)/.test(k)) return "https://example.com/image.png";
   if (/(url|link|href)$/.test(k) || k.endsWith("_url")) return "https://example.com";

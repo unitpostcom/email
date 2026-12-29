@@ -13,12 +13,12 @@
 // ---------------------------------------------------------------------------
 
 import {
-  documentHasUnsubscribeLink,
+  documentLinksToUnsubscribeUrl,
   effectiveUnitpostFooter,
   mentionsUnsubscribeToken,
   unsubscribeHints,
 } from "./unsubscribe-link";
-import { isLogicBlock, logicChildren } from "./logic-blocks";
+import { forEachBlockDeep, isLogicBlock, logicChildren } from "./logic-blocks";
 import { BUILT_IN_VARIABLES } from "./variables/registry";
 import type {
   Block,
@@ -38,6 +38,7 @@ import {
   parseEmailIconUrl,
   type EmailIconName,
 } from "./email-assets";
+import { documentFontNotes } from "./web-fonts";
 import { hasLintMarkdown, isLetterOrDash, removeAtRunStarts, trimEndChars } from "./linear-scans";
 
 export type DesignHintRule =
@@ -55,6 +56,7 @@ export type DesignHintRule =
   | "placeholder-image"
   | "placeholder-copy"
   | "small-text"
+  | "font-not-loaded"
   | "centered-long-copy"
   | "gradient-fallback"
   | "background-image-fallback"
@@ -62,7 +64,7 @@ export type DesignHintRule =
   | "footer-in-body"
   | "unsubscribe-token-as-text"
   | "unsubscribe-token-in-url"
-  | "unsubscribe-link-not-ours"
+  | "unsubscribe-link-hidden"
   | "own-unsubscribe-link"
   | "no-postal-address"
   | "no-preview-text"
@@ -73,7 +75,8 @@ export type DesignHintRule =
   | "spacing-doubled"
   | "edge-gutter"
   | "unsafe-css"
-  | "dark-contrast";
+  | "dark-contrast"
+  | "paired-columns";
 
 export type DesignHint = {
   rule: DesignHintRule;
@@ -119,7 +122,9 @@ function contrastSeverity(ratio: number | null, need: number): DesignHint["sever
 // `bgUnknown`: a container on the way down paints its background from
 // customCss or a bg- class, which this walk doesn't resolve, so `bg` may not
 // be what the reader sees (the icon check stays quiet then).
-type Ctx = { bg: string; doc: EmailDocument; bgUnknown?: boolean };
+// `onCard`: nothing on the way down paints a background, so in dark mode the
+// block sits on the dark card (render.ts surfaceCtx).
+type Ctx = { bg: string; doc: EmailDocument; bgUnknown?: boolean; onCard?: boolean };
 type Visit = (block: LeafBlock, ctx: Ctx) => void;
 /** Section / Row / Column: what the lint reads off a container. */
 type Container = {
@@ -159,6 +164,7 @@ function inside(
   return {
     ...ctx,
     bg: b.backgroundColor || ctx.bg,
+    onCard: ctx.onCard && !b.backgroundColor && !b.backgroundImage && !paintsCssBackground(b),
     // Over a background picture the colour under an icon isn't knowable; the icon check stays quiet.
     bgUnknown:
       paintsCssBackground(b) ||
@@ -186,7 +192,7 @@ function walkChildren(
 }
 
 function walkBlocks(doc: EmailDocument, visit: Visit, containers: ContainerVisit): void {
-  const root: Ctx = { bg: doc.theme.bodyColor, doc };
+  const root: Ctx = { bg: doc.theme.bodyColor, doc, onCard: true };
   const top = (blocks: Block[]) => {
     for (const block of blocks) {
       if (isLogicBlock(block)) top(logicChildren(block));
@@ -209,7 +215,9 @@ function walkBlocks(doc: EmailDocument, visit: Visit, containers: ContainerVisit
 const plain = (text: string | undefined, content?: InlineRun[]) =>
   (content && content.length ? content.map((r) => r.text).join("") : (text ?? "")).trim();
 
-const PLACEHOLDER_HREF = /^(#|https?:\/\/(www\.)?example\.(com|org|net)\b.*|https?:\/\/)?$/i;
+// `example.com.au` is somebody's own site.
+const PLACEHOLDER_HREF =
+  /^(#|https?:\/\/((www\.)?example\.(com|org|net)|([\w-]+\.)+example)(?![\w.-]).*|https?:\/\/)?$/i;
 const GENERIC_ALT =
   /^(image|img|photo|picture|hero|banner|graphic|placeholder|icon|logo|untitled|screenshot)\s*\d*$/i;
 const PLACEHOLDER_COPY =
@@ -237,6 +245,8 @@ export const STARTER_FILLER_LINES: readonly string[] = [
   "The first takeaway",
   "The second takeaway",
   "Name, role",
+  "Feature headline",
+  "Product name",
 ];
 export const STARTER_FILLER_OPENINGS: readonly string[] = [
   "A clear headline that states the point",
@@ -262,8 +272,11 @@ const norm = (t: string) => trimEndChars(t.trim(), ".!?…").toLowerCase();
 const FILLER_LINES = new Set(STARTER_FILLER_LINES.map(norm));
 // A quote band wraps its line in curly quotes; read the line inside them.
 const unquote = (t: string) => t.trim().replace(/^[“"]|[”"]$/g, "");
-const isStarterFiller = (t: string) =>
-  FILLER_LINES.has(norm(unquote(t))) ||
+/** Also a real table header ("Product name", "Price"): sample text only beside a gray picture. */
+const HEADER_LIKE_FILLER = "product name";
+const isStarterFiller = (t: string, grayPicture: boolean) =>
+  (FILLER_LINES.has(norm(unquote(t))) &&
+    (grayPicture || norm(unquote(t)) !== HEADER_LIKE_FILLER)) ||
   STARTER_FILLER_OPENINGS.some((o) => unquote(t).toLowerCase().startsWith(o.toLowerCase()));
 // Markdown syntax in copy: hasLintMarkdown(t) is
 //   /\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:[^)\s]+\)|^#{1,4}\s|^\s*[-*]\s+\S/m.test(t)
@@ -271,6 +284,103 @@ const isStarterFiller = (t: string) =>
 // The managed footer's own lines, not copy that merely mentions unsubscribing.
 const FOOTER_COPY =
   /\{\{\s*unsubscribe_url\s*\}\}|\byou(?:'| a)re receiving this (email|message)\b|^\s*(unsubscribe|manage (your )?(email )?preferences)\s*\.?$/i;
+
+const quoted = (names: readonly string[]) =>
+  [...new Set(names.filter(Boolean))]
+    .slice(0, 3)
+    .map((n) => `"${n.slice(0, 40)}"`)
+    .join(", ");
+
+/** An Image block with no picture: it goes, and so does its link. */
+const emptyImage = (b: ImageBlock) =>
+  `An Image block has no picture, so the email leaves it out${b.href?.trim() ? `, and its link to ${b.href.trim()} with it` : ""}; give it a src or delete the block.`;
+
+/**
+ * What a layout or a starter left in the email that a reader would see: links
+ * that go nowhere, gray pictures, sample text. One plain sentence each, for the
+ * person who publishes or sends it (the design hints below are for whoever
+ * writes it).
+ */
+export function leftoverNotes(doc: EmailDocument): string[] {
+  const hints = lintEmailDesign(doc, { max: Infinity });
+  const of = (rule: DesignHintRule) => hints.filter((h) => h.rule === rule);
+  // Each hint quotes the label, or the copy, first.
+  const label = (h: DesignHint) => /"([^"]*)"/.exec(h.message)?.[1] ?? "";
+  const links = of("placeholder-link");
+  const images = of("placeholder-image").filter(
+    (h) => !h.message.startsWith("An Image block has no picture"),
+  );
+  const copy = of("placeholder-copy");
+  const notes: string[] = [];
+  if (links.length > 0) {
+    const one = links.length === 1;
+    const names = quoted(links.map(label));
+    notes.push(
+      `${links.length} ${one ? "link goes" : "links go"} nowhere yet${names ? ` (${names})` : ""}. Add ${one ? "its address" : "their addresses"}.`,
+    );
+  }
+  if (images.length > 0)
+    notes.push(
+      images.length === 1
+        ? "1 picture is still a gray placeholder. Replace it or delete it."
+        : `${images.length} pictures are still gray placeholders. Replace them or delete them.`,
+    );
+  if (copy.length > 0) notes.push(`Sample text is still in it: ${quoted(copy.map(label))}.`);
+  let empty = 0;
+  let emptyLinked = 0;
+  // The layouts' own alt text, kept on a picture somebody did replace.
+  let undescribed = 0;
+  forEachBlockDeep(doc.blocks, (b) => {
+    if (b.type === "image" && !b.src.trim()) {
+      empty++;
+      if (b.href?.trim()) emptyLinked++;
+    } else if (
+      b.type === "image" &&
+      b.alt === "Describe the image" &&
+      !b.src.startsWith(`${EMAIL_ASSETS_BASE}/placeholders/`)
+    )
+      undescribed++;
+  });
+  if (empty > 0)
+    notes.push(
+      empty === 1
+        ? `1 Image block has no picture, so the email leaves it out${emptyLinked ? ", and its link too" : ""}. Add one or delete the block.`
+        : `${empty} Image blocks have no picture, so the email leaves them out${emptyLinked ? ", and their links too" : ""}. Add one to each or delete the blocks.`,
+    );
+  if (undescribed > 0)
+    notes.push(
+      undescribed === 1
+        ? '1 picture still has the description "Describe the image". Say what it shows.'
+        : `${undescribed} pictures still have the description "Describe the image". Say what they show.`,
+    );
+  return notes;
+}
+
+/**
+ * The buttons whose label nobody can read on the button's own color: white on
+ * white. Below 3:1 only; the hint for agents starts at 4.5:1. A button colored
+ * by its own CSS or classes isn't judged.
+ */
+export function hardToReadButtons(doc: EmailDocument): { id: string; text: string }[] {
+  const found: { id: string; text: string }[] = [];
+  forEachBlockDeep(doc.blocks, (b) => {
+    if (b.type !== "button" || !b.text.trim() || paintsCssBackground(b)) return;
+    if (/(^|;)\s*color\s*:/i.test(b.customCss ?? "") || /(^|\s)text-/.test(b.className ?? ""))
+      return;
+    if (contrastSeverity(contrastRatio(b.textColor, b.backgroundColor), 4.5) === "fix")
+      found.push({ id: b.id, text: b.text.trim() });
+  });
+  return found;
+}
+
+/** What the person who publishes reads about them. */
+export function hardToReadButtonsNote(doc: EmailDocument): string | null {
+  const names = hardToReadButtons(doc).map((b) => b.text);
+  if (names.length === 0) return null;
+  return names.length === 1
+    ? `The button ${quoted(names)} is hard to read: its text is too close to its color. Change one of them.`
+    : `${names.length} buttons are hard to read (${quoted(names)}): their text is too close to their color. Change one of them.`;
+}
 
 /** A library image's id in an image src: `/img/{id}`, bare or on the asset host. */
 const LIBRARY_IMAGE_SRC = /\/img\/([A-Za-z0-9_-]{6,80})(?:\.[a-z]{3,4})?(?:$|[?#])/;
@@ -297,7 +407,8 @@ export function lintEmailDesign(
 ): DesignHint[] {
   if (doc.compositionMode === "simple" || doc.blocks.length === 0) return [];
   // The email's own unsubscribe link takes our footer's place (ADR-0269).
-  const ownLink = effectiveUnitpostFooter(doc) === "own" || documentHasUnsubscribeLink(doc);
+  // Seen or not: a hidden one has its own hint.
+  const ownLink = effectiveUnitpostFooter(doc) === "own" || documentLinksToUnsubscribeUrl(doc);
   const out: DesignHint[] = [];
   const add = (
     rule: DesignHintRule,
@@ -310,11 +421,27 @@ export function lintEmailDesign(
   const buttons: ButtonBlock[] = [];
   let links = 0;
   const textColor = doc.theme.textColor;
+  // Dark mode swaps the theme's text and link colors only; a block with its
+  // own keeps it, on the dark card.
+  const darkCard = darkModeEnabled(doc.theme) ? darkPalette(doc.theme).bodyColor : null;
+  const lostInDark: { id: string; text: string; ratio: number }[] = [];
+  const checkOnDarkCard = (
+    b: { id: string; color?: string; customCss?: string; className?: string },
+    text: string,
+    themeColor: string,
+    ctx: Ctx,
+  ) => {
+    if (!darkCard || !ctx.onCard || !b.color || !text.trim() || paintsCssBackground(b)) return;
+    if (b.color.toLowerCase() === themeColor.toLowerCase()) return;
+    const ratio = contrastRatio(b.color, darkCard);
+    if (ratio !== null && ratio < 3) lostInDark.push({ id: b.id, text, ratio });
+  };
 
   const visit: Visit = (b, ctx) => {
     switch (b.type) {
       case "heading": {
         headings.push({ level: b.level, id: b.id });
+        checkOnDarkCard(b, plain(b.text, b.content), textColor, ctx);
         const size = b.fontSize ?? STYLE_TOKENS.headingSize[b.level];
         const ratio = contrastRatio(b.color ?? textColor, ctx.bg);
         const sev = contrastSeverity(ratio, size >= 24 ? 3 : 4.5);
@@ -331,6 +458,7 @@ export function lintEmailDesign(
       }
       case "text": {
         const t = plain(b.text, b.content);
+        if (!b.backgroundColor) checkOnDarkCard(b, t, textColor, ctx);
         if (b.content?.some((r) => r.marks?.link))
           links += b.content.filter((r) => r.marks?.link).length;
         for (const r of b.content ?? []) {
@@ -408,6 +536,7 @@ export function lintEmailDesign(
       }
       case "link": {
         links += 1;
+        checkOnDarkCard(b, b.text, doc.theme.linkColor, ctx);
         checkCopy(b.id, b.text);
         if (PLACEHOLDER_HREF.test(b.href.trim())) {
           add(
@@ -475,6 +604,10 @@ export function lintEmailDesign(
   };
 
   function checkImage(b: ImageBlock) {
+    if (!b.src.trim()) {
+      add("placeholder-image", "fix", emptyImage(b), b.id);
+      return;
+    }
     const alt = b.alt.trim();
     // Our hosted icons sit beside a text label: alt="" is right for them.
     const decorativeIcon = b.src.startsWith(`${EMAIL_ASSETS_BASE}/icons/`);
@@ -533,6 +666,18 @@ export function lintEmailDesign(
     );
   }
 
+  let hasGrayPicture: boolean | undefined;
+  function grayPicture(): boolean {
+    if (hasGrayPicture === undefined) {
+      hasGrayPicture = false;
+      forEachBlockDeep(doc.blocks, (b) => {
+        if (b.type === "image" && b.src.startsWith(`${EMAIL_ASSETS_BASE}/placeholders/`))
+          hasGrayPicture = true;
+      });
+    }
+    return hasGrayPicture;
+  }
+
   function checkCopy(id: string, t: string, opts: { markdown?: boolean } = {}) {
     if (!t) return;
     if (PLACEHOLDER_COPY.test(t))
@@ -542,7 +687,7 @@ export function lintEmailDesign(
         `Placeholder copy left in: "${t.slice(0, 50)}"; write the real text.`,
         id,
       );
-    else if (isStarterFiller(t))
+    else if (isStarterFiller(t, grayPicture()))
       add(
         "placeholder-copy",
         "fix",
@@ -576,8 +721,7 @@ export function lintEmailDesign(
   // The unsubscribe-link warnings (unsubscribe-link.ts), the same words the
   // editor's footer zone shows. They never block a save or a send.
   for (const h of unsubscribeHints(doc, { companyAddress: opts.companyAddress })) {
-    const severity =
-      h.rule === "no-postal-address" || h.rule === "footer-in-body" ? "check" : "fix";
+    const severity = h.rule === "no-postal-address" ? "check" : "fix";
     add(h.rule, severity, h.message, h.blockId);
   }
   walkBlocks(doc, visit, containers);
@@ -616,11 +760,18 @@ export function lintEmailDesign(
   }
   for (const h of buttonStyleHints(primaryish)) add(h.rule, h.severity, h.message, h.blockId);
   // Variables that fill themselves (contact fields, workspace branding,
-  // the managed footer) don't count against the email.
+  // the managed footer) don't count against the email, nor does what a loop
+  // fills: a list's items are data by design.
+  const json = JSON.stringify(doc.blocks);
+  const looped = new Set(["forloop"]);
+  for (const m of json.matchAll(/\{%-?\s*for\s+(\w+)\s+in\s/g)) looped.add(m[1]!);
+  forEachBlockDeep(doc.blocks, (b) => {
+    if (b.type === "loop") looped.add(b.as);
+  });
   const custom = new Set(
-    [...JSON.stringify(doc.blocks).matchAll(/\{\{\s*([a-zA-Z_][\w.]*)\s*\}\}/g)]
+    [...json.matchAll(/\{\{\s*([a-zA-Z_][\w.]*)\s*\}\}/g)]
       .map((m) => m[1]!)
-      .filter((v) => !SELF_FILLING.has(v.toLowerCase())),
+      .filter((v) => !SELF_FILLING.has(v.toLowerCase()) && !looped.has(v.split(".")[0]!)),
   );
   if (custom.size > 6) {
     add(
@@ -629,6 +780,7 @@ export function lintEmailDesign(
       `${custom.size} custom {{variables}} (${[...custom].slice(0, 8).join(", ")}); write in what you already know and keep variables for per-recipient or per-send data.`,
     );
   }
+  for (const note of documentFontNotes(doc)) add("font-not-loaded", "check", note);
   if (!doc.previewText.trim()) {
     add(
       "no-preview-text",
@@ -655,6 +807,16 @@ export function lintEmailDesign(
         "dark-contrast",
         linkSev,
         `In dark mode the links (${palette.linkColor}) are hard to read on the card (${palette.bodyColor}); set theme.darkColors.linkColor to ${shadeToContrast(palette.linkColor, palette.bodyColor, 4.5)}.`,
+      );
+    }
+    if (lostInDark.length > 0) {
+      const [first] = lostInDark;
+      const more = lostInDark.length - 1;
+      add(
+        "dark-contrast",
+        "fix",
+        `In dark mode "${first!.text.slice(0, 40)}"${more ? ` and ${more} more` : ""} can't be read: ${more ? "they keep their" : "it keeps its"} own color on the dark card (${first!.ratio.toFixed(1)}:1 on ${palette.bodyColor}). Leave color out so it follows the theme, put it on a background of its own, or set darkMode "off".`,
+        first!.id,
       );
     }
     // Verifier on #1056: where a conditional background doesn't apply, that
@@ -841,12 +1003,21 @@ export function layoutHints(doc: EmailDocument): DesignHint[] {
         type: string;
         children?: unknown[];
         columns?: unknown[];
+        branches?: { children?: unknown[] }[];
         customCss?: string;
         className?: string;
       };
       cssOf(b);
+      if (pairedColumns(raw))
+        add(
+          "paired-columns",
+          "check",
+          "These columns pair up line by line (a label left, its value right). When one line wraps on a phone, every line below it slips next to the wrong one; give each pair its own Row.",
+          b.id,
+        );
       if (b.children) walk(b.children);
       if (b.columns) walk(b.columns);
+      for (const branch of b.branches ?? []) walk(branch.children ?? []);
     }
   };
   walk(doc.blocks as unknown[]);
@@ -898,6 +1069,7 @@ export function layoutHints(doc: EmailDocument): DesignHint[] {
     bottom: number;
     bg: string;
     content: boolean;
+    line?: boolean;
   };
   let prev: Band | null = null;
   let spacer = 0;
@@ -969,6 +1141,7 @@ export function layoutHints(doc: EmailDocument): DesignHint[] {
       bottom: pad.bottom + (lastKid ? marginBottomOf(lastKid) : container ? 0 : marginBottomOf(b)),
       bg: (b.backgroundColor ?? doc.theme.bodyColor).toLowerCase(),
       content: container ? kids.length > 0 || (b.columns?.length ?? 0) > 0 : b.type !== "html",
+      line: tableLine(raw),
     };
     // A leaf (or a band with no side padding) straight in an edge-to-edge card touches the card's edges.
     if (bodyPad < 12 && cur.content && b.type !== "image") {
@@ -1010,6 +1183,8 @@ export function layoutHints(doc: EmailDocument): DesignHint[] {
             `Content starts ${cur.top + spacer}px below a divider; give the section padding-y of 24 or more.`,
             cur.id,
           );
+      } else if (prev.line && cur.line && sameBg) {
+        // Lines of one table (a receipt): their texts' margins space them.
       } else if (prev.content && sameBg) {
         const gap = prev.bottom + spacer + cur.top;
         if (gap < 20)
@@ -1077,6 +1252,32 @@ const visibleBox = (b: Boxed, page: string) =>
     b.backgroundImage ||
     (b.border?.width ?? 0) > 0,
   );
+
+/** One line of a table: columns kept side by side, one text in each. */
+function tableLine(raw: unknown): boolean {
+  const b = raw as { type: string; stackOnMobile?: boolean; columns?: Boxed[] };
+  return (
+    b.type === "row" &&
+    b.stackOnMobile === false &&
+    (b.columns ?? []).every((c) => {
+      const kids = (c.children ?? []) as Boxed[];
+      return kids.length === 1 && LINE_TYPES.has(kids[0]!.type);
+    })
+  );
+}
+
+const LINE_TYPES = new Set(["text", "heading", "link", "spacer", "condition"]);
+/** Two columns kept side by side, each with the same three or more lines: a table drawn sideways. */
+function pairedColumns(raw: unknown): boolean {
+  const b = raw as { type: string; stackOnMobile?: boolean; columns?: Boxed[] };
+  if (b.type !== "row" || b.stackOnMobile !== false || b.columns?.length !== 2) return false;
+  const [left, right] = b.columns.map((c) => (c.children ?? []) as Boxed[]) as [Boxed[], Boxed[]];
+  return (
+    left.length >= 3 &&
+    left.length === right.length &&
+    [...left, ...right].every((c) => LINE_TYPES.has(c.type))
+  );
+}
 
 /** The space a block keeps above its first content. */
 function spaceAbove(raw: unknown, page: string): number {

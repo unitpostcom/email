@@ -25,6 +25,7 @@ import { newBlockId } from "./blocks";
 import { mapOutsideVariables } from "./linear-scans";
 import {
   contrastRatio,
+  deepensToBrown,
   isDark,
   mix,
   normalizeHex,
@@ -102,7 +103,9 @@ export function brandPalette(opts: { accent?: string | null } = {}): BrandPalett
   const neutral = accent === NEUTRAL_INK;
   const surface = "#ffffff";
   // A light brand colour can't carry white text on a contrast band; deepen it.
-  const band = neutral
+  // A yellow would come out brown: its bands are ink, its button on them yellow.
+  const inkBand = neutral || deepensToBrown(accent);
+  const band = inkBand
     ? NEUTRAL_INK
     : isDark(accent) || (contrastRatio(accent, "#ffffff") ?? 0) >= 4.5
       ? accent
@@ -125,13 +128,13 @@ export function brandPalette(opts: { accent?: string | null } = {}): BrandPalett
     accentTint: neutral ? "#f4f4f5" : mix(accent, "#ffffff", 0.92),
     accentBorder: neutral ? "#e4e4e7" : mix(accent, "#ffffff", 0.78),
     band,
-    bandTo: neutral ? "#3f3f46" : mix(band, "#000000", 0.35),
+    bandTo: inkBand ? "#3f3f46" : mix(band, "#000000", 0.35),
     onBand,
     onBandMuted,
-    bandButton: onBand === "#ffffff" ? "#ffffff" : NEUTRAL_INK,
+    bandButton: inkBand && !neutral ? accent : onBand === "#ffffff" ? "#ffffff" : NEUTRAL_INK,
     bandButtonText:
       onBand === "#ffffff"
-        ? neutral
+        ? inkBand
           ? NEUTRAL_INK
           : shadeToContrast(band, "#ffffff", 4.5)
         : "#ffffff",
@@ -151,22 +154,32 @@ export type BandBrand = {
    * light header; anything else is placed as is.
    */
   logoCanvas?: "light" | "dark" | "any" | "own" | null;
+  /** The logo's width over its height, when known. */
+  logoAspect?: number | null;
 };
 
-/** A white logo's backing: a chip in the brand's ink, padded so the logo keeps its size. */
-const LOGO_CHIP_PAD = 6;
+/** From here on a logo is a wordmark: it holds the name, and is sized by its height. */
+const isWideLogo = (brand: Pick<BandBrand, "logoAspect">): boolean =>
+  (brand.logoAspect ?? 1) >= 1.6;
+
+/** The width of a logo where a square mark is `mark` px. A tall one is at most twice that high. */
+export const logoWidth = (brand: Pick<BandBrand, "logoAspect">, mark: number): number =>
+  isWideLogo(brand)
+    ? Math.min(180, Math.round(Math.max(24, mark * 0.8) * brand.logoAspect!))
+    : Math.max(1, Math.round(mark * Math.min(1, 2 * (brand.logoAspect ?? 1))));
+
+/**
+ * A chip behind a logo that wouldn't show on the paper. Its border is what
+ * keeps the logo off its edge: an image's padding goes around its frame.
+ */
+export const logoChip = (color: string) => ({
+  backgroundColor: color,
+  borderRadius: 8,
+  border: { width: 6, style: "solid" as const, color },
+});
+/** A white logo's backing: a chip in the brand's ink. */
 const logoBacking = (p: BrandPalette, brand: BandBrand): B =>
-  brand.logoCanvas === "dark"
-    ? {
-        backgroundColor: p.ink,
-        padding: {
-          top: LOGO_CHIP_PAD,
-          right: LOGO_CHIP_PAD,
-          bottom: LOGO_CHIP_PAD,
-          left: LOGO_CHIP_PAD,
-        },
-      }
-    : {};
+  brand.logoCanvas === "dark" ? logoChip(p.ink) : {};
 
 // ------------------------------------------------------------ primitives --
 
@@ -330,6 +343,7 @@ export function headerBrand(
   opts: { label?: string | null } = {},
 ): B[] {
   const label = opts.label?.trim();
+  const wide = Boolean(brand.logo) && isWideLogo(brand);
   const name = (width: number) =>
     column(
       [
@@ -353,20 +367,22 @@ export function headerBrand(
           column(
             [
               imageBlock(brand.logo, brand.name, {
-                width: 28,
-                borderRadius: 8,
+                width: logoWidth(brand, 28),
+                borderRadius: wide ? 0 : 8,
                 ...logoBacking(p, brand),
               }),
             ],
-            10,
+            wide ? 100 - (label ? 40 : 0) : 10,
             {
               paddingX: 0,
-              customCss: `vertical-align: middle; width: ${brand.logoCanvas === "dark" ? 52 : 40}px`,
+              customCss: wide
+                ? "vertical-align: middle"
+                : `vertical-align: middle; width: ${brand.logoCanvas === "dark" ? 52 : 40}px`,
             },
           ),
         ]
       : []),
-    name((brand.logo ? 90 : 100) - (label ? 40 : 0)),
+    ...(wide ? [] : [name((brand.logo ? 90 : 100) - (label ? 40 : 0))]),
     ...(label
       ? [
           column([labelPill(label, p)], 40, {
@@ -580,60 +596,52 @@ export function stats(p: BrandPalette, c: { items: { value: string; label: strin
 
 export type SummaryLine = { label: string; value: string };
 
+/**
+ * A heading, then one Row per line. Never the labels in one column and the
+ * values in the other: one label that wraps on a phone then pushes every value
+ * below it out of step (a receipt read "Tax … $84.00", 2026-12-23).
+ */
 export function summary(
   p: BrandPalette,
   c: { heading: string; meta?: string; lines: SummaryLine[]; total?: SummaryLine },
 ): B[] {
-  const all = [
-    ...c.lines.map((l) => ({ ...l, strong: false })),
-    ...(c.total ? [{ ...c.total, strong: true }] : []),
-  ];
-  const cell = (t: string, strong: boolean, right: boolean) =>
-    textBlock(t, {
-      ...(right ? { align: "right" } : {}),
+  const line = (l: SummaryLine, strong: boolean) => {
+    const look = {
       fontSize: strong ? 15 : 14,
       ...(strong ? { fontWeight: "700" } : {}),
       color: strong ? p.ink : p.body,
       marginBottom: 10,
-    });
-  return [
+    };
+    return [textBlock(l.label, look), textBlock(l.value, { align: "right", ...look })];
+  };
+  const pairs = [
+    [
+      overline(c.heading, p.muted, { marginBottom: 12 }),
+      ...(c.meta
+        ? [textBlock(c.meta, { align: "right", fontSize: 12, color: p.muted, marginBottom: 12 })]
+        : []),
+    ],
+    ...c.lines.map((l) => line(l, false)),
+    ...(c.total ? [line(c.total, true)] : []),
+  ];
+  return pairs.map(([label, value], i) =>
     row(
-      [
-        column(
-          [
-            overline(c.heading, p.muted, { marginBottom: 12 }),
-            ...all.map((l) => cell(l.label, l.strong, false)),
-          ],
-          62,
-          { paddingX: 0 },
-        ),
-        // No meta: a spacer the overline's height keeps the values level with their labels
-        // (a lone " " text came back from the TSX round trip as an empty block).
-        column(
-          [
-            c.meta
-              ? textBlock(c.meta, {
-                  align: "right",
-                  fontSize: 12,
-                  color: p.muted,
-                  marginBottom: 12,
-                })
-              : spacer(30),
-            ...all.map((l) => cell(l.value, l.strong, true)),
-          ],
-          38,
-          { paddingX: 0 },
-        ),
-      ],
+      value
+        ? [column([label!], 62, { paddingX: 0 }), column([value], 38, { paddingX: 0 })]
+        : [column([label!], 100, { paddingX: 0 })],
       {
-        paddingX: BAND_GUTTER,
-        paddingY: 24,
+        padding: {
+          top: i === 0 ? 24 : 0,
+          right: BAND_GUTTER,
+          bottom: i === pairs.length - 1 ? 24 : 0,
+          left: BAND_GUTTER,
+        },
         columnGap: 8,
         backgroundColor: p.tint,
         stackOnMobile: false,
       },
     ),
-  ];
+  );
 }
 
 export function codeCard(p: BrandPalette, c: { label: string; code: string; note: string }): B[] {
@@ -748,7 +756,7 @@ export function offer(
           // The code pill is inline-block, so the cell centres it.
           {
             backgroundColor: p.band,
-            paddingX: 24,
+            paddingX: 16,
             paddingY: 32,
             border: { radius: 16 },
             customCss: "text-align: center",
@@ -973,16 +981,20 @@ export function panelColors(p: BrandPalette, tone: PanelTone) {
   const neutral = p.accent === NEUTRAL_INK;
   if (tone === "ink") {
     const bg = NEUTRAL_INK;
+    // The brand's button stands out on near-black; with no brand, or with one
+    // as dark as the panel, it is white.
+    const white = (contrastRatio(p.accent, bg) ?? 1) < 1.3;
+    const button = white ? "#ffffff" : p.accent;
+    const buttonText = white ? p.accent : p.onAccent;
     return {
       bg,
       css: gradientCss(bg, "#27272a"),
       ink: "#ffffff",
       body: "#d4d4d8",
-      chipBg: neutral ? "#ffffff" : p.accent,
-      chipFg: neutral ? NEUTRAL_INK : p.onAccent,
-      // The brand's button stands out on near-black; with no brand, white.
-      button: neutral ? "#ffffff" : p.accent,
-      buttonText: neutral ? NEUTRAL_INK : p.onAccent,
+      chipBg: button,
+      chipFg: buttonText,
+      button,
+      buttonText,
     };
   }
   if (tone === "wash") {
@@ -1218,9 +1230,9 @@ export function heroPoster(
       headingBlock(c.title, {
         level: 1,
         align: "center",
-        fontSize: 44,
+        fontSize: 38,
         lineHeight: "1.05",
-        letterSpacing: -0.88,
+        letterSpacing: -0.76,
         fontWeight: "800",
         color: p.onBand,
         marginBottom: c.line || c.cta ? 16 : 0,
@@ -1240,7 +1252,9 @@ export function heroPoster(
       ...(c.cta ? [pill(c.cta, p.bandButton, p.bandButtonText, { align: "center" })] : []),
     ],
     {
-      paddingX: 24,
+      // Little of it: four boxes in a row pad the title, and one long word in
+      // capitals ("WEEKEND") must still fit a 360px phone.
+      paddingX: 8,
       paddingY: 44,
       border: { width: 1, style: "solid", color: mix(p.band, p.onBand, 0.35), radius: 10 },
     },
@@ -1514,8 +1528,8 @@ export function headerCentered(
       [
         brand.logo
           ? imageBlock(brand.logo, brand.name, {
-              width: 36,
-              borderRadius: 10,
+              width: logoWidth(brand, 36),
+              borderRadius: isWideLogo(brand) ? 0 : 10,
               align: "center",
               marginBottom: line ? 8 : 0,
               ...logoBacking(p, brand),
@@ -1569,12 +1583,12 @@ export function byline(
             textBlock(c.name, { fontSize: 14, fontWeight: "600", color: p.ink, marginBottom: 2 }),
             textBlock(c.meta, { fontSize: 13, color: p.muted, marginBottom: 0 }),
           ],
-          c.link ? 55 : 90,
+          c.link ? 45 : 90,
           { paddingX: 0, customCss: "vertical-align: middle" },
         ),
         ...(c.link
           ? [
-              column([arrowLink(c.link, p.accentText, { align: "right", fontSize: 14 })], 35, {
+              column([arrowLink(c.link, p.accentText, { align: "right", fontSize: 14 })], 45, {
                 paddingX: 0,
                 customCss: "vertical-align: middle",
               }),

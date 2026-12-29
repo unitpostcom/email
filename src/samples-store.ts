@@ -261,32 +261,28 @@ function productLines(p: BrandPalette, max: number, price: string): B[] {
 }
 
 /**
- * bands.summary with conditional lines: a line's label and its value sit in
- * two columns, so the same condition wraps each half (keyed by the line's
- * label; its `value` in `c.lines` is a placeholder the rule replaces).
+ * bands.summary with conditional lines, keyed by the line's label. Its `value`
+ * in `c.lines` is a placeholder the rule replaces; a line with an `otherwise`
+ * always shows, any other only when its rule holds.
  */
 function summaryWith(
   p: BrandPalette,
   c: Parameters<typeof bands.summary>[1],
   rules: Record<string, { if: string; value: string; otherwise?: string }>,
 ): B[] {
-  const out = bands.summary(p, c);
-  const [labels, values] = (out[0] as B).columns as [B, B];
-  labels.children = (labels.children as B[]).map((cell) => {
-    const rule = rules[String(cell.text)];
-    // A line with an "otherwise" always shows its label.
-    return rule && rule.otherwise === undefined ? when([rule.if, [cell]]) : cell;
-  });
-  values.children = (values.children as B[]).map((cell) => {
-    const line = c.lines.find((l) => l.value === cell.text);
-    const rule = line ? rules[line.label] : undefined;
-    if (!rule) return cell;
-    const shown = { ...cell, text: rule.value };
+  return bands.summary(p, c).map((line) => {
+    const [label, value] = (line.columns as B[]).map((col) => (col.children as B[])[0]!);
+    const rule = rules[String(label!.text)];
+    if (!rule || !value) return line;
+    const show = (children: B[]): B => {
+      const [left, right] = line.columns as [B, B];
+      return { ...line, columns: [left, { ...right, children }] };
+    };
+    const shown = { ...value, text: rule.value };
     return rule.otherwise === undefined
-      ? when([rule.if, [shown]])
-      : when([rule.if, [shown]], [null, [{ ...cell, text: rule.otherwise }]]);
+      ? when([rule.if, [show([shown])]])
+      : show([when([rule.if, [shown]], [null, [{ ...value, text: rule.otherwise }]])]);
   });
-  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -389,7 +385,7 @@ const orderConfirmation = ((): SampleTemplate => {
           }),
         ],
       }),
-      { first_name: "Maya", event: STORE_SAMPLE_ORDER },
+      { first_name: "Zoe", event: STORE_SAMPLE_ORDER },
     ),
   };
 })();
@@ -412,15 +408,16 @@ const shippingConfirmation = ((): SampleTemplate => {
   const body = blocks[at("ship-4")]!;
   body.text = `Good news, ${FIRST}: order {{ event.order_number }} is on its way. Here are the details.`;
   // The detail card: order, what's in it, the total (the last line is the bold one).
-  const card = blocks[at("ship-kv-1")]!;
-  const [labels, values] = card.columns as [B, B];
   const rows: Array<[string, string]> = [
     ["Order", "{{ event.order_number }}"],
     ["Items", '{{ event.item_count }} {{ event.item_count | pluralize: "item", "items" }}'],
     ["Total", money("event.total")],
   ];
-  (labels.children as B[]).forEach((c, i) => (c.text = rows[i]![0]));
-  (values.children as B[]).forEach((c, i) => (c.text = rows[i]![1]));
+  rows.forEach((texts, i) =>
+    (blocks[at(`ship-kv1-${i}`)]!.columns as B[]).forEach((col, side) => {
+      (col.children as B[])[0]!.text = texts[side]!;
+    }),
+  );
   // What's in the parcel, under the card; nothing when the order lists nothing.
   const muted = (t: string): B => ({
     type: "text",
@@ -489,7 +486,7 @@ const shippingConfirmation = ((): SampleTemplate => {
       ),
     ],
   ]);
-  blocks.splice(at("ship-kv-1") + 1, 0, contents, tracking);
+  blocks.splice(at(`ship-kv1-${rows.length - 1}`) + 1, 0, contents, tracking);
   // The button follows the parcel: the carrier's tracking page when the store
   // added one, else the store's order status page, which shows the shipment.
   const buttonAt = at("ship-7");
@@ -513,7 +510,7 @@ const shippingConfirmation = ((): SampleTemplate => {
         variables: doc.variables.filter((v) => v.name === "first_name"),
         blocks: renumber("ship-store", blocks),
       }),
-      { first_name: "Maya", event: STORE_SAMPLE_FULFILLED_ORDER },
+      { first_name: "Zoe", event: STORE_SAMPLE_FULFILLED_ORDER },
     ),
   };
 })();
@@ -660,7 +657,7 @@ const reviewRequest = ((): SampleTemplate => {
         ],
       }),
       {
-        first_name: "Maya",
+        first_name: "Zoe",
         review_url: `${SHOP}/reviews/5551234`,
         event: STORE_SAMPLE_ORDER,
         ...COMPANY,
@@ -725,7 +722,7 @@ const abandonedCart = ((): SampleTemplate => {
           }),
         ],
       }),
-      { first_name: "Maya", event: STORE_SAMPLE_CHECKOUT, ...COMPANY },
+      { first_name: "Zoe", event: STORE_SAMPLE_CHECKOUT, ...COMPANY },
     ),
   };
 })();
@@ -787,7 +784,7 @@ const RAW_TAG = /\{%-?\s*(?:end)?raw\s*-?%\}/g;
  * which closed the wrapper early (both verifiers on #2058). A name is at most
  * STORE_BRAND_NAME_MAX characters and each pass removes a tag, so it stops.
  */
-function literalName(name: string, language: EmailDocument["language"]): string {
+export function literalName(name: string, language: EmailDocument["language"]): string {
   if (!TAG_MARK.test(name)) return name;
   if (language !== "v2") return name.replace(/[{}]/g, "");
   let literal = name;

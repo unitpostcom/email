@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { POWERED_BY_SENTINEL } from "../brand-mark";
+import { POWERED_BY_SENTINEL, UNITPOST_LOGO_URL, UNITPOST_LOGO_URL_2026 } from "../brand-mark";
 
 // ===========================================================================
 // @unitpost/email/testing — the BRANDING CONTRACT as reusable assertions.
@@ -44,7 +44,8 @@ export function assertNoMark(
     if (s === undefined) continue;
     assert.equal(brandMarkCount(s), 0, `${name} ${part}: no mark when branding is removed`);
     assert.ok(!s.includes(POWERED_BY_SENTINEL), `${name} ${part}: no branding link`);
-    assert.ok(!s.includes("web-app-manifest-192x192.png"), `${name} ${part}: no logo`);
+    for (const logo of [UNITPOST_LOGO_URL, UNITPOST_LOGO_URL_2026])
+      assert.ok(!s.includes(logo), `${name} ${part}: no logo`);
   }
 }
 
@@ -71,7 +72,7 @@ export function assertPill(html: string, name: string): void {
   );
   assert.ok(link, `${name} html: the mark is ONE embedded link`);
   assert.match(link![1]!, /Sent with/, `${name} html: link carries "Sent with"`);
-  assert.match(link![1]!, /web-app-manifest-192x192\.png/, `${name} html: pill has the logo`);
+  assert.ok(link![1]!.includes(UNITPOST_LOGO_URL), `${name} html: pill has the logo`);
   assert.match(link![1]!, />Unitpost</, `${name} html: and the wordmark`);
   assert.ok(
     html.indexOf(BODY_MARKER) < html.indexOf("Sent with"),

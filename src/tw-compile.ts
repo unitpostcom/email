@@ -415,7 +415,9 @@ function hashClass(input: string): string {
 
 // Compile a `className` string into inlinable declarations + hoisted rules.
 // Variant prefixes supported: `sm:` (≤600px), `hover:`. They can stack
-// (e.g. `sm:hover:underline`). Negative margins via leading `-`.
+// (e.g. `sm:hover:underline`). Negative margins via leading `-`. A `!`
+// (`sm:!text-left` or `sm:text-left!`) makes a variant's rule win over the
+// block's own inline style, which a plain one can't.
 export function compileClasses(className: string | undefined, theme?: Theme): CompiledClasses {
   const result: CompiledClasses = {
     inline: {},
@@ -434,7 +436,8 @@ export function compileClasses(className: string | undefined, theme?: Theme): Co
   for (const raw of className.trim().split(/\s+/)) {
     if (!raw) continue;
     const parts = raw.split(":");
-    const util = parts[parts.length - 1];
+    const last = parts[parts.length - 1];
+    const util = last.replace(/^!|!$/, "");
     const variants = parts.slice(0, -1);
 
     let media: number | undefined;
@@ -465,6 +468,7 @@ export function compileClasses(className: string | undefined, theme?: Theme): Co
       Object.assign(result.inline, decls);
       continue;
     }
+    if (util !== last) for (const k of Object.keys(decls)) decls[k] = `${decls[k]} !important`;
     const key = `${media ?? ""}|${pseudo ?? ""}`;
     const bucket = hoisted.get(key) ?? { media, pseudo, decls: {} };
     Object.assign(bucket.decls, decls);

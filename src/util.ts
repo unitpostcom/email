@@ -1,6 +1,7 @@
 // Shared low-level helpers for the renderer and codec.
 
-import type { LogicMark } from "./annotate";
+import { isEmptyFill, type LogicMark } from "./annotate";
+import type { FilledMarkup } from "./html-block-cache";
 import { safeUrl } from "./sanitize";
 
 // A background that paints nothing shows what's behind it: a null keyword, or
@@ -151,15 +152,26 @@ function tokenQuotes(input: string, token: RegExp): Map<number, AttrQuote> {
   return quotes;
 }
 
-export function interpolateMarkup(input: string, variables: Record<string, string> = {}): string {
+// `printed`, when given, is filled with where each value starts and ends in
+// the result (html-block-cache.ts).
+export function interpolateMarkup(
+  input: string,
+  variables: Record<string, string> = {},
+  printed?: [number, number][],
+): string {
   if (!input.includes("{{")) return input;
   const TOKEN = /\{\{\s*([\w.]+)\s*\}\}/g;
   const quotes = tokenQuotes(input, TOKEN);
+  let grown = 0;
   return input.replace(TOKEN, (match, key: string, offset: number) => {
     if (!Object.prototype.hasOwnProperty.call(variables, key)) return match;
-    const value = variables[key]!;
     const quote = quotes.get(offset) ?? null;
-    return quote === null ? value : attributeValue(value, quote);
+    // Not a string when a caller passes a number: replace() prints it as one.
+    const raw = String(variables[key]!);
+    const value = quote === null ? raw : attributeValue(raw, quote);
+    printed?.push([offset + grown, offset + grown + value.length]);
+    grown += value.length - match.length;
+    return value;
   });
 }
 
@@ -210,6 +222,9 @@ export type RenderInlineRun = {
     fontFamily?: string;
     fontSize?: number;
   };
+  // The whole run sits inside an {% if %} (styled-tags.ts): nothing of it is
+  // left, link included, when the condition doesn't hold.
+  gate?: { open: string; close: string };
 };
 
 // Render an array of inline runs to email-safe HTML. Each run's text is
@@ -226,6 +241,9 @@ export type Fill = {
   html(source: string): string;
   // HTML the author wrote (an HTML block): data escaped, the markup kept.
   markup(source: string): string;
+  // The same, and where each printed value sits (html-block-cache.ts). Absent
+  // on a fill that marks what it prints.
+  markupPrinted?(source: string): FilledMarkup;
   // Template language v2 (logic-blocks.ts). A Loop block's renders, one per
   // item of the list (`each`), the item in scope under `as`; a Condition's
   // branch: the index of the first condition that holds (an absent one is
@@ -269,6 +287,10 @@ export function legacyFill(vars: Record<string, string> = {}): Fill {
     text: (s) => interpolate(s, vars),
     html: (s) => renderText(s, vars),
     markup: (s) => interpolateMarkup(s, vars),
+    markupPrinted: (s) => {
+      const printed: [number, number][] = [];
+      return { html: interpolateMarkup(s, vars, printed), printed };
+    },
   };
 }
 
@@ -291,6 +313,8 @@ export function renderInlineRuns(
     .map((run) => {
       // Soft line breaks (Shift+Enter) live as "\n" in run text → <br />.
       let html = fill.html(run.text).replace(/\n/g, "<br />");
+      // No text, no link or bold around it. A preview keeps its marks alone.
+      if (run.gate && isEmptyFill(html, fill)) return html;
       const m = run.marks ?? {};
       if (m.bold) html = `<strong>${html}</strong>`;
       if (m.italic) html = `<em>${html}</em>`;

@@ -9,6 +9,7 @@ import {
 } from "./schema";
 import { parseTsx } from "./codec";
 import { renderToHtml } from "./render";
+import { renderToText } from "./text";
 
 // A minimal marketing document with a single text block. The renderer appends
 // the managed compliance footer for marketing docs.
@@ -416,4 +417,26 @@ test("buttonLinkFallback: a small grey copy-the-link line under each button, off
     html,
     /<span style="font-weight:600;color:#52525b">Button not working\?<\/span><br \/>Copy this link into your browser:<br \/><a href="https:\/\/app\.example\.com\/invite\/t1" target="_blank" style="color:#71717a;[^"]*">https:\/\/app\.example\.com\/invite\/t1<\/a>/,
   );
+});
+
+test("an Image block with no picture renders nothing, never a broken picture", () => {
+  const image = (src: string) =>
+    renderToHtml(
+      parseTsx(`<Section><Text>Hi</Text><Image src="${src}" alt="Our shop" /></Section>`),
+    );
+  assert.doesNotMatch(image(""), /<img|Our shop/);
+  // Simple too, in both parts: the editor and the send check say it is left out.
+  const simple = parseDocument({
+    version: 1,
+    mode: "simple",
+    blocks: [
+      { type: "text", id: "t", text: "Hi" },
+      { type: "image", id: "i", src: "", alt: "Our shop", href: "https://x.test/menu" },
+    ],
+  });
+  for (const part of [renderToHtml(simple), renderToText(simple)]) {
+    assert.match(part, /Hi/);
+    assert.doesNotMatch(part, /<img|Our shop|x\.test/);
+  }
+  assert.match(image("https://cdn.test/a.png"), /<img src="https:\/\/cdn\.test\/a\.png"/);
 });

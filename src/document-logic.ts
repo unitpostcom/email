@@ -11,7 +11,6 @@ import type {
   Block,
   ColumnChild,
   EmailDocument,
-  InlineRun,
   LeafBlock,
   LogicBlock,
   SectionChild,
@@ -25,11 +24,14 @@ import {
   LIMITS,
   TemplateError,
   rangeErrorAsTemplateError,
+  collectComparisons,
+  type Comparison,
   type DataSchema,
   type Expr,
   type TemplateErrorJSON,
   type TemplateNode,
 } from "./template-language";
+import type { GatedRun } from "./styled-tags";
 
 export type DocumentProblem = {
   // The block the problem is in; absent for the subject and preview text.
@@ -51,6 +53,12 @@ export type DocumentLogicCheck = {
   // the stored version's: a read already there stays a warning, a new one is
   // refused (templateLogicProblems; review R1, 2026-12-21).
   customFieldsReads?: string[];
+  // Everything that parsed, a Condition or a Loop as the tags it stands for
+  // (documentLogicMistakes reads it).
+  nodes?: TemplateNode[];
+  // Every value a condition compares a path with, for the check against the
+  // contact fields' types (fieldTypeProblems), with the block it is in.
+  comparisons?: Comparison[];
 };
 
 const LOC = { line: 1, column: 1 };
@@ -116,6 +124,36 @@ function customFieldsHitError({ key, path, loc }: CustomFieldsHit): TemplateErro
 
 type CheckOptions = { subject?: string; extra?: { field: string; source: string }[] };
 
+// What a source that doesn't parse answers. A tag that opens in one block and
+// closes in another: say how a block spans more than itself, rather than only
+// "never closed".
+function parseError(err: unknown, blockId?: string): TemplateErrorJSON {
+  if (!(err instanceof TemplateError)) throw err;
+  const error = err.toJSON();
+  if (blockId && /is never closed with \{% end|has no \{% \w+ %\} to close/.test(error.message)) {
+    error.message +=
+      " Each block (in a Simple email, each line) is read on its own: close the tag in the same block, or put the blocks in a Condition or a Loop block.";
+  }
+  return error;
+}
+
+/**
+ * Why a save refuses a Loop with this name. One saved before still sends, with
+ * our footer under it, so a check of what is sent doesn't stop at it.
+ */
+export const LOOP_NAMED_UNSUBSCRIBE_URL =
+  "unsubscribe_url is the unsubscribe link. Name the item something else, like item.";
+
+/** The first tag that starts in one styled piece of a text and ends in another, or null. */
+function cutTag(pieces: readonly string[]): string | null {
+  const ends = new Set<number>();
+  let length = 0;
+  for (const piece of pieces) ends.add((length += piece.length));
+  for (const m of pieces.join("").matchAll(/\{\{[^{}]{0,200}\}\}|\{%[^{}]{0,200}%\}/g))
+    for (let i = m.index + 1; i < m.index + m[0].length; i++) if (ends.has(i)) return m[0];
+  return null;
+}
+
 // A document too deep for the call stack (blocks or tags nested thousands of
 // levels; the parser's own caps stop tags at 100) is one problem the API
 // returns as a 422, not a crash.
@@ -141,6 +179,8 @@ export function checkDocumentLogic(
 function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogicCheck {
   const problems: DocumentProblem[] = [];
   const nodes: TemplateNode[] = [];
+  // The block each node came from, for the comparisons.
+  const blockOf = new Map<TemplateNode, string>();
   const v2 = usesTemplateLogic(doc);
   // A name the template declares as the caller's input (a v1 `{{contact.x}}`
   // upgraded) is the send's own data, so it does get a value.
@@ -149,8 +189,10 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
   // the item, not the recipient.
   let contactShadowed = 0;
   const customFieldsReads: string[] = [];
-  const wrongPath = (compiled: unknown): TemplateErrorJSON | null => {
-    if (contactShadowed > 0) return null;
+  const wrongPath = (source: string, compiled: unknown): TemplateErrorJSON | null => {
+    // The walk visits every node; a source that never says `custom_fields`
+    // can't read it (the language has no string escapes).
+    if (contactShadowed > 0 || !source.includes("custom_fields")) return null;
     const hits = customFieldsPathHits(compiled).filter(
       ({ path }) => !callerInput.some((n) => path === n || path.startsWith(`${n}.`)),
     );
@@ -163,22 +205,11 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
     if (!v2) return [];
     try {
       const compiled = compileTemplate(source).nodes;
-      const wrong = wrongPath(compiled);
+      const wrong = wrongPath(source, compiled);
       if (wrong) problems.push({ blockId, field, error: wrong });
       return compiled;
     } catch (err) {
-      if (!(err instanceof TemplateError)) throw err;
-      const error = err.toJSON();
-      // A tag that opens in one block and closes in another: say how a block
-      // spans more than itself, rather than only "never closed".
-      if (
-        blockId &&
-        /is never closed with \{% end|has no \{% \w+ %\} to close/.test(error.message)
-      ) {
-        error.message +=
-          " Each block (in a Simple email, each line) is read on its own: close the tag in the same block, or put the blocks in a Condition or a Loop block.";
-      }
-      problems.push({ blockId, field, error });
+      problems.push({ blockId, field, error: parseError(err, blockId) });
       return [];
     }
   };
@@ -187,33 +218,60 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
   nodes.push(...parse(doc.previewText, "previewText"));
   for (const extra of options.extra ?? []) nodes.push(...parse(extra.source, extra.field));
 
-  const runsNodes = (runs: InlineRun[], field: string, blockId: string): TemplateNode[] => {
+  const runsNodes = (runs: GatedRun[], field: string, blockId: string): TemplateNode[] => {
     const before = problems.length;
+    // A link inside an {% if %} is read under it, like its words, so what only
+    // the link reads is optional too.
+    const linkOf = (r: GatedRun) =>
+      r.gate && r.marks?.link && hasTemplateSyntax(r.marks.link)
+        ? `${r.gate.open}${r.marks.link}${r.gate.close}`
+        : r.marks?.link;
     const out = runs.flatMap((r) => [
       ...parse(r.text, field, blockId),
-      ...parse(r.marks?.link, `${field}.link`, blockId),
+      ...parse(linkOf(r), `${field}.link`, blockId),
     ]);
-    if (problems.length > before) {
-      // A tag that opens in one style and closes in another: each run parses
+    // Not a `contact.custom_fields` read: its run parsed, and its own message
+    // says how to write it.
+    const readsCustomFields = (p: DocumentProblem) =>
+      p.error.path?.startsWith("contact.custom_fields") ?? false;
+    // A mistake in a link's address is its own: no formatting cuts that text.
+    const isPiece = (p: DocumentProblem) => p.field === field && !readsCustomFields(p);
+    const unparsed = problems.slice(before).find(isPiece);
+    if (unparsed) {
+      // A {% for %} that opens in one style and closes in another (an {% if %}
+      // may: styled-tags.ts), or a tag cut in two by a style: each run parses
       // alone, so say what to do rather than "never closed".
       const joined = runs.map((r) => r.text).join("");
-      let joinedOk = false;
+      let whole: TemplateErrorJSON | null = null;
       try {
         compileTemplate(joined);
-        joinedOk = true;
-      } catch {
-        joinedOk = false;
+      } catch (err) {
+        whole = parseError(err, blockId);
       }
-      if (joinedOk) {
-        const first = problems[before];
+      if (whole) {
+        // Two pieces that don't parse: what is wrong with the text as a whole,
+        // not that an {% if %} closed in the next piece is "never closed".
+        const own = problems.slice(before);
+        if (own.filter(isPiece).length > 1)
+          problems.splice(
+            before,
+            own.length,
+            { blockId, field, error: whole },
+            ...own.filter((p) => !isPiece(p)),
+          );
+      } else {
+        const cut = cutTag(runs.map((r) => r.text));
+        const others = problems.slice(before).filter((p) => p.field !== field);
         problems.splice(before, problems.length - before, {
-          ...first,
+          ...unparsed,
           error: {
-            ...first.error,
-            message:
-              "A {% %} tag here opens and closes in text with different formatting (bold, a link, a colour). Keep the tag and its end in the same formatting, or put the block in a Condition block.",
+            ...unparsed.error,
+            message: cut
+              ? `Formatting (bold, a link, a color) cuts the tag \`${cut}\` in two. Give the whole tag one formatting.`
+              : "A {% for %} here opens and closes in text with different formatting (bold, a link, a color). Keep the whole loop in one formatting, or use a Loop block.",
           },
         });
+        problems.push(...others);
       }
     }
     return out;
@@ -257,7 +315,7 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
   const expr = (source: string, field: string, blockId: string): Expr | undefined => {
     try {
       const compiled = compileExpression(source);
-      const wrong = wrongPath(compiled);
+      const wrong = wrongPath(source, compiled);
       if (wrong) problems.push({ blockId, field, error: wrong });
       return compiled;
     } catch (err) {
@@ -302,6 +360,17 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
           },
         });
       }
+      // An Unsubscribe button inside would go to the item, not to the opt-out.
+      if (as === "unsubscribe_url") {
+        problems.push({
+          blockId: id,
+          field: "as",
+          error: {
+            code: "syntax_error",
+            message: LOOP_NAMED_UNSUBSCRIBE_URL,
+          },
+        });
+      }
       if (loopDepthSoFar + 1 > LIMITS.maxLoopNesting) problems.push(tooDeep(id, "each"));
       const collection = expr(block.each, "each", id);
       if (as === "contact") contactShadowed++;
@@ -341,7 +410,11 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
     block: Block | SectionChild | ColumnChild,
     loopDepthSoFar: number,
   ): TemplateNode[] => {
-    if (isLogicBlock(block)) return logicNodes(block, loopDepthSoFar);
+    if (isLogicBlock(block)) {
+      const out = logicNodes(block, loopDepthSoFar);
+      for (const n of out) if (!blockOf.has(n)) blockOf.set(n, block.id);
+      return out;
+    }
     if (block.type === "section") {
       return [
         ...parse(block.backgroundImage?.src, "backgroundImage", block.id),
@@ -354,6 +427,7 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
       );
     }
     const inner = leafNodes(block);
+    for (const n of inner) if (!blockOf.has(n)) blockOf.set(n, block.id);
     if (v2 && loopDepthSoFar + loopDepth(inner) > LIMITS.maxLoopNesting) {
       problems.push(tooDeep(block.id, "text"));
     }
@@ -366,6 +440,8 @@ function checkDocument(doc: EmailDocument, options: CheckOptions): DocumentLogic
     problems,
     schema: inferDataSchema({ version: 1, nodes }),
     customFieldsReads,
+    nodes,
+    comparisons: collectComparisons(nodes, (n) => blockOf.get(n)),
   };
 }
 

@@ -5,6 +5,7 @@ import { createBlock } from "./blocks";
 import { EmailDocumentSchema, type EmailDocument } from "./schema";
 import { renderTemplateForSend } from "./template-send";
 import { hasNewLogic, isLogicUpgraded, readV1Content, upgradeToLogic } from "./upgrade";
+import { cpuNow } from "./testing/cpu-now";
 
 // The promise of DYNAMIC_TEMPLATES.md §8.3: a template that gets logic sends
 // exactly what it sent before. Each test renders a v1 template and its
@@ -499,12 +500,12 @@ test("long spacing in a token and a long unclosed tag stay linear (REDOS_SWEEP.m
   const doc = v1([
     createBlock("html", { html: `<p>{{${spaces}name}}</p><p>{{a${"|".repeat(200_000)}</p>` }),
   ]);
-  const t0 = performance.now();
+  const t0 = cpuNow();
   const up = upgradeToLogic({ doc, subject: "Hi" });
   const previous = readV1Content(doc, "Hi");
   const typed = v1([createBlock("html", { html: `{{a${"|".repeat(200_000)}` })]);
   assert.equal(hasNewLogic(typed, "Hi", previous), false);
-  const ms = performance.now() - t0;
+  const ms = cpuNow() - t0;
   assert.ok(ms < 2000, `took ${Math.round(ms)} ms`);
   const html = (up.doc.blocks[0] as { html: string }).html;
   assert.ok(html.startsWith(`<p>{{${spaces}name | raw}}</p>`));

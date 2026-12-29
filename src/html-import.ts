@@ -6,6 +6,9 @@ import {
   stripDelimited,
   stripDelimitedAsciiCi,
 } from "./linear-scans";
+import { opaqueHex } from "./color";
+import { readSheet, styleOf as styleWithRules } from "./link-look";
+import { BODY_STYLE_CLASS } from "./sanitize";
 import type { EmailDocument, Theme } from "./schema";
 
 // IMPORTED WHOLE-EMAIL HTML — the author already built the whole email.
@@ -59,6 +62,8 @@ function layoutWidths(html: string): (number | null)[] {
   const stripped = stripNonLayout(html);
   for (const [start, end] of scanOpenTagsOf(stripped, LAYOUT_TAGS)) {
     const t = stripped.slice(start, end);
+    // Ours (sanitize.ts), not the email's own layout.
+    if (t.includes(BODY_STYLE_CLASS)) continue;
     const widths: number[] = [];
     const attr = t.match(/\swidth\s*=\s*["']?(\d{3,4})(?:px)?["']?(?=[\s>/])/i);
     if (attr) widths.push(Number(attr[1]));
@@ -97,29 +102,89 @@ function toHex(value: string): string | null {
   return `#${parts.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
 }
 
-/**
- * The email's own backdrop color: on <body> (style or bgcolor), else on the
- * first full-width table. Only a hex or rgb() value is taken, normalized to
- * hex — it is written into style attributes, so nothing else is trusted.
- */
-export function detectHtmlBackground(html: string): string | null {
+// A color name or hsl() where firstBackgroundValue reads a hex or rgb().
+const BG_WORD =
+  /(?:^|[;\s])background(?:-color)?\s*:\s*([a-z]{3,20}\b(?!\()|hsla?\([^()]{1,60}\))/i;
+
+// The solid background one tag sets, by its style or its bgcolor. Only a color
+// we can read is taken, normalized to hex: it is written into style attributes,
+// so nothing else is trusted.
+function tagBackground(tag: string | undefined): string | null {
+  if (!tag) return null;
+  // Group 1 of /(?:^|[;\s])background(?:-color)?\s*:\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]*\))/i,
+  // linear (its rgb() branch rescanned to the end from each unclosed "(").
+  const fromCss = firstBackgroundValue(styleOf(tag));
+  const fromAttr = tag.match(/\sbgcolor\s*=\s*["']?(#[0-9a-f]{3,8}|[a-z]{3,20})\b/i)?.[1];
+  return (
+    (fromCss && toHex(fromCss)) ||
+    opaqueHex(BG_WORD.exec(styleOf(tag))?.[1]) ||
+    (fromAttr && toHex(fromAttr)) ||
+    opaqueHex(fromAttr)
+  );
+}
+
+/** The background <body> itself sets. */
+export function detectBodyBackground(html: string): string | null {
   const body = stripNonLayout(html);
-  const pick = (tag: string | undefined): string | null => {
-    if (!tag) return null;
-    // Group 1 of /(?:^|[;\s])background(?:-color)?\s*:\s*(#[0-9a-f]{3,8}\b|rgba?\([^)]*\))/i,
-    // linear (its rgb() branch rescanned to the end from each unclosed "(").
-    const fromCss = firstBackgroundValue(styleOf(tag));
-    const fromAttr = tag.match(/\sbgcolor\s*=\s*["']?(#[0-9a-f]{3,8})\b/i)?.[1];
-    return (fromCss && toHex(fromCss)) || (fromAttr && toHex(fromAttr)) || null;
+  // The first /<body\b[^>]*>/i, by a linear scan.
+  const at = firstOpenTag(body, "body");
+  return at ? tagBackground(body.slice(at[0], at[1])) : null;
+}
+
+const ATTRIBUTE = {
+  class: /\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i,
+  id: /\sid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i,
+};
+const attributeOf = (tag: string, name: keyof typeof ATTRIBUTE): string => {
+  const m = ATTRIBUTE[name].exec(tag);
+  return m?.[1] ?? m?.[2] ?? m?.[3] ?? "";
+};
+
+/**
+ * The color of the page a raw email is read on: what <body> sets itself, else
+ * what the email's `<style>` rules set on `body` or `html`. Rules for some
+ * screens only (`@media`, dark mode) don't count.
+ */
+export function detectPageBackground(html: string): string | null {
+  const own = detectBodyBackground(html);
+  const shown = stripNonLayout(html);
+  const element = (name: "html" | "body") => {
+    const at = firstOpenTag(shown, name);
+    const tag = at ? shown.slice(at[0], at[1]) : "";
+    const attrs = new Map((["class", "id"] as const).map((key) => [key, attributeOf(tag, key)]));
+    return { name, tag, attrs };
   };
-  // The first /<body\b[^>]*>/i and each /<table\b[^>]*>/gi, by linear scans.
-  const bodyTag = firstOpenTag(body, "body");
-  const fromBody = pick(bodyTag ? body.slice(bodyTag[0], bodyTag[1]) : undefined);
+  const root = element("html");
+  const body = element("body");
+  // `background-image` and the like leave the color to the rules.
+  if (/(?:^|[;\s])background(?:-color)?\s*:/i.test(styleOf(body.tag))) return own;
+  const sheet = readSheet(html);
+  if (!sheet) return own;
+  for (const { name, attrs } of [body, root]) {
+    const none = { inline: new Map<string, string>(), strong: new Set<string>() };
+    // In the order they apply: the last of the two is what shows.
+    const set = [...styleWithRules(sheet, { name, attrs }, none, [root], name === "body" ? 1 : 0)]
+      .filter(([prop]) => prop === "background" || prop === "background-color")
+      .map(([, value]) => opaqueHex(value))
+      .pop();
+    // A rule beats `bgcolor`, and body's color the one on `html`.
+    if (set) return set;
+    if (own) return own;
+  }
+  return null;
+}
+
+/** The email's own backdrop color: on <body>, else on the first full-width table. */
+export function detectHtmlBackground(html: string): string | null {
+  const fromBody = detectBodyBackground(html);
   if (fromBody) return fromBody;
-  const fullWidthTable = scanOpenTags(body, "table")
-    .map(([start, end]) => body.slice(start, end))
-    .find((t) => /\swidth\s*=\s*["']?100%|width\s*:\s*100%/i.test(t));
-  return pick(fullWidthTable);
+  const body = stripNonLayout(html);
+  // Each /<table\b[^>]*>/gi, by a linear scan.
+  return tagBackground(
+    scanOpenTags(body, "table")
+      .map(([start, end]) => body.slice(start, end))
+      .find((t) => /\swidth\s*=\s*["']?100%|width\s*:\s*100%/i.test(t)),
+  );
 }
 
 /**

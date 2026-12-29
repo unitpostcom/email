@@ -15,6 +15,7 @@ import {
   stringify,
   toNumber,
   typeName,
+  isCalendarDay,
 } from "./values";
 
 export type ValueType = "any" | "text" | "number" | "boolean" | "date" | "list" | "object";
@@ -173,21 +174,7 @@ export function toDate(v: unknown, ctx: Pick<FilterContext, "now">): Date | null
   return null;
 }
 
-/**
- * A calendar day rather than an instant (D-11, dates audit 2026-12-19): a
- * bare ISO day ("2026-09-26"), or a Date contact field's day as it is stored
- * ("2026-09-26T00:00:00.000Z": a Date field keeps a day at midnight UTC,
- * which wait-until reads the same way). A day has no zone, so it prints as
- * that day in every zone; in New York, midnight UTC would print the day
- * before. An instant, even one at midnight written another way ("…T00:00:00Z",
- * "+00:00"), keeps its zone.
- */
-const CALENDAR_DAY_TEXT = /^\d{4}-\d{2}-\d{2}(?:T00:00:00\.000Z)?$/;
-function isCalendarDay(v: unknown): boolean {
-  return typeof v === "string" && CALENDAR_DAY_TEXT.test(v.trim());
-}
-
-const DATE_PRESETS: Record<string, Intl.DateTimeFormatOptions> = {
+export const DATE_PRESETS: Record<string, Intl.DateTimeFormatOptions> = {
   short: { dateStyle: "short" },
   medium: { dateStyle: "medium" },
   long: { dateStyle: "long" },
@@ -706,40 +693,40 @@ const FILTER_LIST: FilterSpec[] = [
     "lower case.",
     (s) => s.toLowerCase(),
     "{{ email | downcase }}",
-    { email: "Ana@X.com" },
-    "ana@x.com",
+    { email: "Eve@X.com" },
+    "eve@x.com",
   ),
   simpleText(
     "capitalize",
     "First letter upper case, the rest unchanged.",
     (s) => s.charAt(0).toUpperCase() + s.slice(1),
     "{{ first_name | capitalize }}",
-    { first_name: "ana" },
-    "Ana",
+    { first_name: "eve" },
+    "Eve",
   ),
   simpleText(
     "strip",
     "Remove spaces at both ends.",
     (s) => s.trim(),
     "{{ name | strip }}",
-    { name: "  Ana " },
-    "Ana",
+    { name: "  Eve " },
+    "Eve",
   ),
   simpleText(
     "lstrip",
     "Remove spaces at the start.",
     (s) => s.replace(/^\s+/, ""),
     "{{ name | lstrip }}",
-    { name: "  Ana" },
-    "Ana",
+    { name: "  Eve" },
+    "Eve",
   ),
   simpleText(
     "rstrip",
     "Remove spaces at the end.",
     (s) => s.trimEnd(),
     "{{ name | rstrip }}",
-    { name: "Ana  " },
-    "Ana",
+    { name: "Eve  " },
+    "Eve",
   ),
   simpleText(
     "strip_html",
@@ -840,8 +827,8 @@ const FILTER_LIST: FilterSpec[] = [
     "Add text at the end.",
     (s, a) => s + a,
     '{{ name | append: "!" }}',
-    { name: "Ana" },
-    "Ana!",
+    { name: "Eve" },
+    "Eve!",
   ),
   textArg(
     "prepend",

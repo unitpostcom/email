@@ -20,6 +20,7 @@ import { parseDocument, type EmailDocument } from "./schema";
 import { renderTemplateForSend } from "./template-send";
 import { renderToText } from "./text";
 import { upgradeToLogic } from "./upgrade";
+import { cpuNow } from "./testing/cpu-now";
 
 // In-app preview marks (annotate.ts, ADR-0275): what a preview shows, and the
 // line it never crosses. A send renders without them, byte for byte, and the
@@ -105,6 +106,32 @@ function preview(d: EmailDocument, data: Record<string, unknown>, annotate: bool
   });
 }
 
+// 2026-12-22: a card showed `{% if launch.medal %}` inside each line, which
+// moved the words onto extra lines the email doesn't have.
+test("asLaidOut: a card's marks add no words and no height to the email", () => {
+  const words = (html: string) =>
+    html
+      .replace(/<div class="up-logic-tab"[\s\S]*?<\/div>/g, "")
+      .replace(/<[^>]*>/g, "")
+      .replace(/\s+/g, " ");
+  for (const data of [DATA, { ...DATA, vip: false, items: [], tags: [] }]) {
+    const card = (annotate: boolean | { asLaidOut: true }) =>
+      renderDocumentMessage({
+        doc: kitchenSink(),
+        data,
+        html: { showPoweredBy: false },
+        logic: { onMissing: "keep", now: NOW },
+        annotate,
+      }).html!;
+    const marked = card({ asLaidOut: true });
+    assert.equal(words(marked), words(card(false)));
+    assert.match(marked, /class="up-var"/);
+    assert.match(marked, /class="up-logic" data-kind="condition" data-state="taken"/);
+    assert.ok(!marked.includes('data-state="skipped"') && !marked.includes("up-tag"));
+  }
+  assert.match(preview(kitchenSink(), DATA, true).html!, /class="up-tag"/);
+});
+
 test("values are marked by kind and state; missing ones keep their tag in a chip", () => {
   const { html = "" } = preview(kitchenSink(), { ...DATA, first_name: undefined }, true);
   // A fallback, the person's own value under contact.*, a company detail.
@@ -157,7 +184,7 @@ test("Condition and Loop blocks are framed with their branch and item count", ()
     /<div class="up-logic" data-kind="condition" data-state="taken" data-branch="0" data-branches="2"><div class="up-logic-tab" title="If vip">/,
   );
   assert.match(html, /<div class="up-logic" data-kind="loop" data-state="taken" data-count="2">/);
-  assert.match(html, /For each item in<\/span> <span class="up-logic-expr">items<\/span>/);
+  assert.match(html, /For every item in<\/span> <span class="up-logic-expr">items<\/span>/);
   const empty = preview(kitchenSink(), { ...DATA, vip: false, items: [] }, true).html ?? "";
   assert.match(
     empty,
@@ -318,10 +345,10 @@ test("annotateHtml is linear: long runs of < and of unclosed marks finish at onc
     `<a title="${"\uFDD3x".repeat(50_000)}`,
     `<style>${"\uFDD0".repeat(50_000)}`,
   ]) {
-    const started = performance.now();
+    const started = cpuNow();
     annotateHtml(input);
     stripAnnotations(input);
-    assert.ok(performance.now() - started < 1000, `took ${performance.now() - started} ms`);
+    assert.ok(cpuNow() - started < 1000, `took ${cpuNow() - started} ms`);
   }
 });
 

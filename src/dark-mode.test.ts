@@ -37,7 +37,7 @@ describe("dark mode", () => {
     assert.match(html, /<meta name="color-scheme" content="light dark" \/>/);
     assert.match(
       html,
-      /@media \(prefers-color-scheme:dark\)\{\.ee-bg\{background-color:#0f0f11 !important;\}\.ee-body\{background-color:#1c1c1f !important;\}\.ee-dm-text\{color:#ececee !important;\}\.ee-dm-link\{color:#[0-9a-f]{6} !important;\}\.ee-dm-hide\{display:none !important;\}\.ee-dm-show\{display:inline !important;\}\}/,
+      /@media \(prefers-color-scheme:dark\)\{\.ee-bg\{background-color:#0f0f11 !important;\}\.ee-body\{background-color:#1c1c1f !important;\}\.ee-dm-text\{color:#ececee !important;\}\.ee-dm-link\{color:#[0-9a-f]{6} !important;\}\.ee-dm-hide\{display:none !important;\}\.ee-dm-show\{display:inline !important;\}\.ee-dm-btn\{background-color:#ececee !important;\}\.ee-dm-btn-label\{color:#1c1c1f !important;\}\}/,
     );
     assert.match(html, /\[data-ogsc\] \.ee-dm-text\{/, "Outlook.com hook");
     assert.match(html, /<body class="ee-bg" style=/);
@@ -273,8 +273,9 @@ describe("dark mode", () => {
     );
   });
 
-  test("text on a section with its own background, and buttons, keep their colours", () => {
-    const html = renderToHtml(doc(), {}, { showPoweredBy: false });
+  test("text on a section with its own background, and a button in its own color, keep their colours", () => {
+    const own = parseTsx(TSX.replace("<Button ", '<Button background-color="#276ef1" '));
+    const html = renderToHtml({ ...doc(), blocks: own.blocks }, {}, { showPoweredBy: false });
     assert.match(
       html,
       /<p style="[^"]*">Offer ends Friday\.<\/p>/,
@@ -605,6 +606,30 @@ describe("design lint: dark-contrast", () => {
     assert.ok((darkContrast({ linkColor: "#2563eb" }).text ?? 0) >= 4.5);
   });
 
+  test("text in its own dark color on the card is flagged; the theme's, or on its own background, isn't", () => {
+    const hints = (tsx: string, darkMode: "auto" | "off" = "auto") =>
+      lintEmailDesign(
+        EmailDocumentSchema.parse({
+          ...parseTsx(tsx),
+          category: "transactional",
+          previewText: "Hi",
+          theme: { ...EmailDocumentSchema.parse({}).theme, darkMode },
+        }),
+      ).filter((h) => h.rule === "dark-contrast");
+    const own = `<Text color="#444444">First line</Text><Section><Text color="#333333">Second</Text></Section>`;
+    const [h, ...rest] = hints(own);
+    assert.equal(rest.length, 0, "one hint for all of them");
+    assert.equal(h!.severity, "fix");
+    assert.match(h!.message, /"First line" and 1 more can't be read/);
+    assert.deepEqual(hints(own, "off"), []);
+    assert.deepEqual(hints(`<Text>Theme color</Text>`), []);
+    assert.deepEqual(hints(`<Text color="#d4d4d8">Light enough</Text>`), []);
+    assert.deepEqual(
+      hints(`<Section background-color="#ffffff"><Text color="#444444">On white</Text></Section>`),
+      [],
+    );
+  });
+
   test("a conditional background is flagged for a look; an unconditional one isn't", () => {
     const hints = (className: string, darkMode: "auto" | "off" = "auto") =>
       lintEmailDesign(
@@ -682,5 +707,49 @@ describe("dark mode — ink icons on the card", () => {
       },
     });
     assert.doesNotMatch(renderToHtml(light), /rocket-white/);
+  });
+});
+
+describe("dark mode: our default button on the card", () => {
+  const button = (attrs = "", theme: Partial<Theme> = { darkMode: "auto" }, wrap = "") =>
+    renderToHtml(
+      EmailDocumentSchema.parse({
+        ...parseTsx(
+          wrap
+            ? `<Section background-color="${wrap}"><Button href="https://acme.com"${attrs}>Go</Button></Section>`
+            : `<Button href="https://acme.com"${attrs}>Go</Button>`,
+        ),
+        theme: { ...EmailDocumentSchema.parse({}).theme, ...theme },
+      }),
+      {},
+      { showPoweredBy: false },
+    );
+
+  test("the near-black default turns light, with a dark label", () => {
+    const html = button();
+    assert.match(html, /<td class="ee-dm-btn" style="background-color:#18181b;/);
+    assert.match(html, /<a [^>]*class="ee-dm-btn-label" style="[^"]*color:#ffffff;/);
+    const p = darkPalette(optedIn);
+    assert.ok(
+      html.includes(
+        `.ee-dm-btn{background-color:${p.textColor} !important;}.ee-dm-btn-label{color:${p.bodyColor} !important;}`,
+      ),
+    );
+    assert.ok(html.includes(`[data-ogsb] .ee-dm-btn{background-color:${p.textColor} !important;}`));
+    assert.ok((contrastRatio(p.textColor, p.bodyColor) ?? 0) >= 7);
+  });
+
+  test("nothing changes without dark mode, or for a button in its own look", () => {
+    const own = [
+      button("", {}),
+      button(' background-color="#276ef1"'),
+      button(' text-color="#fde047"'),
+      button("", { darkMode: "auto" }, "#fef3c7"),
+      button("", {
+        darkMode: "auto",
+        darkColors: { bodyColor: "#f4f4f5", textColor: "#18181b" },
+      } as Partial<Theme>),
+    ];
+    for (const html of own) assert.doesNotMatch(html, /ee-dm-btn/);
   });
 });

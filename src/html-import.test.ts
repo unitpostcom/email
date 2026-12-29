@@ -10,6 +10,7 @@ import {
   widenThemeToFit,
 } from "./html-import.ts";
 import { renderToHtml } from "./render.ts";
+import { sanitizeEmailHtml } from "./sanitize.ts";
 import { EmailDocumentSchema } from "./schema.ts";
 import { BRAND_THEME } from "./samples.ts";
 
@@ -105,11 +106,26 @@ describe("detectHtmlBackground", () => {
     assert.equal(detectHtmlBackground(`<body style="background:rgba(0,0,0,0.5)">`), null);
   });
 
-  it("only trusts hex / rgb values (the result is written into style attributes)", () => {
+  it("reads a name or hsl() too, and always answers a hex", () => {
     assert.equal(
       detectHtmlBackground(`<body style="background:url(x);background-color:red">`),
-      null,
+      "#ff0000",
     );
+    assert.equal(detectHtmlBackground(`<body bgcolor="navy">`), "#000080");
+    assert.equal(detectHtmlBackground(`<body style="background: hsl(222, 47%, 11%)">`), "#0f1729");
+  });
+
+  it("trusts nothing else (the result is written into style attributes)", () => {
+    for (const style of [
+      "background:url(x)",
+      "background:linear-gradient(#111,#333)",
+      "background:transparent",
+      "background:inherit",
+      "background:var(--x)",
+      "background:rgba(0,0,0,.4)",
+      "background:expression(alert(1))",
+    ])
+      assert.equal(detectHtmlBackground(`<body style="${style}">`), null, style);
     assert.equal(detectHtmlBackground(`<body bgcolor="#zzz">`), null);
     assert.equal(detectHtmlBackground(`<body style="background:rgb(300,0,0)">`), null);
   });
@@ -297,4 +313,17 @@ describe("widenThemeToFit", () => {
     assert.equal(t.contentWidth, 700);
     assert.equal(widenThemeToFit(designed, 5000).contentWidth, 1200);
   });
+});
+
+it("a saved whole email keeps its <body> font and text color, and the fit it was imported with", () => {
+  const raw =
+    '<html><body style="margin:0;background:#fbf7ef;font-family:Georgia,serif;color:#3a2e1f"><table width="600"><tr><td><p>Hi</p></td></tr></table></body></html>';
+  const saved = sanitizeEmailHtml(raw, { templateTags: true }).html;
+  assert.equal(
+    saved,
+    '<div style="font-family:Georgia,serif;color:#3a2e1f" class="ee-body-style"><table width="600"><tr><td><p>Hi</p></td></tr></table></div>',
+  );
+  // The width read back from what is stored is the one read at import: no gutter for our own div.
+  assert.equal(importedHtmlThemeOverrides(raw)!.contentWidth, 600);
+  assert.equal(importedHtmlThemeOverrides(saved)!.contentWidth, 600);
 });

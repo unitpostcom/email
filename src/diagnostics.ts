@@ -8,6 +8,7 @@
 //     "isn't applying" and learns why + which class.
 //   • Raw HTML blocks that the sanitizer strips/neutralizes (unsafe tags,
 //     event handlers, javascript: URLs) — `sanitizeEmailHtml().report`.
+//   • Buttons whose label nobody can read (`hardToReadButtons`).
 //
 // Note: marketing emails do NOT warn about a missing {{unsubscribe_url}} — the
 // compliance footer (with a working unsubscribe) is ENFORCED and auto-appended
@@ -24,8 +25,10 @@ import type { Block, ColumnBlock, EmailDocument, SectionChild, Theme } from "./s
 import { compileClasses } from "./tw-compile";
 import { sanitizeEmailHtml, summarizeReport } from "./sanitize";
 import { isLogicBlock, logicChildren } from "./logic-blocks";
+import { encodeTagQuotes } from "./tag-attributes";
+import { hardToReadButtons } from "./design-lint";
 
-export type DocumentWarningKind = "unknown-classes" | "unsafe-html";
+export type DocumentWarningKind = "unknown-classes" | "unsafe-html" | "button-contrast";
 
 export type DocumentWarning = {
   kind: DocumentWarningKind;
@@ -93,9 +96,10 @@ function inspectNode(
   }
 
   if (node.type === "html" && typeof node.html === "string" && node.html.trim()) {
-    const { report, changed } = sanitizeEmailHtml(node.html);
-    if (changed) {
-      const summary = summarizeReport(report);
+    const { html, report, changed } = sanitizeEmailHtml(node.html, { templateTags: true });
+    const summary = summarizeReport(report);
+    // A tag's quotes written as entities are a change, but nothing is removed.
+    if (summary || (changed && html !== encodeTagQuotes(node.html))) {
       out.push({
         kind: "unsafe-html",
         severity: "warning",
@@ -155,6 +159,16 @@ export function collectDocumentWarnings(doc: EmailDocument): DocumentWarning[] {
   }
 
   doc.blocks.forEach((b) => walk(b, doc.theme, out));
+
+  for (const button of hardToReadButtons(doc))
+    out.push({
+      kind: "button-contrast",
+      severity: "warning",
+      title: "Button is hard to read",
+      detail: `"${button.text.slice(0, 40)}": its text is too close to the button's color. Change one of them.`,
+      blockId: button.id,
+      blockLabel: "Button",
+    });
 
   return out;
 }

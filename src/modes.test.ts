@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 
 import { parseTsx, parseTsxDocument, printTsx, htmlToBlocks, TsxParseError } from "./codec";
+import { checkDocumentLogic, renderDocumentMessage } from "./dynamic";
 import { convertTemplateDocument, templateEditor } from "./modes";
 import { renderToHtml } from "./render";
 import { SAMPLE_TEMPLATES } from "./samples";
 import { sanitizeEmailHtml } from "./sanitize";
-import { EmailDocumentSchema, type EmailDocument } from "./schema";
+import { EmailDocumentSchema, type Block, type EmailDocument } from "./schema";
 import { fromJsx } from "./react";
 import { createElement } from "react";
 import { Email, Heading, Section, Text } from "./react";
@@ -385,4 +387,582 @@ test("read-back TSX re-renders identically", () => {
     strip(renderToHtml(again, {}, { showPoweredBy: false })),
     strip(renderToHtml(doc, {}, { showPoweredBy: false })),
   );
+});
+
+// Review 2026-12-23: Code to Simple left `{% for %}` and `{% endfor %}` on lines
+// of their own, which never closed, so the template couldn't be published.
+test("Code to Simple turns a list's {% for %} into a Loop, as Code to Design does", () => {
+  const code = EmailDocumentSchema.parse({
+    version: 5,
+    language: "v2",
+    category: "transactional",
+    blocks: [
+      {
+        id: "h",
+        type: "html",
+        html: "<p>Your order</p><ul>{% for i in items %}<li>{{ i.title }}</li>{% endfor %}</ul>",
+      },
+    ],
+  });
+  const { doc } = convertTemplateDocument(code, "simple");
+  assert.deepEqual(checkDocumentLogic(doc).problems, []);
+  const loop = doc.blocks.find((b) => b.type === "loop");
+  assert.equal(loop?.type === "loop" && loop.each, "items");
+  const out = renderDocumentMessage({
+    doc,
+    data: { items: [{ title: "Cap" }, { title: "Tee" }] },
+    html: {},
+    text: false,
+  });
+  assert.match(out.html ?? "", /Cap[\s\S]*Tee/);
+  assert.doesNotMatch(out.html ?? "", /\{%/);
+});
+
+// Audit 2026-12-25: tags in an HTML, Markdown or Code block inside a Condition
+// or a Loop stayed on lines of their own there, so the Simple email couldn't be
+// published. At the top level they were lifted after the blank lines went in,
+// which doubled them.
+test("tags on lines of their own become blocks at any depth, one blank line apart", () => {
+  const list = "{% for i in items %}\n<p>{{ i.title }}</p>\n{% endfor %}";
+  const sources: [string, object][] = [
+    ["html", { type: "html", id: "x", html: list }],
+    [
+      "table",
+      {
+        type: "html",
+        id: "x",
+        html: "<table>\n{% for i in items %}\n<tr><td>{{ i.title }}</td></tr>\n{% endfor %}\n</table>",
+      },
+    ],
+    [
+      "markdown",
+      {
+        type: "markdown",
+        id: "x",
+        markdown: "{% for i in items %}\n\n{{ i.title }}\n\n{% endfor %}",
+      },
+    ],
+    ["code", { type: "code", id: "x", code: "{% for i in items %}\n{{ i.title }}\n{% endfor %}" }],
+  ];
+  const text = (id: string) => ({ type: "text", id, text: id.toUpperCase() });
+  const within = (block: object) => ({
+    type: "condition",
+    id: "c",
+    branches: [{ if: "vip", children: [block] }, { children: [text("no")] }],
+  });
+  const data = { vip: true, items: [{ title: "Cap" }, { title: "Tee" }] };
+  for (const [name, source] of sources)
+    for (const block of [
+      source,
+      within(source),
+      { type: "section", id: "s", children: [within(source)] },
+    ]) {
+      const design = EmailDocumentSchema.parse({
+        version: 5,
+        language: "v2",
+        category: "transactional",
+        blocks: [text("a"), block, text("z")],
+      });
+      const { doc } = convertTemplateDocument(design, "simple");
+      assert.deepEqual(checkDocumentLogic(doc).problems, [], name);
+      const lines = (from: EmailDocument, vip = true) =>
+        [
+          ...renderDocumentMessage({
+            doc: from,
+            data: { ...data, vip },
+            html: { showPoweredBy: false },
+          }).html!.matchAll(/<div>(.*?)<\/div>/g),
+        ].map((m) => m[1]!.replace(/<[^>]+>/g, ""));
+      assert.deepEqual(lines(doc), ["A", "", "Cap", "", "Tee", "", "Z"], name);
+      if (block !== source) assert.deepEqual(lines(doc, false), ["A", "", "NO", "", "Z"], name);
+      const back = convertTemplateDocument(
+        convertTemplateDocument(doc, "design").doc,
+        "simple",
+      ).doc;
+      const read = ({ blocks }: EmailDocument) =>
+        JSON.stringify(blocks).replace(/"id":"[^"]*"/g, "");
+      assert.equal(read(back), read(doc), name);
+    }
+});
+
+test("Design to Simple and back keeps a Loop and the Condition after it", () => {
+  const design = EmailDocumentSchema.parse({
+    version: 5,
+    language: "v2",
+    category: "transactional",
+    blocks: [
+      {
+        type: "loop",
+        id: "l",
+        each: "items",
+        as: "item",
+        max: 2,
+        children: [{ type: "text", id: "t", text: "{{ item.title }}" }],
+      },
+      {
+        type: "condition",
+        id: "c",
+        branches: [
+          {
+            if: "items.size > 2",
+            children: [{ type: "link", id: "k", text: "See all", href: "https://s.test/all" }],
+          },
+        ],
+      },
+    ],
+  });
+  const simple = convertTemplateDocument(design, "simple").doc;
+  assert.deepEqual(checkDocumentLogic(simple).problems, []);
+  const back = convertTemplateDocument(simple, "design").doc;
+  for (const doc of [simple, back]) {
+    const out = (n: number) =>
+      renderDocumentMessage({
+        doc,
+        data: { items: ["Cap", "Tee", "Mug"].slice(0, n).map((title) => ({ title })) },
+        html: {},
+      }).html ?? "";
+    assert.match(out(3), /Cap[\s\S]*Tee[\s\S]*href="https:\/\/s\.test\/all"[^>]*>See all/);
+    assert.doesNotMatch(out(3), /Mug/);
+    assert.match(out(2), /Cap[\s\S]*Tee/);
+    assert.doesNotMatch(out(2), /See all/);
+  }
+});
+
+// Audit 2026-12-25: HTML reads `{% endfor %} {% if … %}` as one piece of text,
+// so a Loop with a Condition right after it came back from Code as loose tags
+// and the email couldn't be sent.
+describe("two tags on one line of HTML", () => {
+  const parse = (blocks: unknown[]) =>
+    EmailDocumentSchema.parse({ version: 5, language: "v2", category: "transactional", blocks });
+  const words = (doc: EmailDocument, data: Record<string, unknown>) => {
+    const out = renderDocumentMessage({ doc, data, html: { showPoweredBy: false } });
+    assert.equal(out.outcome, "rendered", JSON.stringify(out.error));
+    return out.text!.split(/\s*\n\s*/).filter(Boolean);
+  };
+  const list = (n: number) => ({
+    items: ["Cap", "Tee", "Mug"].slice(0, n).map((title) => ({ title })),
+    url: "https://s.test/all",
+  });
+
+  test("a Loop and the Condition after it come back from Code as blocks", () => {
+    const text = (id: string, say: string) => ({ type: "text", id, text: say });
+    const design = parse([
+      text("a", "Your order"),
+      {
+        type: "loop",
+        id: "l",
+        each: "items",
+        as: "item",
+        max: 2,
+        children: [
+          {
+            type: "row",
+            id: "r",
+            columns: [{ type: "column", id: "c", children: [text("t", "{{ item.title }}")] }],
+          },
+        ],
+      },
+      {
+        type: "condition",
+        id: "c1",
+        branches: [
+          {
+            if: "items.size > 2",
+            children: [{ type: "link", id: "k", text: "See all", href: "{{ url }}" }],
+          },
+          { children: [text("o", "That's all.")] },
+        ],
+      },
+      text("z", "Thanks"),
+    ]);
+    const code = convertTemplateDocument(design, "code").doc;
+    for (const to of ["design", "simple"] as const) {
+      const back = convertTemplateDocument(code, to).doc;
+      assert.deepEqual(checkDocumentLogic(back).problems, []);
+      const shape = back.blocks.map((b) => b.type).filter((t) => t !== "text");
+      assert.deepEqual(shape, ["loop", "condition"], to);
+      for (const n of [3, 2, 0]) assert.deepEqual(words(back, list(n)), words(design, list(n)));
+    }
+  });
+
+  test("words between tags stay, and tags that close on their line stay text", () => {
+    const html = (body: string) =>
+      convertTemplateDocument(parse([{ type: "html", id: "h", html: body }]), "design").doc;
+    const around = html(
+      "<h1>Hi</h1>{% if vip %} Thank you {% else %} Join us {% endif %} {% for i in items %} One {{ i.title }} {% endfor %} Bye",
+    );
+    assert.deepEqual(
+      around.blocks.map((b) => (b.type === "text" ? b.text : b.type)),
+      [
+        "heading",
+        "{% if vip %} Thank you {% else %} Join us {% endif %} {% for i in items %} One {{ i.title }} {% endfor %} Bye",
+      ],
+    );
+    const across = html(
+      "<h1>Hi</h1>{% if vip %} Thank you <hr> {% else %} Join us <hr>{% endif %} Bye",
+    );
+    assert.deepEqual(checkDocumentLogic(across).problems, []);
+    assert.deepEqual(words(across, { vip: true }), ["Hi", "Thank you", "———", "Bye"]);
+    assert.deepEqual(words(across, { vip: false }), ["Hi", "Join us", "———", "Bye"]);
+  });
+
+  test("a line whose tags can't be blocks is left as it was", () => {
+    const doc = convertTemplateDocument(
+      parse([{ type: "html", id: "h", html: "<h1>Hi</h1>{% endfor %} {% if a %}<hr>" }]),
+      "design",
+    ).doc;
+    const lines = doc.blocks.flatMap((b) => (b.type === "text" ? [b.text] : []));
+    assert.deepEqual(lines, ["{% endfor %} {% if a %}"]);
+  });
+});
+
+// Found on dev, 2026-12-26: Design -> Simple dropped every Condition and Loop
+// with its text, and the report didn't say so.
+describe("Design to Simple keeps template logic", () => {
+  const { doc: parsed } = parseTsxDocument(`<Email category="transactional">
+<Section padding-x={24}>
+  <Text>Thanks</Text>
+  <Condition><Branch if="vip == true"><Text>VIP: 30% off</Text></Branch><Branch><Text>Welcome</Text></Branch></Condition>
+</Section>
+<Loop each="items" as="item"><Row><Column><Text>{{ item.name }}</Text></Column><Column><Text>{{ item.price }}</Text></Column></Row></Loop>
+<Condition if="note != blank"><Spacer height={20} /></Condition>
+</Email>`);
+  const { doc, warnings } = convertTemplateDocument(
+    EmailDocumentSchema.parse({ ...parsed, language: "v2" }),
+    "simple",
+  );
+  const text = (data: Record<string, unknown>) => {
+    const sent = renderDocumentMessage({ doc, subject: "S", data });
+    assert.equal(sent.outcome, "rendered");
+    return sent.text ?? "";
+  };
+  const items = [
+    { name: "Mug", price: "$8" },
+    { name: "Tea", price: "$5" },
+  ];
+
+  test("each reader gets their own branch, and every item", () => {
+    const vip = text({ vip: true, items });
+    assert.match(vip, /Thanks[\s\S]*VIP: 30% off[\s\S]*Mug[\s\S]*\$8[\s\S]*Tea[\s\S]*\$5/);
+    assert.doesNotMatch(vip, /Welcome/);
+    assert.match(text({ vip: false, items: [] }), /Welcome/);
+  });
+
+  test("a Condition with nothing to read goes, and the result is a clean Simple email", () => {
+    assert.equal(doc.blocks.filter((b) => b.type === "condition").length, 1);
+    assert.deepEqual(convertTemplateDocument(doc, "simple").warnings, []);
+    assert.ok(warnings.some((w) => w.includes("column row")));
+  });
+});
+
+// Found on dev, 2026-12-26: a receipt's loop followed by its discount line, or a
+// Condition at the end of a column, came back from Code with a tag never closed.
+test("Design to Code and on to Design or Simple keeps logic that sits side by side", () => {
+  const { doc } = parseTsxDocument(`<Email category="transactional">
+<Loop each="items" as="item"><Row><Column><Text>{{ item.name }}</Text><Condition if="item.sale == true"><Text>Sale</Text></Condition></Column><Column><Text>{{ item.price }}</Text></Column></Row></Loop>
+<Condition if="discount != blank"><Text>Discount {{ discount }}</Text></Condition>
+</Email>`);
+  const code = convertTemplateDocument(
+    EmailDocumentSchema.parse({ ...doc, language: "v2" }),
+    "code",
+  ).doc;
+  const items = [
+    { name: "Mug", price: "$8", sale: true },
+    { name: "Tea", price: "$5", sale: false },
+  ];
+  for (const to of ["design", "simple"] as const) {
+    const back = convertTemplateDocument(code, to).doc;
+    const sent = renderDocumentMessage({
+      doc: back,
+      subject: "S",
+      data: { items, discount: "$1" },
+    });
+    assert.equal(sent.outcome, "rendered", to);
+    assert.match(sent.text ?? "", /^Mug\s+Sale\s+\$8\s+Tea\s+\$5\s+Discount \$1$/, to);
+    const none = renderDocumentMessage({ doc: back, subject: "S", data: { items: [items[1]] } });
+    assert.match(none.text ?? "", /^Tea\s+\$5$/, to);
+  }
+});
+
+// Second reader and verifier of the audit fixes, 2026-12-26: what shares a line
+// with a tag once HTML has become lines.
+describe("tags that share a line with other content", () => {
+  const convert = (blocks: unknown[], to: "design" | "simple") =>
+    convertTemplateDocument(
+      EmailDocumentSchema.parse({ language: "v2", category: "transactional", blocks }),
+      to,
+    ).doc;
+  const sent = (doc: ReturnType<typeof convert>, data: Record<string, unknown>) => {
+    const out = renderDocumentMessage({ doc, subject: "S", data });
+    assert.equal(out.outcome, "rendered");
+    return (out.text ?? "").split(/\s*\n\s*/).filter(Boolean);
+  };
+  const html = (source: string) => [{ id: "h", type: "html", html: source }];
+  const items = [
+    { name: "Mug", price: "$8" },
+    { name: "Tea", price: "$5", free: true },
+  ];
+
+  for (const to of ["design", "simple"] as const) {
+    test(`to ${to}: an ordinary receipt table, bold names and all`, () => {
+      const doc = convert(
+        html(
+          "<p>Order</p><table>{% for i in items %}<tr><td><b>{{ i.name }}</b></td><td>{% if i.free %}Free{% else %}{{ i.price }}{% endif %}</td></tr>{% endfor %}</table><p>Bye</p>",
+        ),
+        to,
+      );
+      assert.equal(doc.blocks.filter((b) => b.type === "loop").length, 1);
+      assert.match(sent(doc, { items }).join(" "), /^Order Mug \$8 Tea Free Bye$/);
+      assert.deepEqual(sent(doc, { items: [] }), ["Order", "Bye"]);
+    });
+
+    test(`to ${to}: a closing tag, then a whole condition and text on its line`, () => {
+      const doc = convert(
+        html("{% if vip %}<p>VIP</p>{% endif %}{% if a %}A{% endif %} for you<p>End</p>"),
+        to,
+      );
+      assert.deepEqual(sent(doc, { vip: true, a: true }), ["VIP", "A for you", "End"]);
+      assert.deepEqual(sent(doc, {}), ["for you", "End"]);
+    });
+
+    test(`to ${to}: {% raw %}, {% comment %} and {% case %} lines stay whole`, () => {
+      const lines = {
+        "{% raw %}{% if x %}{% endif %}{% endraw %}": "{% if x %}{% endif %}",
+        "{% comment %}{% if x %}{% endcomment %}note": "note",
+        "{% case a %}{% when 1 %}One{% else %}Other{% endcase %}": "One",
+      };
+      for (const [line, shown] of Object.entries(lines)) {
+        const doc = convert(html(`{% if vip %}<p>VIP</p>{% endif %}<p>${line}</p><p>End</p>`), to);
+        assert.deepEqual(sent(doc, { vip: true, a: 1 }), ["VIP", shown, "End"], line);
+      }
+    });
+  }
+
+  test("a bold tag still opens its block, and hundreds inside each other don't throw", () => {
+    const bold = convert(html("<b>{% if vip %}</b><p>VIP</p>{% endif %}<p>End</p>"), "simple");
+    assert.deepEqual(sent(bold, { vip: true }), ["VIP", "End"]);
+    const deep = html(`${"{% if a %}".repeat(900)}<p>x</p>${"{% endif %}".repeat(900)}`);
+    assert.doesNotThrow(() => convert(deep, "simple"));
+  });
+
+  test("to simple: a Condition block's own HTML and Markdown keep their loops", () => {
+    const inside = (child: Record<string, unknown>) =>
+      convert(
+        [
+          {
+            id: "c",
+            type: "condition",
+            branches: [{ if: "vip", children: [{ id: "x", ...child }] }],
+          },
+        ],
+        "simple",
+      );
+    const list = inside({
+      type: "html",
+      html: "<ul>{% for i in items %}<li>{{ i.name }}</li>{% endfor %}</ul>",
+    });
+    assert.match(sent(list, { vip: true, items }).join(" "), /Mug.*Tea/);
+    const note = inside({
+      type: "markdown",
+      markdown: "{% if note %}\n\nNote {{ note }}\n\n{% endif %}",
+    });
+    assert.deepEqual(sent(note, { vip: true, note: "N" }), ["Note N"]);
+    assert.deepEqual(sent(note, { vip: true }), []);
+  });
+});
+
+// Lines typed close together in Simple came back from Design (or Code) with a
+// blank line between each (found 2026-12-27).
+test("a Simple email that only visited Design or Code comes back line for line", () => {
+  const line = (text: string) => ({ type: "text", id: randomUUID(), text, marginBottom: 0 });
+  const simple = EmailDocumentSchema.parse({
+    version: 5,
+    language: "v2",
+    compositionMode: "simple",
+    blocks: [
+      line("Hi Ann,"),
+      line("two tight lines"),
+      line(""),
+      line(""),
+      { type: "list", id: randomUUID(), items: [{ text: "a" }, { text: "b" }], marginBottom: 0 },
+      line("after the list"),
+      line(""),
+      line("Best,"),
+      line("Mike"),
+    ],
+  });
+  const lines = (doc: EmailDocument) =>
+    doc.blocks.map((b) => (b.type === "text" ? b.text : b.type));
+  const inDesign = convertTemplateDocument(simple, "design").doc;
+  // The Code tab shows the design as tsx and reads it back.
+  const inCode = parseTsxDocument(printTsx(inDesign), inDesign).doc;
+  for (const doc of [inDesign, inCode]) {
+    assert.deepEqual(lines(convertTemplateDocument(doc, "simple").doc), lines(simple));
+  }
+});
+
+test("a designed line's own space still becomes one blank line in Simple", () => {
+  const text = (words: string, marginBottom: number) => ({
+    type: "text",
+    id: randomUUID(),
+    text: words,
+    marginBottom,
+  });
+  const designed = EmailDocumentSchema.parse({
+    version: 5,
+    blocks: [
+      text("Spaced", 16),
+      text("Tight", 0),
+      text("Under it", 0),
+      { type: "button", id: randomUUID(), text: "Open", href: "https://example.com" },
+      text("Last", 0),
+    ],
+  });
+  const { doc } = convertTemplateDocument(designed, "simple");
+  assert.deepEqual(
+    doc.blocks.map((b) => (b.type === "text" ? b.text : b.type)),
+    ["Spaced", "", "Tight", "Under it", "", "Open", "", "Last"],
+  );
+});
+
+test("a Simple email with loops only visited Design or Code: line for line too", () => {
+  const line = (text: string) => ({ type: "text", id: randomUUID(), text, marginBottom: 0 });
+  const loop = (...children: object[]) => ({
+    type: "loop",
+    id: randomUUID(),
+    each: "order.items",
+    as: "item",
+    max: 3,
+    children,
+  });
+  const when = (...children: object[]) => ({
+    type: "condition",
+    id: randomUUID(),
+    branches: [{ if: "order.items.size > 3", children }],
+  });
+  const outline = (blocks: Block[]): unknown[] =>
+    blocks.map((b) =>
+      b.type === "text"
+        ? b.text
+        : b.type === "loop"
+          ? [b.max, ...outline(b.children as Block[])]
+          : b.type === "condition"
+            ? b.branches.map((x) => [x.if, ...outline(x.children as Block[])])
+            : b.type,
+    );
+  const emails: Record<string, object[]> = {
+    "items apart": [
+      line("Hi"),
+      loop(line(""), line("{{ item.name }}"), line("{{ item.price }}")),
+      when(line(""), line("See all")),
+      line(""),
+      line("Bye"),
+    ],
+    "items close together": [line("Hi"), loop(line("{{ item.name }}")), line("Bye")],
+    "the loop ends the email": [line("Hi"), line(""), loop(line("{{ item.name }}"), line(""))],
+    "nothing in them yet": [line("Hi"), loop(line("")), when(), line("Bye")],
+  };
+  for (const [name, blocks] of Object.entries(emails)) {
+    const simple = EmailDocumentSchema.parse({
+      version: 5,
+      language: "v2",
+      compositionMode: "simple",
+      blocks,
+    });
+    const inDesign = convertTemplateDocument(simple, "design").doc;
+    const inCode = parseTsxDocument(printTsx(inDesign), inDesign).doc;
+    for (const doc of [inDesign, inCode]) {
+      const back = convertTemplateDocument(doc, "simple").doc;
+      assert.deepEqual(outline(back.blocks), outline(simple.blocks), name);
+    }
+  }
+});
+
+test("between designed lines a Loop or a Condition holds its own blank line", () => {
+  const text = (words: string, marginBottom: number) => ({
+    type: "text",
+    id: randomUUID(),
+    text: words,
+    marginBottom,
+  });
+  const between = (block: object) => {
+    const blocks = [text("Hi", 16), { id: randomUUID(), ...block }, text("Bye", 16)];
+    const doc = EmailDocumentSchema.parse({ version: 5, language: "v2", blocks });
+    const inside = (children: Block[]) =>
+      children.map((c) => (c.type === "text" ? c.text : c.type));
+    return convertTemplateDocument(doc, "simple").doc.blocks.map((b) =>
+      b.type === "loop"
+        ? inside(b.children as Block[])
+        : b.type === "condition"
+          ? inside(b.branches[0]!.children as Block[])
+          : b.type === "text" && b.text,
+    );
+  };
+  // Close-set lines too: outside it, the blank line would double when nothing shows.
+  for (const space of [0, 16]) {
+    const children = [text("item", space)];
+    const loop = { type: "loop", each: "order.items", as: "item", children };
+    const when = { type: "condition", branches: [{ if: "vip", children }] };
+    assert.deepEqual(between(loop), ["Hi", ["", "item"], "", "Bye"]);
+    assert.deepEqual(between(when), ["Hi", ["", "item"], "", "Bye"]);
+  }
+  const apart = [text("", 0), text("item", 0)];
+  assert.deepEqual(between({ type: "loop", each: "order.items", as: "item", children: apart }), [
+    "Hi",
+    ["", "item"],
+    "",
+    "Bye",
+  ]);
+});
+
+// A List block holds only items. HTML with more in it than that stays HTML: a
+// condition around an item was dropped, so "members only" reached everyone
+// (release tests 2026-12-28).
+describe("Code to Design keeps what stands between list items", () => {
+  const code = (html: string) =>
+    EmailDocumentSchema.parse({
+      version: 5,
+      language: "v2",
+      category: "transactional",
+      blocks: [{ type: "html", id: randomUUID(), html, marginBottom: 0 }],
+    });
+  const words = (doc: EmailDocument, data: Record<string, unknown>) => {
+    const out = renderDocumentMessage({ doc, data, html: { showPoweredBy: false } });
+    assert.equal(out.outcome, "rendered", JSON.stringify(out.error));
+    return out.text!.replace(/\s+/g, " ").trim();
+  };
+
+  for (const [name, list] of [
+    ["a condition", "<ul><li>All</li>{% if vip %}<li>Members only</li>{% endif %}</ul>"],
+    ["a loop", "<ol>{% for x in items %}<li>{{ x }}</li>{% endfor %}</ol>"],
+    [
+      "a condition in a list in a list",
+      "<ul><li>All<ul>{% if vip %}<li>In</li>{% endif %}</ul></li></ul>",
+    ],
+    ["words outside an item", "<ul>First <li>One</li></ul>"],
+    ["items nobody closed", "<ul><li>One<li>Two</ul>"],
+  ] as const) {
+    test(name, () => {
+      const before = code(`<h1>Title</h1>${list}`);
+      const { doc, warnings } = convertTemplateDocument(before, "design");
+      assert.equal(templateEditor(doc), "design");
+      for (const vip of [true, false])
+        assert.equal(
+          words(doc, { vip, items: ["A", "B"] }),
+          words(before, { vip, items: ["A", "B"] }),
+        );
+      assert.match(warnings.join(" "), /Kept 1 part as raw HTML/);
+    });
+  }
+
+  test("a list with only items becomes a List block", () => {
+    const { doc } = convertTemplateDocument(
+      code("<h1>Title</h1><ul>\n<!-- a -->\n<li>One{% if vip %} more{% endif %}</li>\n</ul>"),
+      "design",
+    );
+    assert.deepEqual(
+      doc.blocks.map((b) => b.type),
+      ["heading", "list"],
+    );
+  });
 });

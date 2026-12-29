@@ -35,7 +35,7 @@ This guide is about the emails our customers send. The Unitpost app's own UI fol
 - Spacing has ONE source per gap. A band's padding-y is the space around its content: 28 for a content band, 32 for a light hero, 44 for a contrast or gradient hero, 16 around a card band (callout, offer, closing CTA card), 20–24 for the header row. Adjacent paddings add up (28 + 28 = 56 between sections), so never stack a <Spacer> or a margin on padded bands; a <Spacer> is only for space around a <Row> or a padding-y={0} band, which have no outer margin.
 - Inside a band, blocks space with margin-bottom: overline → heading 8, heading → body 12, paragraph → paragraph 16, body → button 24, rows 20 apart; inside a card 20–32 padding. The LAST block in a band or card has margin-bottom={0}, or its margin stacks on the padding. Every band keeps its 32px side padding: nothing sits directly in an edge-to-edge card.
 - Repeated items (an order's lines, a cart): A Loop repeats each item's padding and margins too, so put the Loop at the top level and make a line item one <Row> with padding-y of about 10 and padding-x 8 less than the bands' (its <Column> adds 8 on each side), with margin-bottom={0} on the last block in it (about 20px between lines); never a padded <Section> per item.
-- Rows (`<Row>`) only for genuinely parallel content: label/value lines, 2–3 stats, two product tiles, icon + text. Side-by-side text columns stack on phones; keep label/value and icon rows `stack-on-mobile={false}`.
+- Rows (`<Row>`) only for genuinely parallel content: label/value lines, 2–3 stats, two product tiles, icon + text. Side-by-side text columns stack on phones; keep label/value and icon rows `stack-on-mobile={false}`, with one Row per label/value line (all labels in one column slip out of step when a line wraps).
 
 ### Openers and composition
 
@@ -54,7 +54,7 @@ This guide is about the emails our customers send. The Unitpost app's own UI fol
 - One H1 per email, stating the point. Section titles are H2; never skip levels for looks.
 - Overline labels (12px, semibold, tracked, upper case, accent colour) name a section in two or three words: NEW, ORDER CONFIRMED, THIS WEEK ONLY.
 - Left-align anything longer than two lines. Centre only short transactional heroes, codes and single-line CTAs.
-- Fonts: the system stack (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`) is the default. A Brand Kit font goes first in the stack only when it is web-safe (Arial, Helvetica, Georgia, Verdana, Tahoma, Trebuchet MS, Times New Roman); otherwise use the system stack, or the Georgia serif stack for a serif brand. Gmail and every Outlook ignore web fonts, so the email must look intentional in the fallback. ([source](https://www.caniemail.com/features/css-at-font-face/))
+- Fonts: the system stack (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`) is the default. Brand Kit fonts go in `font-family` and `heading-font-family` on `<Email>`. A Google Font we load is written over an email-safe one: `'Inter', Arial, Helvetica, sans-serif`. For a font we don't load use the system stack, or Georgia's for a serif brand. Two fonts at most. Gmail and Outlook show the fallback, so the email must look intentional in it. ([source](https://www.caniemail.com/features/css-at-font-face/))
 
 ### Colour and contrast
 
@@ -100,12 +100,12 @@ This guide is about the emails our customers send. The Unitpost app's own UI fol
 - Specific beats generic: name the product, the plan, the amount, the date with its time zone; a deadline is a weekday, a date and why. Never lorem ipsum, never [brackets].
 - Never invent facts: features, numbers, prices, policies, dates, durations, materials, and anything the recipient did come only from the ask, the Brand Kit or a tool result. When a section needs news you weren't given, write it from what the Brand Kit says the product is, or leave the section out. An example line you can't avoid stays free of specifics (no percentages, schedules or materials) and your reply names it as one to replace. Never a made-up price, discount or policy. A newsletter, launch or event the ask gives no content for: ask for it once, offering to draft with examples; examples you then write are listed in your reply for the user to replace.
 - Variables sparingly: only what changes per recipient or per send and is supplied then — {{first_name}} from the contact, an order total, a code or a reset link the app passes. Write in what you already know (product, website, plans, the offer, an event's name). A template should read finished in the preview; more than about five custom variables means you left the user work. {{company_name}} fills itself only on campaigns and marketing sends.
-- Transactional or marketing decides consent and the footer: marketing email gets the managed unsubscribe / reason / postal-address footer at send, so never write any of it; transactional email has none and needs none. When an ask could be either (a bare welcome, a pricing or policy change, an announcement), ask; when one reading is the common one, decide and say so in one line.
+- Transactional or marketing decides consent and the footer: marketing email gets the managed unsubscribe / reason / postal-address footer at send, so don't write any of it unless the user asks for their own footer (a link to {{unsubscribe_url}} and their postal address); transactional email has none and needs none. When an ask could be either (a bare welcome, a pricing or policy change, an announcement), ask; when one reading is the common one, decide and say so in one line.
 - Copy that works has a person in it, exact numbers, one ask and a P.S.: a named sender ("automated, but replies come to me"), the real figure ("22,235 of 25,000 used"), one question to reply to, and the second action in a P.S. ([source](https://www.goodemailcopy.com/))
 - Offers show the maths and how to redeem: now and was (only for a real previous price), the pack against single units or "from $X", what the percentage applies to, and one line on how ("no code needed" or "enter X at checkout") next to the terms. Never "up to N% off" without saying what is at N.
 - Operational email (payment failed, incident, maintenance, price change, shutdown) follows one order: what happened, what it means for the reader, what to do or "no action needed", by when, who to ask. The subject carries the fact (amount, date, duration, time zone).
 - Action notices (payment failed, something paused, a limit hit) are built to scan: the affected thing in bold in line one; the facts as label/value lines with bold labels, never a code, id or error inside a sentence; what is at stake from their own data (top 3–5 items, a real number each); the deadline in bold with its consequence; one button plus at most one text link; left-aligned. ([source](docs/design/references/external/email-vercel-payment-failed.webp (Vercel, 2026)))
-- Sign as the team or a named person. Transactional email is neutral and factual; marketing can be warmer. Marketing email never carries a hand-written unsubscribe line or postal address: the managed footer adds them.
+- Sign as the team or a named person. Transactional email is neutral and factual; marketing can be warmer. Marketing email carries no hand-written unsubscribe line or postal address, because the managed footer adds them; the exception is a user who asks for their own footer.
 
 ### Mobile and weight
 
@@ -137,28 +137,28 @@ Change the shape from one section to the next. Every band below is palette-aware
 
 - `header-brand` (Brand header): Logo and brand name on the left, a small label pill on the right (issue, date, 'New').
 - `header-wordmark` (Wordmark header): The brand name set as a wordmark — the header for a brand with no logo image yet.
-- `header-centered` (Centred header): The logo or wordmark centred, with a small line under it: the issue, the month, 'Your monthly letter'.
+- `header-centered` (Centered header): The logo or wordmark centered, with a small line under it: the issue, the month, 'Your monthly letter'.
 - `header-strip` (Header strip): A thin strip above the logo with one to three facts: free delivery over an amount, the order-by date, the code.
 
 ### Hero
 
 - `hero-headline` (Headline hero): Overline, big headline, one or two lines and a pill button, left-aligned — the default opener for product and marketing email.
-- `hero-contrast` (Contrast hero): A full-width brand-coloured (or near-black) band with light text and a light button — launches, sales, big news.
-- `hero-gradient` (Gradient hero): The contrast hero on a brand gradient. Clients without gradient support (Outlook, Yahoo) show the solid band colour, so text stays readable.
-- `hero-status` (Status hero): A centred status chip, label, headline and line — order confirmed, payment received, booking set.
+- `hero-contrast` (Contrast hero): A full-width brand-colored (or near-black) band with light text and a light button — launches, sales, big news.
+- `hero-gradient` (Gradient hero): The contrast hero on a brand gradient. Clients without gradient support (Outlook, Yahoo) show the solid band color, so text stays readable.
+- `hero-status` (Status hero): A centered status chip, label, headline and line — order confirmed, payment received, booking set.
 - `hero-media` (Media hero): A wide image (a placeholder until you add yours), then headline, line and button — image-led launches.
-- `hero-banner` (Banner hero): Rounded campaign art across the email, then a centred headline, line and button: seasonal promos, welcomes, announcements with a mood.
-- `hero-panel` (Panel hero): A rounded panel in the brand colour fading into a neighbouring hue: a date pill, a big title, a line and art inside. The cover of a monthly update or digest.
+- `hero-banner` (Banner hero): Rounded campaign art across the email, then a centered headline, line and button: seasonal promos, welcomes, announcements with a mood.
+- `hero-panel` (Panel hero): A rounded panel in the brand color fading into a neighboring hue: a date pill, a big title, a line and art inside. The cover of a monthly update or digest.
 - `hero-panel-soft` (Soft panel hero): The panel hero as a pale two-tone wash of the brand with dark text and the brand button: gentle news, roundups, letters.
-- `hero-panel-photo` (Photo panel hero): The panel hero with a photo behind the words (live text over the picture, Outlook included). Pick a dark or quiet photo; the panel colour shows where images don't.
-- `hero-split-panel` (Split panel hero): A rounded colour panel inside the gutter with the title, line and button beside a picture; stacks on phones. The cover of a monthly roundup or a launch.
+- `hero-panel-photo` (Photo panel hero): The panel hero with a photo behind the words (live text over the picture, Outlook included). Pick a dark or quiet photo; the panel color shows where images don't.
+- `hero-split-panel` (Split panel hero): A rounded color panel inside the gutter with the title, line and button beside a picture; stacks on phones. The cover of a monthly roundup or a launch.
 - `hero-event` (Event poster hero): A near-black panel: key art first, then the date, time and place as a pill above the event title and the button. Invites, webinars, save-the-dates.
-- `hero-poster` (Poster hero): A big upper-case title on the brand colour in a pale frame with a fine inset rule. Needs no image: sales, loyalty, statements, re-engagement.
-- `hero-masthead` (Newsletter masthead): The publication's name set large over the issue line between two rules, with optional masthead art above: the fixed frame of a recurring newsletter.
-- `hero-masthead-serif` (Editorial masthead): The masthead in serif with an italic tagline: essays, long reads, curated letters.
-- `hero-spot` (Spot hero): One round picture centred over a big title, a subtitle in the brand colour and a hairline: monthly letters, welcomes, gentle news.
-- `hero-split` (Split hero): A brand-colour band edge to edge: the headline, line and button beside a rounded picture, stacking on phones. Webinars, reports, B2B news.
-- `hero-photo` (Photo hero): A photo bleeding to the card's edges over a band of the brand colour with the headline and button. Place it under a header.
+- `hero-poster` (Poster hero): A big upper-case title on the brand color in a pale frame with a fine inset rule. Needs no image: sales, loyalty, statements, re-engagement.
+- `hero-masthead` (Masthead): The publication's name set large over the issue line between two rules, with optional masthead art above: the fixed frame of a recurring newsletter.
+- `hero-masthead-serif` (Serif masthead): The masthead in serif with an italic tagline: essays, long reads, curated letters.
+- `hero-spot` (Spot hero): One round picture centered over a big title, a subtitle in the brand color and a hairline: monthly letters, welcomes, gentle news.
+- `hero-split` (Split hero): A brand-color band edge to edge: the headline, line and button beside a rounded picture, stacking on phones. Webinars, reports, B2B news.
+- `hero-photo` (Photo hero): A photo bleeding to the card's edges over a band of the brand color with the headline and button. Place it under a header.
 
 ### Content
 
@@ -198,7 +198,7 @@ Change the shape from one section to the next. Every band below is palette-aware
 - `footer-signoff` (Sign-off): A hairline, a 'just reply' help line and a team sign-off. No unsubscribe or address — the managed footer adds those to marketing email.
 - `footer-signature` (Signature): A closing line, then the sender's round photo, name and role: letters, founder notes, newsletters.
 - `footer-reader-loop` (Reader loop): A P.S., a one-click 'Was this useful? Yes · No' and a 'Forwarded this? Subscribe' line. Links only.
-- `footer-brand-signature` (Brand signature): The brand's name set large in a soft grey at the very end: a quiet signature before the footer.
+- `footer-brand-signature` (Brand signature): The brand's name set large in a soft gray at the very end: a quiet signature before the footer.
 
 ## Recipes
 

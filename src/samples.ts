@@ -33,8 +33,14 @@ function makeId(prefix: string, n: number): string {
 
 // BRAND / DEFAULT_LOGO_URL / BRAND_THEME live in sample-kit.ts (shared with the
 // v2 samples) and are re-exported here so existing imports keep working.
-import { BRAND, BRAND_THEME, DEFAULT_LOGO_URL, type SampleTemplate } from "./sample-kit";
-export { BRAND, BRAND_THEME, DEFAULT_LOGO_URL, type SampleTemplate };
+import {
+  BRAND,
+  BRAND_THEME,
+  DEFAULT_LOGO_URL,
+  isDefaultLogo,
+  type SampleTemplate,
+} from "./sample-kit";
+export { BRAND, BRAND_THEME, DEFAULT_LOGO_URL, isDefaultLogo, type SampleTemplate };
 import { TRANSACTIONAL_V2 } from "./samples-transactional-v2";
 import { MARKETING_V2 } from "./samples-marketing-v2";
 import { NEWSLETTER_REBUILDS, NEWSLETTERS_V2 } from "./samples-newsletters";
@@ -83,65 +89,45 @@ function brandButton(id: string, text: string, href: string): SampleBlocksInput[
   };
 }
 
-// A label/value detail table — the receipt/invoice/order-summary idiom. Rows
-// can't nest inside sections (schema: sections hold leaves + sections only), so
-// this is ONE row that carries the tinted-card styling itself: a left labels
-// column + a right values column with matching type metrics per line. The last
-// line is emphasized (the total). Mirrors the `content-key-value` layout so the
-// samples and the pre-built layout render identically.
-function keyValueRow(
+// A label/value detail table — the receipt/invoice/order-summary idiom, in a
+// tinted card. One Row per line, so a label or a value that wraps on a phone
+// keeps its partner beside it; the first and last Row round the card's corners.
+// The last line is emphasized (the total). Mirrors the `content-key-value`
+// layout so the samples and the pre-built layout render identically.
+function keyValueRows(
   prefix: string,
   n: number,
   lines: { label: string; value: string }[],
-): SampleBlocksInput[number] {
+): SampleBlocksInput {
   const last = lines.length - 1;
-  const labelCell = (line: { label: string }, i: number): B => ({
-    type: "text",
-    id: makeId(`${prefix}-kv${n}-l`, i),
-    fontSize: i === last ? 15 : 14,
-    fontWeight: i === last ? "700" : i === 0 ? "600" : "400",
-    color: i === last || i === 0 ? BRAND.ink : BRAND.muted,
-    text: line.label,
-    marginBottom: i === last ? 0 : 12,
-  });
-  const valueCell = (line: { value: string }, i: number): B => ({
-    type: "text",
-    id: makeId(`${prefix}-kv${n}-v`, i),
-    align: "right",
-    fontSize: i === last ? 15 : 14,
-    fontWeight: i === last ? "700" : i === 0 ? "600" : "400",
-    color: i === last || i === 0 ? BRAND.ink : BRAND.muted,
-    text: line.value,
-    marginBottom: i === last ? 0 : 12,
-  });
-  return {
-    type: "row",
-    id: makeId(`${prefix}-kv`, n),
-    backgroundColor: BRAND.tint,
-    border: { radius: 12 },
-    paddingX: 24,
-    paddingY: 20,
-    columnGap: 8,
-    // Same as `content-key-value`: never stack. A 520–560px iframe (thumbs)
-    // is under the renderer's 600px mobile query; stacking dumps every label
-    // into one block and every value into another, which is how receipts and
-    // shipping summaries fall apart in gallery/marketing previews.
-    stackOnMobile: false,
-    columns: [
-      {
-        type: "column",
-        id: makeId(`${prefix}-kv${n}-col`, 1),
-        width: 48,
-        children: lines.map(labelCell),
-      },
-      {
-        type: "column",
-        id: makeId(`${prefix}-kv${n}-col`, 2),
-        width: 52,
-        children: lines.map(valueCell),
-      },
-    ],
-  } as SampleBlocksInput[number];
+  return lines.map((line, i) => {
+    const cell = (side: "l" | "v"): B => ({
+      type: "text",
+      id: makeId(`${prefix}-kv${n}-${side}`, i),
+      ...(side === "v" ? { align: "right" } : {}),
+      fontSize: i === last ? 15 : 14,
+      fontWeight: i === last ? "700" : i === 0 ? "600" : "400",
+      color: i === last || i === 0 ? BRAND.ink : BRAND.muted,
+      text: side === "l" ? line.label : line.value,
+      marginBottom: i === last ? 0 : 12,
+    });
+    const corners =
+      last === 0 ? "12px" : i === 0 ? "12px 12px 0 0" : i === last ? "0 0 12px 12px" : null;
+    return {
+      type: "row",
+      id: makeId(`${prefix}-kv${n}`, i),
+      backgroundColor: BRAND.tint,
+      ...(corners ? { customCss: `border-radius: ${corners}` } : {}),
+      padding: { top: i === 0 ? 20 : 0, right: 24, bottom: i === last ? 20 : 0, left: 24 },
+      columnGap: 8,
+      // Same as `content-key-value`: a label and its value stay side by side.
+      stackOnMobile: false,
+      columns: [
+        { type: "column", id: makeId(`${prefix}-kv${n}-lc`, i), width: 48, children: [cell("l")] },
+        { type: "column", id: makeId(`${prefix}-kv${n}-vc`, i), width: 52, children: [cell("v")] },
+      ],
+    };
+  }) as SampleBlocksInput;
 }
 
 // A small caps eyebrow line — the muted, letter-spaced label above a headline.
@@ -445,7 +431,7 @@ const receipt: EmailDocument = EmailDocumentSchema.parse({
       text: "Hi {{first_name}}, we've received your payment. A copy of your receipt is below for your records.",
     },
     { type: "spacer", id: makeId("receipt", 6), height: 20 },
-    keyValueRow("receipt", 1, [
+    ...keyValueRows("receipt", 1, [
       { label: "Order", value: "{{order_number}}" },
       { label: "{{item_name}}", value: "$49.00" },
       { label: "Additional seats × 3", value: "$27.00" },
@@ -626,7 +612,7 @@ const shippingConfirmation: EmailDocument = EmailDocumentSchema.parse({
       text: "Good news, {{first_name}} — order {{order_number}} is on its way. Here are the details.",
     },
     { type: "spacer", id: makeId("ship", 5), height: 20 },
-    keyValueRow("ship", 1, [
+    ...keyValueRows("ship", 1, [
       { label: "Carrier", value: "{{carrier}}" },
       { label: "Tracking", value: "{{tracking_number}}" },
       { label: "Est. delivery", value: "{{estimated_delivery}}" },
@@ -677,7 +663,7 @@ const subscriptionRenewal: EmailDocument = EmailDocumentSchema.parse({
       text: "Hi {{first_name}}, just a heads-up that your subscription will renew automatically. No action is needed to stay subscribed.",
     },
     { type: "spacer", id: makeId("renew", 5), height: 20 },
-    keyValueRow("renew", 1, [
+    ...keyValueRows("renew", 1, [
       { label: "Plan", value: "{{plan_name}}" },
       { label: "Renews on", value: "{{renewal_date}}" },
       { label: "Amount", value: "{{renewal_amount}}" },
@@ -780,7 +766,7 @@ const securityAlert: EmailDocument = EmailDocumentSchema.parse({
       text: "Hi {{first_name}}, we noticed a new sign-in to your account. If this was you, no action is needed.",
     },
     { type: "spacer", id: makeId("sec", 5), height: 20 },
-    keyValueRow("sec", 1, [
+    ...keyValueRows("sec", 1, [
       { label: "Device", value: "{{device}}" },
       { label: "Location", value: "{{location}}" },
       { label: "Time", value: "{{sign_in_time}}" },
@@ -906,35 +892,35 @@ const commentMention: EmailDocument = EmailDocumentSchema.parse({
 const EX = "https://example.com";
 
 const SAMPLE_VALUES: Record<string, Record<string, string>> = {
-  welcome: { first_name: "Ada", product_name: "Northwind", get_started_url: `${EX}/start` },
+  welcome: { first_name: "Kai", product_name: "Northwind", get_started_url: `${EX}/start` },
   "email-verification": {
-    first_name: "Ada",
+    first_name: "Kai",
     verify_url: `${EX}/verify`,
     verification_code: "482913",
   },
-  "magic-link": { first_name: "Ada", login_url: `${EX}/login`, expiry_minutes: "15" },
-  "password-reset": { first_name: "Ada", reset_url: `${EX}/reset`, expiry_minutes: "60" },
+  "magic-link": { first_name: "Kai", login_url: `${EX}/login`, expiry_minutes: "15" },
+  "password-reset": { first_name: "Kai", reset_url: `${EX}/reset`, expiry_minutes: "60" },
   receipt: {
-    first_name: "Maya",
+    first_name: "Eve",
     order_number: "#1042",
     item_name: "Studio plan",
     amount: "$84.00",
     receipt_url: `${EX}/receipt`,
   },
   invoice: {
-    first_name: "Ada",
+    first_name: "Kai",
     invoice_number: "INV-0231",
     amount_due: "$1,240.00",
     due_date: "30 Nov 2026",
     pay_url: `${EX}/pay`,
   },
   "team-invite": {
-    inviter_name: "Jordan Lee",
+    inviter_name: "Max Reed",
     team_name: "Harbor Design",
     accept_url: `${EX}/invite`,
   },
   "shipping-confirmation": {
-    first_name: "Maya",
+    first_name: "Eve",
     order_number: "#1042",
     carrier: "Express Post",
     tracking_number: "1Z 999 AA1 0123",
@@ -942,28 +928,28 @@ const SAMPLE_VALUES: Record<string, Record<string, string>> = {
     track_url: `${EX}/track`,
   },
   "subscription-renewal": {
-    first_name: "Ada",
+    first_name: "Kai",
     plan_name: "Pro",
     renewal_amount: "$29.00",
     renewal_date: "1 Dec 2026",
     manage_url: `${EX}/billing`,
   },
   "trial-ending": {
-    first_name: "Ada",
+    first_name: "Kai",
     product_name: "Northwind",
     days_left: "3",
     upgrade_url: `${EX}/upgrade`,
   },
   "security-alert": {
-    first_name: "Ada",
+    first_name: "Kai",
     device: "Chrome on macOS",
     location: "Lisbon, Portugal",
     sign_in_time: "Today at 09:41",
     secure_url: `${EX}/security`,
   },
   "comment-mention": {
-    first_name: "Ada",
-    actor_name: "Priya Natarajan",
+    first_name: "Kai",
+    actor_name: "Ivy Shah",
     context_name: "Q4 launch plan",
     comment_body:
       "Can you take a look at the pricing section before Thursday? I think we're underselling the free plan.",

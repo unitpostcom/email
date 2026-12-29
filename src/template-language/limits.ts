@@ -14,6 +14,9 @@ export const LIMITS = {
   maxLoopNesting: 2,
   // Time to render every part of one message.
   maxRenderMs: 100,
+  // CPU time for the one more try a message gets after maxRenderMs
+  // (renderTemplateForSend). The most a render may take: past it the email fails.
+  retryRenderMs: 2_000,
   // Steps of work per message, a backstop under maxRenderMs that doesn't
   // depend on a clock: a node or an expression is one, and so is each item a
   // filter, a loop or a comparison goes through, each 64 characters of text
@@ -49,5 +52,9 @@ export const LIMITS = {
   // "America/Argentina/ComodRivadavia" is 32). Also bounds the formatter cache.
   maxLocaleChars: 64,
 } as const;
+
+// What a template meets at the API, for every text that says so (the OpenAPI
+// descriptions, the MCP tools and resources, the skill, the guides).
+export const TEMPLATE_RENDER_LIMIT_FACT = `A template's finished HTML is at most ${LIMITS.maxOutputBytes / 1024 / 1024} MB with Unitpost's footer, and it renders in at most ${LIMITS.retryRenderMs / 1000} seconds of processing time. Past either, the call is a \`422\` \`template_render_error\` and nothing is sent; show fewer items.`;
 
 export type Limits = { -readonly [K in keyof typeof LIMITS]: number };

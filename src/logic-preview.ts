@@ -10,13 +10,7 @@
 
 import { isLogicBlock } from "./logic-blocks";
 import type { Block, EmailDocument } from "./schema";
-import {
-  LIMITS,
-  RenderSession,
-  SkipSignal,
-  TemplateError,
-  compileExpression,
-} from "./template-language";
+import { RenderSession, SkipSignal, TemplateError, compileExpression } from "./template-language";
 
 export type LogicPreview = {
   /** Per Condition id: the index of the branch that shows, -1 for none. */
@@ -30,13 +24,33 @@ export function previewLogic(
   data: unknown,
   options: { now?: Date } = {},
 ): LogicPreview {
+  return readLogic(doc, data, options).preview;
+}
+
+/**
+ * The Loop blocks with no `max` that leave items of their list out, by the
+ * template's own sample data, one sentence each: a receipt with 22 lines shows
+ * 20 of them.
+ */
+export function loopCutNotes(
+  doc: Pick<EmailDocument, "language" | "blocks" | "sampleData">,
+): string[] {
+  if (!doc.sampleData) return [];
+  return readLogic(doc, doc.sampleData).cuts.map((note) => `In the sample data, ${note}`);
+}
+
+function readLogic(
+  doc: Pick<EmailDocument, "language" | "blocks">,
+  data: unknown,
+  options: { now?: Date } = {},
+): { preview: LogicPreview; cuts: readonly string[] } {
   const out: LogicPreview = { conditions: {}, loops: {} };
-  if (doc.language !== "v2") return out;
+  if (doc.language !== "v2") return { preview: out, cuts: [] };
   let session: RenderSession;
   try {
     session = new RenderSession(data ?? {}, { now: options.now });
   } catch {
-    return out;
+    return { preview: out, cuts: [] };
   }
   const isProblem = (err: unknown) => err instanceof TemplateError || err instanceof SkipSignal;
 
@@ -48,16 +62,11 @@ export function previewLogic(
         if (block.type === "loop") {
           let count = 0;
           try {
-            session.repeat(
-              compileExpression(block.each),
-              block.as || "item",
-              block.max ?? LIMITS.defaultRepeatItems,
-              () => {
-                count++;
-                // The canvas shows the first item: its conditions are read with it.
-                if (count === 1) walk(block.children);
-              },
-            );
+            session.repeat(compileExpression(block.each), block.as || "item", block.max, () => {
+              count++;
+              // The canvas shows the first item: its conditions are read with it.
+              if (count === 1) walk(block.children);
+            });
             out.loops[block.id] = count;
           } catch (err) {
             if (!isProblem(err)) throw err;
@@ -90,5 +99,5 @@ export function previewLogic(
     }
   };
   walkQuietly(doc.blocks);
-  return out;
+  return { preview: out, cuts: session.loopCuts };
 }

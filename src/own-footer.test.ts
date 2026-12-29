@@ -1,6 +1,7 @@
-// The own-footer rule (ADR-0269, simplified 2026-12-18), as a matrix: three
-// editors × auto/always/own × where the link sits, on the HTML and text parts, through the same calls the
-// send paths make (renderTemplateForSend, renderToHtml/renderToText).
+// The own-footer rule (ADR-0269; one footer, never two, owner 2026-12-22), as
+// a matrix: three editors × auto/always/own × where the link sits, on the HTML
+// and text parts, through the same calls the send paths make
+// (renderTemplateForSend, renderToHtml/renderToText).
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -25,11 +26,12 @@ import {
   mentionsUnsubscribeToken,
   normalizeDocumentHrefs,
   normalizeVariableHref,
+  OWN_LINK_MISSING_IN_EDITOR,
   UNSUBSCRIBE_SEND_TEXT,
-  UNSUBSCRIBE_STATUS_TEXT,
   unsubscribeHints,
   unsubscribeLinkBlockId,
   withPinnedUnitpostFooter,
+  withSettledUnitpostFooter,
   visibleAnchors,
 } from "./unsubscribe-link";
 import { EmailDocumentSchema, type EmailDocument } from "./schema";
@@ -109,8 +111,8 @@ function doc(
   return mode === "simple" ? { ...v2, compositionMode: "simple" } : v2;
 }
 
-// `own`: the cases where the body, as rendered for this recipient, has a real
-// <a href> to their link (no visibility guess).
+// The cases where the body, as rendered for this recipient, has their link
+// where they can see it. The same in every editor and under every setting.
 const COUNTS: Record<Where, boolean> = {
   present: true,
   absent: false,
@@ -122,10 +124,6 @@ const COUNTS: Record<Where, boolean> = {
   button: true,
   "in-url": false,
 };
-// `auto`: only our components count (a Link or Button block, a text link),
-// never HTML or an image (owner 2026-12-18).
-const COMPONENT_COUNTS = (mode: Mode, where: Where): boolean =>
-  mode !== "code" && (where === "present" || where === "button");
 
 function send(d: EmailDocument) {
   const r = renderTemplateForSend({
@@ -161,9 +159,7 @@ describe("own footer matrix (ADR-0269)", () => {
         : (Object.keys(COUNTS) as Where[]);
     for (const where of wheres) {
       for (const footer of ["auto", "always", "own"] as const) {
-        const expectOurs =
-          footer === "always" ||
-          (footer === "auto" ? !COMPONENT_COUNTS(mode, where) : !COUNTS[where]);
+        const expectOurs = !COUNTS[where];
         test(`${mode} · ${footer} · link ${where} → ${expectOurs ? "our footer" : "theirs only"}`, () => {
           const { html, text } = send(doc(mode, where, footer));
           assert.equal(oursIn(mode, html), expectOurs, html);
@@ -206,8 +202,9 @@ describe("own footer matrix (ADR-0269)", () => {
     assert.equal(theirs.split(URL).length - 1, 1, theirs);
     const ours = send(doc("simple", "absent", "auto")).html;
     assert.ok(ours.includes(`>Unsubscribe</a>`), ours);
-    const both = send(doc("simple", "present", "always")).html;
-    assert.equal(both.split(URL).length - 1, 2, both);
+    // "always" (kept for older API calls) never adds a second one.
+    const always = send(doc("simple", "present", "always")).html;
+    assert.equal(always.split(URL).length - 1, 1, always);
   });
 
   test("text part: one Unsubscribe line when the text has no URL (links off)", () => {
@@ -246,12 +243,11 @@ describe("own footer matrix (ADR-0269)", () => {
     assert.equal(addsUnitpostFooter(d, false, "", URL), false);
   });
 
-  test("a document saved before the setting keeps yesterday's footer when it has the token", () => {
+  test("a document saved before the setting follows the same rule", () => {
     const legacy = doc("designed", "present", undefined);
     assert.equal(legacy.unitpostFooter, undefined);
-    assert.equal(effectiveUnitpostFooter(legacy), "always");
-    assert.ok(send(legacy).html.includes(OURS));
-    // No token: the rule is the same either way.
+    assert.equal(effectiveUnitpostFooter(legacy), "auto");
+    assert.ok(!send(legacy).html.includes(OURS));
     assert.equal(effectiveUnitpostFooter(doc("designed", "absent", undefined)), "auto");
   });
 
@@ -263,20 +259,18 @@ describe("own footer matrix (ADR-0269)", () => {
     };
     const html = renderToHtml(d, { unsubscribe_url: URL }, { marketingFooter: fragment as never });
     assert.ok(!html.includes("WORKSPACE FOOTER"));
-    const always = renderToHtml(
-      doc("designed", "present", "always"),
+    const none = renderToHtml(
+      doc("designed", "absent", "auto"),
       { unsubscribe_url: URL },
-      {
-        marketingFooter: fragment as never,
-      },
+      { marketingFooter: fragment as never },
     );
-    assert.ok(always.includes("WORKSPACE FOOTER"));
+    assert.ok(none.includes("WORKSPACE FOOTER"));
   });
 
   test("the preview (no recipient) decides on the unfilled token", () => {
     const preview = { footerVars: { unsubscribe_url: "#unsubscribe" } };
     assert.ok(!renderToHtml(doc("code", "present", "own"), {}, preview).includes(OURS));
-    assert.ok(renderToHtml(doc("code", "present", "auto"), {}, preview).includes(OURS));
+    assert.ok(!renderToHtml(doc("code", "present", "auto"), {}, preview).includes(OURS));
     assert.ok(renderToHtml(doc("code", "absent", "auto"), {}, preview).includes(OURS));
     assert.ok(!renderToHtml(doc("designed", "button", "auto"), {}, preview).includes(OURS));
   });
@@ -297,7 +291,7 @@ describe("own footer matrix (ADR-0269)", () => {
   });
 
   // The same email from React (sent raw) and as a Design template gets the
-  // same footer outcome (F7-3 parity): ours, unless it chose its own link.
+  // same footer outcome (F7-3 parity): its own link, so never ours.
   test("React render() sent raw vs the Design template: same footer outcome", () => {
     const withLink = (footer: "auto" | "own") =>
       createElement(
@@ -323,13 +317,8 @@ describe("own footer matrix (ADR-0269)", () => {
           onUnitpostFooter: (a) => (templateAdds = a),
         },
       );
-      // A Link block is ours, so the template drops our footer under auto;
-      // a raw send never guesses at HTML, so it needs "own" to match.
-      if (footer === "own") assert.equal(raw.footerAdded, templateAdds, footer);
-      else {
-        assert.equal(templateAdds, false);
-        assert.equal(raw.footerAdded, true);
-      }
+      assert.equal(templateAdds, false, footer);
+      assert.equal(raw.footerAdded, false, footer);
     }
   });
 });
@@ -361,8 +350,9 @@ describe("hasUnsubscribeLink", () => {
     assert.ok(Date.now() - t < 2000);
   });
 
-  // Owner 2026-12-18: HTML is never judged for visibility. Any real <a href>
-  // counts (for `own`); what doesn't is markup no client shows as a link.
+  // `own`: the sender vouches for the link, so any real <a href> counts; what
+  // doesn't is markup no client shows as a link. (`auto` asks for `shown`,
+  // below.)
   test("HTML: any real <a href> counts, hidden or not; comments, style, script don't", () => {
     for (const real of [
       `<a href="${URL}"></a>`,
@@ -394,19 +384,47 @@ describe("hasUnsubscribeLink", () => {
       assert.equal(hasUnsubscribeLink(none, URL), false, none);
   });
 
+  // `auto`: a link readers can't see doesn't take our footer away
+  // (unsubscribe-rule.test.ts holds the full list of shapes).
+  test("HTML, `shown`: hidden and empty links don't count, styled ones do", () => {
+    const shown = (html: string) => hasUnsubscribeLink(html, URL, { shown: true });
+    for (const seen of [
+      `<a href="${URL}">Leave</a>`,
+      `<a href="${URL}" style="color:#999;font-size:10px">Leave</a>`,
+      `<a href="${URL}"><img src="x.png" alt="Leave" width="80"></a>`,
+      `<div style="font-size:0"><a href="${URL}" style="font-size:14px">Leave</a></div>`,
+      `<!--[if !mso]><!--><a href="${URL}">Leave</a><!--<![endif]-->`,
+    ])
+      assert.equal(shown(seen), true, seen);
+    for (const unseen of [
+      `<a href="${URL}"></a>`,
+      `<a href="${URL}">&nbsp;</a>`,
+      `<a href="${URL}" hidden>Leave</a>`,
+      `<a href="${URL}" style="display:none">Leave</a>`,
+      `<div style="display:none"><p><a href="${URL}">Leave</a></p></div>`,
+      `<a href="${URL}" style="font-size:0">Leave</a>`,
+      `<a href="${URL}"><img src="x.gif" width="1" height="1"></a>`,
+    ])
+      assert.equal(shown(unseen), false, unseen);
+  });
+
   test("on a send only the recipient's URL counts, never the unfilled token (E-07)", () => {
     assert.equal(hasUnsubscribeLink('<a href="{{unsubscribe_url}}">x</a>', URL), false);
     assert.equal(hasUnsubscribeLink('<a href="{{unsubscribe_url}}">x</a>'), true);
   });
 
-  test("the editor's check: an Html block's link isn't one of ours, under `own` it is a link", () => {
+  test("the editor's check finds the link in an Html block", () => {
     const d = (html: string) =>
       EmailDocumentSchema.parse({
         category: "marketing",
         unitpostFooter: "auto",
         blocks: [{ type: "html", id: "h", html }],
       });
-    assert.equal(documentHasUnsubscribeLink(d('<a href="{{unsubscribe_url}}">Leave</a>')), false);
+    assert.equal(documentHasUnsubscribeLink(d('<a href="{{unsubscribe_url}}">Leave</a>')), true);
+    assert.equal(
+      documentHasUnsubscribeLink(d('<a href="{{unsubscribe_url}}" style="display:none">x</a>')),
+      false,
+    );
     assert.equal(documentLinksToUnsubscribeUrl(d('<a href="{{unsubscribe_url}}">Leave</a>')), true);
     assert.equal(
       documentLinksToUnsubscribeUrl(d('<!-- <a href="{{unsubscribe_url}}">x</a> -->')),
@@ -424,6 +442,37 @@ describe("hasUnsubscribeLink", () => {
     assert.ok(send(empty).html.includes(OURS));
   });
 
+  // Code can give words a size (`style="font-size: 1px"`), so a link in a line
+  // has the limits a Button, a Link block and raw HTML have.
+  test("a link too small to read, in a line: our footer is added", () => {
+    const link = (style = "") => `<a href="{{unsubscribe_url}}"${style}>Unsubscribe</a>`;
+    const ours = (tsx: string) => {
+      const { doc: d } = parseTsxDocument(
+        `<Email category="marketing" language="v2" unitpost-footer="auto">${tsx}</Email>`,
+      );
+      const added = send(d).html.includes(OURS);
+      assert.equal(documentHasUnsubscribeLink(d), !added, `the editor says the same: ${tsx}`);
+      return added;
+    };
+    for (const tiny of [
+      `<Text>${link(' style="font-size: 1px"')}</Text>`,
+      `<Text>Bye <span style="font-size: 2px">${link()}</span></Text>`,
+      `<Heading level={2}>${link(' style="font-size: 1px"')}</Heading>`,
+      `<List><li>${link(' style="font-size: 1px"')}</li></List>`,
+      `<Text font-size={1}>${link()}</Text>`,
+      `<Heading level={2} font-size={2}>${link()}</Heading>`,
+    ])
+      assert.equal(ours(tiny), true, tiny);
+    for (const fine of [
+      `<Text>${link()}</Text>`,
+      `<Text>${link(' style="font-size: 9px"')}</Text>`,
+      `<Text font-size={1}>${link(' style="font-size: 12px"')}</Text>`,
+      `<Heading level={2}>${link()}</Heading>`,
+      `<List><li>${link()}</li></List>`,
+    ])
+      assert.equal(ours(fine), false, fine);
+  });
+
   test("visibleAnchors reads the label", () => {
     assert.deepEqual(visibleAnchors('<a href="x"><b>Opt</b> out</a>'), [
       { href: "x", text: "Opt out" },
@@ -435,12 +484,12 @@ describe("static check and warnings", () => {
   const marketing = (tsx: string) =>
     parseTsxDocument(`<Email category="marketing" unitpost-footer="auto">${tsx}</Email>`).doc;
 
-  test("documentHasUnsubscribeLink: our components, any branch; never an image or HTML", () => {
+  test("documentHasUnsubscribeLink: a component, an image or HTML, in any branch", () => {
     assert.ok(documentHasUnsubscribeLink(doc("designed", "button", "auto")));
-    assert.ok(!documentHasUnsubscribeLink(doc("designed", "image", "auto")));
+    assert.ok(documentHasUnsubscribeLink(doc("designed", "image", "auto")));
     assert.ok(documentLinksToUnsubscribeUrl(doc("designed", "image", "auto")));
     assert.ok(documentHasUnsubscribeLink(doc("designed", "hidden", "auto")));
-    assert.ok(!documentHasUnsubscribeLink(doc("code", "present", "auto")));
+    assert.ok(documentHasUnsubscribeLink(doc("code", "present", "auto")));
     assert.ok(documentLinksToUnsubscribeUrl(doc("code", "present", "auto")));
     assert.ok(!documentHasUnsubscribeLink(doc("code", "comment", "auto")));
     assert.ok(!documentHasUnsubscribeLink(doc("designed", "text-only", "auto")));
@@ -482,8 +531,10 @@ describe("static check and warnings", () => {
     );
     assert.deepEqual(rules(written, "1 Main St, Springfield"), []);
   });
-  test("always + own link → one double-footer note", () => {
-    assert.deepEqual(rules(doc("designed", "present", "always")), ["footer-in-body"]);
+  test("an own link reads the same under every setting, in HTML too", () => {
+    for (const mode of ["auto", "always", "own"] as const)
+      for (const editor of ["designed", "code"] as const)
+        assert.deepEqual(rules(doc(editor, "present", mode)), ["no-postal-address"], mode);
   });
   test("transactional: no warnings", () => {
     const { doc: d } = parseTsxDocument(
@@ -604,8 +655,8 @@ describe("the link inside every component and nesting level", () => {
     assert.ok(!html.includes(OURS));
   });
 
-  // Code mode: the same cases written as HTML in one Html block. HTML never
-  // drops our footer under `auto`; with `own` a real link does.
+  // Code mode: the same cases written as HTML in one Html block, with the
+  // same outcomes.
   const code = (body: string, footer: "auto" | "own" = "own") =>
     EmailDocumentSchema.parse({
       category: "marketing",
@@ -654,38 +705,35 @@ describe("the link inside every component and nesting level", () => {
     return { html: r.html!, text: r.text! };
   }
   for (const [name, body] of codeCounts) {
-    test(`code · own · ${name} → no Unitpost footer`, () => {
-      const { html, text } = runCode(body);
-      assert.ok(!html.includes(OURS), html);
-      assert.ok(!text.includes(OURS), text);
-      onceInText(text, name === "a loop" ? 2 : 1);
-    });
-    test(`code · auto · ${name} → Unitpost footer added`, () => {
-      const { html, text } = runCode(body, "auto");
-      assert.ok(html.includes(OURS), html);
-      assert.ok(text.includes(OURS), text);
-    });
+    for (const footer of ["auto", "own"] as const)
+      test(`code · ${footer} · ${name} → no Unitpost footer`, () => {
+        const { html, text } = runCode(body, footer);
+        assert.ok(!html.includes(OURS), html);
+        assert.ok(!text.includes(OURS), text);
+        onceInText(text, name === "a loop" ? 2 : 1);
+      });
   }
   for (const [name, body] of codeAdded) {
-    test(`code · own · ${name} → Unitpost footer added (no link for this recipient)`, () => {
-      const { html, text } = runCode(body);
-      assert.ok(html.includes(OURS), html);
-      assert.ok(text.includes(OURS), text);
-      assert.ok(!/\{\{\s*unsubscribe_url/.test(text), text);
-    });
+    for (const footer of ["auto", "own"] as const)
+      test(`code · ${footer} · ${name} → Unitpost footer added (no link for this recipient)`, () => {
+        const { html, text } = runCode(body, footer);
+        assert.ok(html.includes(OURS), html);
+        assert.ok(text.includes(OURS), text);
+        assert.ok(!/\{\{\s*unsubscribe_url/.test(text), text);
+      });
   }
 });
 
 describe("raw-HTML marketing (prepareRawMarketing)", () => {
-  test("own link without `own`: filled, and our footer added too", async () => {
+  test("own link without a setting: filled, and ours steps aside", async () => {
     const { prepareRawMarketing } = await import("./text");
     const out = prepareRawMarketing({
       html: '<p>Hi</p><a href="{{ unsubscribe_url }}">Leave</a>',
       unsubscribeUrl: URL,
     });
-    assert.equal(out.footerAdded, true);
+    assert.equal(out.footerAdded, false);
     assert.ok(out.html!.includes(`href="${URL}"`));
-    assert.ok(out.html!.includes(OURS));
+    assert.ok(!out.html!.includes(OURS));
   });
   test("own link with `own`: filled, no footer, text gets the line once", async () => {
     const { prepareRawMarketing } = await import("./text");
@@ -764,15 +812,37 @@ describe("editor helpers", () => {
       category: "marketing",
       blocks: [{ type: "html", id: "h", html: '<a href="{{unsubscribe_url}}">x</a>' }],
     });
-    assert.equal(withPinnedUnitpostFooter(legacy).unitpostFooter, "always");
-    assert.equal(
-      withPinnedUnitpostFooter({ ...legacy, unitpostFooter: "auto" }).unitpostFooter,
-      "auto",
-    );
+    assert.equal(withPinnedUnitpostFooter(legacy).unitpostFooter, "auto");
+    // "always" no longer means a second footer, so the editor writes the rule.
+    for (const [stored, pinned] of [
+      ["auto", "auto"],
+      ["always", "auto"],
+      ["own", "own"],
+    ] as const)
+      assert.equal(
+        withPinnedUnitpostFooter({ ...legacy, unitpostFooter: stored }).unitpostFooter,
+        pinned,
+      );
     assert.equal(
       withPinnedUnitpostFooter(EmailDocumentSchema.parse({ blocks: [] })).unitpostFooter,
       "auto",
     );
+  });
+});
+
+describe("the editor settles `own`", () => {
+  test("an `own` email whose link was deleted goes back to our footer; one with a link stays", () => {
+    const own = (html: string) =>
+      EmailDocumentSchema.parse({
+        category: "marketing",
+        unitpostFooter: "own",
+        blocks: [{ type: "html", id: "h", html }],
+      });
+    assert.equal(withSettledUnitpostFooter(own("<p>Hi</p>")).unitpostFooter, "auto");
+    const kept = own('<a href="{{unsubscribe_url}}">x</a>');
+    assert.equal(withSettledUnitpostFooter(kept), kept);
+    const auto = { ...own("<p>Hi</p>"), unitpostFooter: "auto" as const };
+    assert.equal(withSettledUnitpostFooter(auto), auto);
   });
 });
 
@@ -868,7 +938,7 @@ describe("every way the link is written", () => {
       const d = codeDoc(html, "v2");
       assert.equal(documentLinksToUnsubscribeUrl(d), true);
       assert.equal(documentMentionsUnsubscribeToken(d), true);
-      assert.equal(effectiveUnitpostFooter({ ...d, unitpostFooter: undefined }), "always");
+      assert.ok(!send({ ...d, unitpostFooter: "auto" }).html.includes(OURS));
       const out = send(d);
       assertResolved(out.html, out.text);
     });
@@ -960,7 +1030,6 @@ describe("every way the link is written", () => {
   ] as const) {
     for (const language of [undefined, "v2"] as const) {
       test(`Designed, ${language ?? "v1"}: a button, link, image and text link ${name}`, () => {
-        // An image link isn't one of our components: it counts under `own` only.
         for (const block of [
           { type: "button", id: "b", text: "Leave", href },
           { type: "link", id: "l", text: "Leave", href },
@@ -974,12 +1043,12 @@ describe("every way the link is written", () => {
         ]) {
           const d = EmailDocumentSchema.parse({
             category: "marketing",
-            unitpostFooter: block.type === "image" ? "own" : "auto",
+            unitpostFooter: "auto",
             ...(language ? { language } : {}),
             blocks: [block],
           });
           assert.equal(documentLinksToUnsubscribeUrl(d), true, block.type);
-          assert.equal(documentHasUnsubscribeLink(d), block.type !== "image", block.type);
+          assert.equal(documentHasUnsubscribeLink(d), true, block.type);
           const out = send(d);
           assertResolved(out.html, out.text);
         }
@@ -1179,29 +1248,15 @@ describe("the unsubscribe link and button take any style", () => {
 
 // Core E2E 2026-12-18, F2: a raw marketing send whose own `text` already
 // printed {{unsubscribe_url}} got NO footer text, so a text-only send had no
-// postal address anywhere, even under `always`. The text now follows the
-// HTML decision: `always` appends our whole footer; `auto` (and `own` with no
-// HTML to find the link in) adds the address line, never a second link.
+// postal address anywhere. The text now follows the HTML decision: with no
+// HTML to find the link in, it adds the address line, never a second link.
 describe("raw marketing text that already has the unsubscribe link (F2)", () => {
   const VARS = { company_name: "Acme Inc", company_address: "1 Main St, Springfield" };
   const TEXT = "Hello\n\nUnsubscribe: {{unsubscribe_url}}";
   const ADDRESS_LINE = "Sent by Acme Inc, 1 Main St, Springfield";
   const links = (t: string) => t.split(URL).length - 1;
 
-  test("text only, `always`: the whole footer, address included", () => {
-    const out = prepareRawMarketing({
-      text: TEXT,
-      unsubscribeUrl: URL,
-      footerVars: VARS,
-      unitpostFooter: "always",
-    });
-    assert.equal(out.footerAdded, true);
-    assert.ok(out.text!.startsWith(`Hello\n\nUnsubscribe: ${URL}`), out.text);
-    assert.ok(out.text!.includes(OURS), out.text);
-    assert.ok(out.text!.includes("1 Main St, Springfield"), out.text);
-  });
-
-  for (const mode of [undefined, "auto", "own"] as const) {
+  for (const mode of [undefined, "auto", "always", "own"] as const) {
     test(`text only, ${mode ?? "default (auto)"}: the address line, no second link`, () => {
       const out = prepareRawMarketing({
         text: TEXT,
@@ -1216,43 +1271,31 @@ describe("raw marketing text that already has the unsubscribe link (F2)", () => 
     });
   }
 
-  test("html + text, `auto`: the HTML gets our footer, the text the address", () => {
+  for (const mode of [undefined, "auto", "always", "own"] as const)
+    test(`html with the link + text, ${mode ?? "default (auto)"}: no footer, the text left as written`, () => {
+      const out = prepareRawMarketing({
+        html: '<html><body><p>Hi</p><a href="{{unsubscribe_url}}">Leave</a></body></html>',
+        text: TEXT,
+        unsubscribeUrl: URL,
+        footerVars: VARS,
+        unitpostFooter: mode,
+      });
+      assert.equal(out.footerAdded, false);
+      assert.ok(!out.html!.includes(OURS));
+      assert.equal(out.text, `Hello\n\nUnsubscribe: ${URL}`);
+    });
+
+  test("html without a link + text with one: the HTML gets our footer, the text the address", () => {
     const out = prepareRawMarketing({
-      html: '<p>Hi</p><a href="{{unsubscribe_url}}">Leave</a>',
+      html: "<p>Hi</p>",
       text: TEXT,
       unsubscribeUrl: URL,
       footerVars: VARS,
-      unitpostFooter: "auto",
     });
     assert.equal(out.footerAdded, true);
     assert.ok(out.html!.includes(OURS));
     assert.ok(out.text!.endsWith(ADDRESS_LINE), out.text);
     assert.equal(links(out.text!), 1);
-  });
-
-  test("html + text, `always`: both parts carry our footer", () => {
-    const out = prepareRawMarketing({
-      html: '<p>Hi</p><a href="{{unsubscribe_url}}">Leave</a>',
-      text: TEXT,
-      unsubscribeUrl: URL,
-      footerVars: VARS,
-      unitpostFooter: "always",
-    });
-    assert.ok(out.html!.includes(OURS));
-    assert.ok(out.text!.includes(OURS), out.text);
-    assert.ok(out.text!.includes("1 Main St, Springfield"), out.text);
-  });
-
-  test("`own` with the link in the HTML: our footer is dropped, the text is left as written", () => {
-    const out = prepareRawMarketing({
-      html: '<html><body><p>Hi</p><a href="{{unsubscribe_url}}">Leave</a></body></html>',
-      text: TEXT,
-      unsubscribeUrl: URL,
-      footerVars: VARS,
-      unitpostFooter: "own",
-    });
-    assert.equal(out.footerAdded, false);
-    assert.equal(out.text, `Hello\n\nUnsubscribe: ${URL}`);
   });
 
   test("the address is not printed twice when the text has it (any spacing or case)", () => {
@@ -1334,21 +1377,10 @@ describe("the editor's own-footer words (core E2E 2026-12-18, UI-FOOT1 / U-4)", 
   test("a publish refused under own is said with the editor's labels, not own / auto", () => {
     const api = `Fix the template before publishing it. ${UNSUBSCRIBE_SEND_TEXT.ownTemplateLinkMissing}`;
     const shown = editorUnsubscribeMessage(api);
-    assert.equal(
-      shown,
-      `Fix the template before publishing it. ${UNSUBSCRIBE_STATUS_TEXT.ownLinkMissing}`,
-    );
-    assert.match(shown, /"Only my own link"/);
-    assert.match(shown, /"Automatic"/);
+    assert.equal(shown, `Fix the template before publishing it. ${OWN_LINK_MISSING_IN_EDITOR}`);
+    assert.match(shown, /Insert → Unsubscribe link/);
     assert.doesNotMatch(shown, /"own"|"auto"|`/);
     // Any other message passes through.
     assert.equal(editorUnsubscribeMessage("Couldn't save."), "Couldn't save.");
-  });
-
-  test("status words name the unsubscribe footer, never a bare 'Unitpost footer' that reads like the branding mark", () => {
-    for (const key of ["linkFound", "linkFoundAlways", "ownNoLink"] as const) {
-      assert.match(UNSUBSCRIBE_STATUS_TEXT[key], /unsubscribe footer/, key);
-      assert.doesNotMatch(UNSUBSCRIBE_STATUS_TEXT[key], /Unitpost footer (isn't|is also)/, key);
-    }
   });
 });

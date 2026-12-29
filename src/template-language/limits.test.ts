@@ -8,6 +8,7 @@ import {
   templateCacheStats,
   validateTemplate,
 } from "./index";
+import { cpuNow } from "../testing/cpu-now";
 
 // Every limit in DYNAMIC_TEMPLATES.md §6 stops a render with a plain message
 // instead of stalling or bloating a send.
@@ -112,7 +113,7 @@ test("warnings are capped", () => {
 // rendered part may be. Each refusal comes before the huge value is built.
 test("a list built by concat or batch can't outgrow the output limit", () => {
   const chain = Array.from({ length: 490 }, () => "concat: a").join(" | ");
-  const t0 = performance.now();
+  const t0 = cpuNow();
   for (const tail of ["", " | json", " | truncate: 1", " | batch: 100 | json"]) {
     const r = renderTemplate(`{{ a | ${chain}${tail} }}`, {
       a: ["<".repeat(99_000)],
@@ -120,7 +121,7 @@ test("a list built by concat or batch can't outgrow the output limit", () => {
     assert.equal(r.outcome, "render_error", tail);
     assert.equal(r.error?.code, "limit_exceeded", tail);
   }
-  assert.ok(performance.now() - t0 < 2_000, "refused early, not after building 48 MB");
+  assert.ok(cpuNow() - t0 < 2_000, "refused early, not after building 48 MB");
 });
 
 test("a long text sent as data is refused before a filter or print splits it whole", () => {

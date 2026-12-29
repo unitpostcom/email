@@ -209,7 +209,7 @@ register(
           { paddingY: 10 },
         ),
       ],
-      { paddingY: 4 },
+      { paddingY: 4, stackOnMobile: false },
     ),
     spacer(12),
   ],
@@ -250,7 +250,7 @@ register(
     image({
       src: emailPlaceholderUrl("wide"),
       alt: "Describe the image",
-      width: 480,
+      width: 552,
       borderRadius: 12,
     }),
     spacer(24),
@@ -271,7 +271,7 @@ register(
 
 register(
   "hero-badge",
-  "Status hero",
+  "Label hero",
   "Hero",
   "Eyebrow label + headline + copy — confirmations and status updates.",
   () => [
@@ -330,57 +330,37 @@ register(
   "Detail rows",
   "Content",
   "Label/value lines in a tinted card — order summaries and invoices.",
-  // NOTE: rows can't nest inside sections (schema: sections hold leaves +
-  // sections only), so this is ONE row that carries the card styling itself:
-  // labels column + values column with matching type metrics per line.
+  // Rows can't nest inside sections (schema: sections hold leaves + sections
+  // only), so the Rows carry the card's look: one Row per line, the first and
+  // last rounding its corners. One Row per line, never a labels column beside a
+  // values column: a line that wraps on a phone would push the rest out of step.
   () => [
-    row(
-      [
-        column(
-          [
-            text("Order", { fontSize: 14, fontWeight: "600", color: BRAND.ink, marginBottom: 12 }),
-            text("Item", { fontSize: 14, color: BRAND.muted, marginBottom: 12 }),
-            text("Shipping", { fontSize: 14, color: BRAND.muted, marginBottom: 12 }),
-            text("Total", { fontSize: 15, fontWeight: "700", color: BRAND.ink, marginBottom: 0 }),
-          ],
-          60,
-        ),
-        column(
-          [
-            text("#2345678", {
-              align: "right",
-              fontSize: 14,
-              fontWeight: "600",
-              color: BRAND.ink,
-              marginBottom: 12,
-            }),
-            text("$100.00", { align: "right", fontSize: 14, color: BRAND.muted, marginBottom: 12 }),
-            text("$10.00", { align: "right", fontSize: 14, color: BRAND.muted, marginBottom: 12 }),
-            text("$110.00", {
-              align: "right",
-              fontSize: 15,
-              fontWeight: "700",
-              color: BRAND.ink,
-              marginBottom: 0,
-            }),
-          ],
-          40,
-        ),
-      ],
+    ...[
+      { label: "Order", value: "#2345678", look: { fontWeight: "600", color: BRAND.ink } },
+      { label: "Item", value: "$100.00", look: { color: BRAND.muted } },
+      { label: "Shipping", value: "$10.00", look: { color: BRAND.muted } },
       {
-        backgroundColor: BRAND.tint,
-        border: { radius: 12 },
-        paddingX: 24,
-        paddingY: 20,
-        columnGap: 8,
-        // Label/value summaries MUST stay side-by-side: stacking on mobile
-        // (the row default) would push every label into one block and every
-        // value into another, breaking the per-line pairing. A 60/40 split of
-        // short label + right-aligned value stays perfectly legible on narrow
-        // screens, so lock the two columns together.
-        stackOnMobile: false,
+        label: "Total",
+        value: "$110.00",
+        look: { fontSize: 15, fontWeight: "700", color: BRAND.ink, marginBottom: 0 },
       },
-    ),
+    ].map(({ label, value, look }, i, all) => {
+      const last = i === all.length - 1;
+      const cell = { fontSize: 14, marginBottom: 12, ...look };
+      return row(
+        [column([text(label, cell)], 60), column([text(value, { align: "right", ...cell })], 40)],
+        {
+          backgroundColor: BRAND.tint,
+          ...(i === 0 || last
+            ? { customCss: `border-radius: ${last ? "0 0 12px 12px" : "12px 12px 0 0"}` }
+            : {}),
+          padding: { top: i === 0 ? 20 : 0, right: 24, bottom: last ? 20 : 0, left: 24 },
+          columnGap: 8,
+          // Side by side on phones too: stacked, a value loses its label.
+          stackOnMobile: false,
+        },
+      );
+    }),
     spacer(8),
   ],
 );
@@ -457,7 +437,7 @@ register(
 
 register(
   "content-announcement",
-  "Announcement banner",
+  "Announcement",
   "Content",
   "A tinted callout card with an icon, headline, and link — great for product updates.",
   () => [
@@ -474,7 +454,7 @@ register(
               "Acme Notes is now Acme Docs. Still the docs you know, with a new name and a few new features.",
               { fontSize: 14, color: BRAND.body, marginBottom: 12 },
             ),
-            link("Read the full announcement →", {
+            link("Read the announcement →", {
               fontSize: 14,
               color: BRAND.ink,
               underline: false,
@@ -514,8 +494,8 @@ register(
     image({
       src: emailPlaceholderUrl("landscape"),
       alt: "Describe the image",
-      width: 480,
-      height: 270,
+      width: 552,
+      height: 310,
       borderRadius: 12,
     }),
     spacer(20),
@@ -583,7 +563,7 @@ register(
 
 register(
   "columns-cards",
-  "Two cards",
+  "Bordered cards",
   "Columns",
   "Side-by-side bordered cards — check-in/checkout, before/after, plan A/B.",
   () => [
@@ -687,7 +667,7 @@ register(
 
 register(
   "columns-steps",
-  "Numbered steps",
+  "Simple steps",
   "Columns",
   "A stacked 1-2-3 list — onboarding and how-it-works flows.",
   () => [
@@ -821,7 +801,7 @@ register(
               marginBottom: 0,
             }),
           ],
-          60,
+          50,
         ),
         column(
           [
@@ -839,10 +819,10 @@ register(
               marginBottom: 0,
             }),
           ],
-          40,
+          50,
         ),
       ],
-      { columnGap: 16 },
+      { columnGap: 16, stackOnMobile: false },
     ),
   ],
 );
@@ -917,7 +897,7 @@ registerThemed(
   "hero-contrast",
   "Contrast hero",
   "Hero",
-  "A full-width brand-coloured (or near-black) band with light text and a light button — launches, sales, big news.",
+  "A full-width brand-colored (or near-black) band with light text and a light button — launches, sales, big news.",
   (p) =>
     bands.heroContrast(p, {
       overline: "Introducing",
@@ -930,7 +910,7 @@ registerThemed(
   "hero-gradient",
   "Gradient hero",
   "Hero",
-  "The contrast hero on a brand gradient. Clients without gradient support (Outlook, Yahoo) show the solid band colour, so text stays readable.",
+  "The contrast hero on a brand gradient. Clients without gradient support (Outlook, Yahoo) show the solid band color, so text stays readable.",
   (p) =>
     bands.heroGradient(p, {
       overline: "Introducing",
@@ -943,7 +923,7 @@ registerThemed(
   "hero-status",
   "Status hero",
   "Hero",
-  "A centred status chip, label, headline and line — order confirmed, payment received, booking set.",
+  "A centered status chip, label, headline and line — order confirmed, payment received, booking set.",
   (p) =>
     bands.heroStatus(p, {
       icon: "circle-check",
@@ -1136,16 +1116,16 @@ const avatar = emailPlaceholderUrl("avatar");
 
 registerThemed(
   "header-centered",
-  "Centred header",
+  "Centered header",
   "Header",
-  "The logo or wordmark centred, with a small line under it: the issue, the month, 'Your monthly letter'.",
+  "The logo or wordmark centered, with a small line under it: the issue, the month, 'Your monthly letter'.",
   (p, b) => bands.headerCentered(p, b, { line: "Issue 18 · November 2026" }),
 );
 registerThemed(
   "hero-banner",
   "Banner hero",
   "Hero",
-  "Rounded campaign art across the email, then a centred headline, line and button: seasonal promos, welcomes, announcements with a mood.",
+  "Rounded campaign art across the email, then a centered headline, line and button: seasonal promos, welcomes, announcements with a mood.",
   (p) =>
     bands.heroBanner(p, {
       image: wide,
@@ -1159,7 +1139,7 @@ registerThemed(
   "hero-panel",
   "Panel hero",
   "Hero",
-  "A rounded panel in the brand colour fading into a neighbouring hue: a date pill, a big title, a line and art inside. The cover of a monthly update or digest.",
+  "A rounded panel in the brand color fading into a neighboring hue: a date pill, a big title, a line and art inside. The cover of a monthly update or digest.",
   (p) =>
     bands.heroPanel(p, {
       label: "November 2026",
@@ -1186,7 +1166,7 @@ registerThemed(
   "hero-panel-photo",
   "Photo panel hero",
   "Hero",
-  "The panel hero with a photo behind the words (live text over the picture, Outlook included). Pick a dark or quiet photo; the panel colour shows where images don't.",
+  "The panel hero with a photo behind the words (live text over the picture, Outlook included). Pick a dark or quiet photo; the panel color shows where images don't.",
   (p) =>
     bands.heroPanel(p, {
       tone: "ink",
@@ -1201,7 +1181,7 @@ registerThemed(
   "hero-split-panel",
   "Split panel hero",
   "Hero",
-  "A rounded colour panel inside the gutter with the title, line and button beside a picture; stacks on phones. The cover of a monthly roundup or a launch.",
+  "A rounded color panel inside the gutter with the title, line and button beside a picture; stacks on phones. The cover of a monthly roundup or a launch.",
   (p) =>
     bands.heroSplitPanel(p, {
       label: "November 2026",
@@ -1230,7 +1210,7 @@ registerThemed(
   "hero-poster",
   "Poster hero",
   "Hero",
-  "A big upper-case title on the brand colour in a pale frame with a fine inset rule. Needs no image: sales, loyalty, statements, re-engagement.",
+  "A big upper-case title on the brand color in a pale frame with a fine inset rule. Needs no image: sales, loyalty, statements, re-engagement.",
   (p) =>
     bands.heroPoster(p, {
       overline: "Members only",
@@ -1241,7 +1221,7 @@ registerThemed(
 );
 registerThemed(
   "hero-masthead",
-  "Newsletter masthead",
+  "Masthead",
   "Hero",
   "The publication's name set large over the issue line between two rules, with optional masthead art above: the fixed frame of a recurring newsletter.",
   () =>
@@ -1254,7 +1234,7 @@ registerThemed(
 );
 registerThemed(
   "hero-masthead-serif",
-  "Editorial masthead",
+  "Serif masthead",
   "Hero",
   "The masthead in serif with an italic tagline: essays, long reads, curated letters.",
   (p) =>
@@ -1270,7 +1250,7 @@ registerThemed(
   "hero-spot",
   "Spot hero",
   "Hero",
-  "One round picture centred over a big title, a subtitle in the brand colour and a hairline: monthly letters, welcomes, gentle news.",
+  "One round picture centered over a big title, a subtitle in the brand color and a hairline: monthly letters, welcomes, gentle news.",
   (p) =>
     bands.heroSpot(p, {
       image: square,
@@ -1283,7 +1263,7 @@ registerThemed(
   "hero-split",
   "Split hero",
   "Hero",
-  "A brand-colour band edge to edge: the headline, line and button beside a rounded picture, stacking on phones. Webinars, reports, B2B news.",
+  "A brand-color band edge to edge: the headline, line and button beside a rounded picture, stacking on phones. Webinars, reports, B2B news.",
   (p) =>
     bands.heroSplit(p, {
       overline: "Webinar",
@@ -1297,7 +1277,7 @@ registerThemed(
   "hero-photo",
   "Photo hero",
   "Hero",
-  "A photo bleeding to the card's edges over a band of the brand colour with the headline and button. Place it under a header.",
+  "A photo bleeding to the card's edges over a band of the brand color with the headline and button. Place it under a header.",
   (p) =>
     bands.heroPhoto(p, {
       image: wide,
@@ -1573,7 +1553,7 @@ registerThemed(
   "footer-brand-signature",
   "Brand signature",
   "Footer",
-  "The brand's name set large in a soft grey at the very end: a quiet signature before the footer.",
+  "The brand's name set large in a soft gray at the very end: a quiet signature before the footer.",
   (p, b) => bands.brandSignature(p, b),
 );
 

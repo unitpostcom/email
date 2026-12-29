@@ -13,6 +13,8 @@
  * loses its stars.
  */
 
+import { replaceMarkdownLinks } from "./linear-scans";
+
 // Private-use characters, written as escapes so they show in a diff.
 const OPEN = "\uE000";
 const CLOSE = "\uE001";
@@ -38,5 +40,63 @@ export function editOutsideUrls(
     return keep(url.slice(0, end)) + url.slice(end);
   });
   if (kept.length === 0) return edit(masked);
-  return edit(masked).replace(MARKER, (marker, i: string) => kept[Number(i)] ?? marker);
+  // What was kept can hold a marker of its own (a tag inside an address).
+  const restore = (s: string): string =>
+    s.replace(MARKER, (marker, i: string) => {
+      const whole = kept[Number(i)];
+      return whole === undefined ? marker : restore(whole);
+    });
+  return restore(edit(masked));
+}
+
+// `_italic_` and `__bold__`, for the HTML and the plain text alike. Read in the
+// author's own words, before any value is filled in: a coupon `_VIP_` or a
+// `SAVE_20_NOW` keeps its underscores, and so do code, addresses and tags.
+// `markUnderscores` puts a mark where each one starts and ends, and
+// `readUnderscores` turns the marks into tags, or takes them out for text.
+// Never inside a word. Bounded, so a long run of underscores costs one read.
+const UNDERSCORE_BOLD = /(?<!\w)__([^\s_](?:[^_\n]{0,400}[^\s_])?)__(?!\w)/g;
+const UNDERSCORE_ITALIC = /(?<!\w)_([^\s_](?:[^_\n]{0,400}[^\s_])?)_(?!\w)/g;
+// Noncharacters, which no text holds (annotate.ts uses the eight before them).
+const MARKS = ["\uFDD8", "\uFDD9", "\uFDDA", "\uFDDB"] as const;
+const ANY_MARK = /[\uE000\uE001\uFDD8-\uFDDB]/;
+const EMPHASIS_MARK = /[\uFDD8-\uFDDB]/g;
+// Whole on one line: `{{ first_name }}`, `{% if a_b %}`, `` `__init__` ``.
+const TAG_OR_CODE = /\{\{[^{}\n]*\}\}\}?|\{%[^{}\n]*%\}|`[^`\n]+`/g;
+
+/** What readUnderscores writes for each mark: bold's start and end, then italic's. */
+export type EmphasisTags = readonly [string, string, string, string];
+export const EMPHASIS_TAGS: EmphasisTags = ["<strong>", "</strong>", "<em>", "</em>"];
+export const NO_EMPHASIS_TAGS: EmphasisTags = ["", "", "", ""];
+
+export function markUnderscores(markdown: string): string {
+  if (!markdown.includes("_") || ANY_MARK.test(markdown)) return markdown;
+  const logic: string[] = [];
+  return editOutsideUrls(
+    markdown,
+    (s, keep) =>
+      replaceMarkdownLinks(s, (text, href) => `[${text}](${keep(href)})`).replace(
+        TAG_OR_CODE,
+        (whole) => {
+          const kept = keep(whole);
+          if (whole.startsWith("{%")) logic.push(kept);
+          return kept;
+        },
+      ),
+    (s) => {
+      // Half of an emphasis inside an `{% if %}` would open a tag and never close it.
+      const mark = (open: string, close: string) => (whole: string, inner: string) =>
+        logic.some((tag) => inner.includes(tag)) ? whole : `${open}${inner}${close}`;
+      return s
+        .replace(UNDERSCORE_BOLD, mark(MARKS[0], MARKS[1]))
+        .replace(UNDERSCORE_ITALIC, mark(MARKS[2], MARKS[3]));
+    },
+  );
+}
+
+export function readUnderscores(text: string, tags: EmphasisTags): string {
+  return text.replace(
+    EMPHASIS_MARK,
+    (mark) => tags[MARKS.indexOf(mark as (typeof MARKS)[number])] ?? "",
+  );
 }

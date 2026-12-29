@@ -45,7 +45,7 @@ const BRANDS = {
     name: "Northwind",
     accent: "#4F46E5",
     logo: "/img/0b9c2a8e-1111-4222-8333-444455556666",
-    website: "https://northwind.example",
+    website: "https://northwind.test",
   },
   lime: { name: "Fernleaf", accent: "#84cc16", font: "Georgia" },
   yellow: { name: "Sunny", accent: "#facc15" },
@@ -103,10 +103,7 @@ describe("recipeStarter", () => {
           .filter((b) => b.type === "button" || b.type === "link")
           .map((b) => String(b.href));
         for (const h of hrefs)
-          assert.ok(
-            /^\{\{\w+\}\}$/.test(h) || h.startsWith("https://northwind.example"),
-            `href ${h}`,
-          );
+          assert.ok(/^\{\{\w+\}\}$/.test(h) || h.startsWith("https://northwind.test"), `href ${h}`);
         // Per-recipient links (reset, receipt) stay variables; everything else uses the site.
         if ("website" in brand && hrefs.some((h) => !/^\{\{(reset_url)\}\}$/.test(h)))
           assert.ok(
@@ -187,13 +184,20 @@ describe("matchEmailRecipe", () => {
 describe("emailFontStack", () => {
   test("system stack by default and for fonts email clients won't have", () => {
     assert.match(emailFontStack(), /^-apple-system/);
-    assert.match(emailFontStack("Inter"), /^-apple-system/);
+    // One we load comes over the same stack as before, which is what Gmail
+    // and Outlook go on showing; one we don't is left out.
+    assert.match(emailFontStack("Inter"), /^'Inter', -apple-system/);
+    assert.match(emailFontStack("Acme Sans"), /^-apple-system/);
   });
   test("a web-safe brand font goes first; a serif brand falls back to the Georgia stack", () => {
     assert.match(emailFontStack("Verdana"), /^Verdana, -apple-system/);
     assert.match(emailFontStack("Trebuchet MS"), /^'Trebuchet MS', /);
     assert.match(emailFontStack("Georgia"), /^Georgia, 'Times New Roman'/);
-    assert.match(emailFontStack("Playfair Display"), /^Georgia/);
+    assert.match(emailFontStack("Playfair Display"), /^'Playfair Display', Georgia/);
+    assert.match(emailFontStack("Acme Serif"), /^Georgia/);
+    // The Brand Kit's own stacks, fallback included.
+    for (const stack of ["'Inter', Verdana, Geneva, sans-serif", "Tahoma, Geneva, sans-serif"])
+      assert.equal(emailFontStack(stack), stack);
   });
 });
 

@@ -7,6 +7,16 @@
 
 import type { Theme } from "./schema";
 
+/**
+ * Our logo as an email loads it, wherever a sent email shows it. A picture an
+ * email already points at is never drawn over: a new logo gets a new file name
+ * (docs/design/brand.md "Files"), and the old file stays where it is.
+ */
+export const UNITPOST_LOGO_URL = "https://www.unitpost.com/unitpost-logo-192.png";
+
+/** The logo until December 2026: in emails already sent and in saved templates. */
+export const UNITPOST_LOGO_URL_2026 = "https://www.unitpost.com/web-app-manifest-192x192.png";
+
 // The "Sent with Unitpost" mark pinned at the very bottom of the email, on the
 // OUTER backdrop BELOW the body card (a sibling row, not inside the paper):
 // muted text + the logo + the wordmark. Links to the marketing site.
@@ -15,70 +25,89 @@ import type { Theme } from "./schema";
 // "Sent with", not "Powered by" (2026-10-09): the mark sits inside the
 // customer's own email, where "Powered by" read as if Unitpost powered the
 // customer's product. "Sent with" says only what we did — delivered it.
+const imp = (css: string) =>
+  css
+    .split(";")
+    .filter(Boolean)
+    .map((d) => `${d.trim()} !important`)
+    .join(";");
+
+// First in the style of every element of the mark: `all` puts back whatever a
+// rule set; the rest says it again for clients that drop `all`.
+const GUARD =
+  "all:initial;visibility:visible;opacity:1;position:static;margin:0;max-height:none;text-indent:0";
+const guarded = (css: string) => imp(`${GUARD};${css}`);
+
+const MARK_FONT =
+  "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+/**
+ * The theme's font for the mark, when it is a font list and nothing else. The
+ * value is free text (ThemeSchema: any string), and `Arial;display:none` or an
+ * open quote or bracket would change the mark's own style; such a value gets
+ * the default font.
+ */
+function markFont(font: string): string {
+  const balanced = ["'", '"'].every((q) => font.split(q).length % 2 === 1);
+  // Single quotes only, so nothing in it needs escaping in the attribute.
+  return balanced && /^[\p{L}\p{N} ,'"_.-]+$/u.test(font) ? font.replace(/"/g, "'") : MARK_FONT;
+}
+
+/** The mark in one table, every part written out (a browser adds the tbody itself) and guarded. */
+function markTable(fontFamily: string, tableCss: string): string {
+  // The cell carries its own font-size + line-height: without them it inherits
+  // the client's (or editor's) text line box — a 16px/1.5 strut put ~2x the
+  // space above the 12px mark as below it, varying by client. With them the
+  // row is exactly padding + 12px everywhere, so the padding is symmetric.
+  const font = `font-family:${markFont(fontFamily)}`;
+  const td = guarded(
+    `display:table-cell;padding:12px 24px 12px;font-size:11px;line-height:12px;text-align:center;${font}`,
+  );
+  const text = `color:#8a8a8a;font-size:11px;line-height:1;cursor:pointer;${font}`;
+  const a = guarded(`display:inline-block;text-decoration:none;${text}`);
+  const muted = guarded(`display:inline;vertical-align:middle;${text}`);
+  const mark = guarded(
+    `display:inline;vertical-align:middle;font-weight:700;letter-spacing:0.02em;${text}`,
+  );
+  const img = guarded(
+    "display:inline;width:12px;height:12px;border-radius:2px;overflow:hidden;vertical-align:middle;margin-right:4px;opacity:0.9;cursor:pointer",
+  );
+  return [
+    `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="${guarded(`display:table;width:100%;${tableCss}`)}">`,
+    `<tbody style="${guarded("display:table-row-group")}"><tr style="${guarded("display:table-row")}"><td style="${td}">`,
+    `<a href="https://www.unitpost.com?utm_source=email_footer&utm_medium=powered_by" target="_blank" style="${a}">`,
+    `<span style="${muted}">Sent with </span>`,
+    // Raster mark (SVG is stripped by Gmail/Outlook), hosted at an absolute URL.
+    `<img src="${UNITPOST_LOGO_URL}" width="12" height="12" alt="" style="${img}" />`,
+    `<span style="${mark}">Unitpost</span>`,
+    `</a>`,
+    `</td></tr></tbody></table>`,
+  ].join("");
+}
+
 /**
  * "Sent with Unitpost" — the mark a workspace shows until it may remove it.
  *
  * HARDENED (2026-09-26): customer templates may carry sanitized <style> blocks,
  * so the mark must not be hideable from author CSS. Therefore:
  *   • no class / id on any element (nothing to select by);
- *   • every visual property is INLINE with !important — inline !important wins
- *     over stylesheet !important, so display/visibility/opacity/height/
- *     colour/size cannot be overridden by a rule;
+ *   • every element, the rows a browser adds included, resets itself INLINE
+ *     with !important (GUARD): inline !important wins over a stylesheet's, so
+ *     no rule can hide, move, clip or shrink any part of it (2026-12-22: a
+ *     plain `tr{display:none!important}` did, the rows had no style of their
+ *     own);
  *   • transparent: no chip, no border, no background — it sits on whatever the
  *     template's backdrop is (light or dark) in a mid grey that reads on both,
  *     so it "fits into any template" instead of overriding the row's colour.
  * Responsiveness comes from width:100% + max-width (no media-query class).
  */
-function escapeStyleAttr(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+export function poweredByHtml(theme: Pick<Theme, "fontFamily">): string {
+  return markTable(theme.fontFamily, "");
 }
 
-export function poweredByHtml(theme: Pick<Theme, "fontFamily">): string {
-  const imp = (css: string) =>
-    css
-      .split(";")
-      .filter(Boolean)
-      .map((d) => `${d.trim()} !important`)
-      .join(";");
-  // `fontFamily` is a free-text theme value (ThemeSchema: any string) and this
-  // markup is also rendered into the dashboard's own document (the editor's
-  // brand-mark preview uses innerHTML, not the sandboxed preview iframe), so
-  // the value must not be able to close the style attribute. Quotes inside a
-  // family name stay valid CSS once the browser decodes the entity; `;` stays
-  // inside the attribute and can at most add a CSS declaration, never markup.
-  // Substituted AFTER imp(): the escaped value carries `;` (entities) and a
-  // theme value may too, and neither must split the declaration list.
-  // The cell carries its own font-size + line-height: without them it inherits
-  // the client's (or editor's) text line box — a 16px/1.5 strut put ~2x the
-  // space above the 12px mark as below it, varying by client. With them the
-  // row is exactly padding + 12px everywhere, so the padding is symmetric.
-  const td = imp(
-    "padding:12px 24px 12px;font-size:11px;line-height:12px;text-align:center;font-family:__FONT__;display:table-cell;visibility:visible;opacity:1;height:auto;overflow:visible",
-  ).replace("__FONT__", () => escapeStyleAttr(theme.fontFamily));
-  const a = imp(
-    "display:inline-block;visibility:visible;opacity:1;text-decoration:none;color:#8a8a8a;font-size:11px;line-height:1;background:transparent;border:0;padding:0",
-  );
-  const muted = imp("color:#8a8a8a;font-size:11px;vertical-align:middle;display:inline");
-  const mark = imp(
-    "color:#8a8a8a;font-size:11px;font-weight:700;letter-spacing:0.02em;vertical-align:middle;display:inline",
-  );
-  const img = imp(
-    "width:12px;height:12px;border-radius:2px;vertical-align:middle;margin-right:4px;display:inline;opacity:0.9",
-  );
-  return [
-    `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="${imp("width:100%;display:table;visibility:visible;opacity:1;height:auto;background:transparent")}"><tr><td style="${td}">`,
-    `<a href="https://www.unitpost.com?utm_source=email_footer&utm_medium=powered_by" target="_blank" style="${a}">`,
-    `<span style="${muted}">Sent with </span>`,
-    // Raster mark (SVG is stripped by Gmail/Outlook), hosted at an absolute URL.
-    `<img src="https://www.unitpost.com/web-app-manifest-192x192.png" width="12" height="12" alt="" style="${img}" />`,
-    `<span style="${mark}">Unitpost</span>`,
-    `</a>`,
-    `</td></tr></table>`,
-  ].join("");
+/** The same, as wide as the email and centred: under the card, or under raw HTML. */
+export function poweredByRow(theme: Pick<Theme, "fontFamily" | "contentWidth">): string {
+  return markTable(theme.fontFamily, `max-width:${theme.contentWidth}px;margin:0 auto`);
 }
 
 /**
@@ -126,18 +155,33 @@ export function hasPoweredByText(text: string): boolean {
   return last.endsWith(POWERED_BY_TEXT) || last.includes(POWERED_BY_SENTINEL);
 }
 
-export function appendPoweredByText(text: string): string {
-  if (hasPoweredByText(text)) return text;
+/**
+ * `always` (a customer's own body, engine raw path): only a last line that is
+ * the mark and nothing else counts as already there. A sender's own words, or
+ * a link carrying the parameter, never take the mark's place (2026-12-22).
+ */
+export function appendPoweredByText(text: string, opts: { always?: boolean } = {}): string {
+  const there = opts.always
+    ? text.trimEnd().split("\n").pop()?.trim() === POWERED_BY_TEXT
+    : hasPoweredByText(text);
+  if (there) return text;
   // trimEnd, not .replace(/\s+$/, ""): same characters, but the regex is
   // quadratic in a run of inner whitespace (a send's own text part).
   return `${text.trimEnd()}\n\n${POWERED_BY_TEXT}\n`;
 }
 
-export function appendPoweredBy(html: string, theme: Theme = DEFAULT_MARK_THEME): string {
+export function appendPoweredBy(
+  html: string,
+  theme: Theme = DEFAULT_MARK_THEME,
+  opts: { always?: boolean } = {},
+): string {
   // Idempotent: HTML our renderer already branded (pill or Simple line) is
   // returned untouched — the same input can flow through more than one layer.
-  if (hasPoweredByMark(html)) return html;
-  const row = `<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="width:100% !important;max-width:${theme.contentWidth}px !important;margin:0 auto !important;display:table !important;visibility:visible !important;opacity:1 !important;background:transparent !important"><tr><td style="padding:0 !important">${poweredByHtml(theme)}</td></tr></table>`;
+  // `always` (a customer's own HTML): the parameter alone proves nothing, any
+  // sender can type it, and a reply that quotes a marked email holds it too
+  // (2026-12-22). There the caller knows whether our renderer made the body.
+  if (!opts.always && hasPoweredByMark(html)) return html;
+  const row = poweredByRow(theme);
   const i = html.search(/<\/body\s*>/i);
   return i >= 0 ? `${html.slice(0, i)}${row}${html.slice(i)}` : `${html}${row}`;
 }

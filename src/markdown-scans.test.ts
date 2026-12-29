@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 
 import { replaceListMarkers, replaceMarkdownLinks } from "./linear-scans";
 import { renderToHtml } from "./render";
+import { simplifyEmailDocument } from "./simple";
 import { renderToText } from "./text";
 import { emptyDocument, type EmailDocument } from "./schema";
+import { parseDocument } from "./index";
 
 // The markdown regexes these scans replaced (F-33), kept here to prove the
 // scans read exactly what they read.
@@ -306,4 +308,79 @@ test("the text part keeps underscores and stars in link and bare URLs", () => {
     "Shop (https://acme.com/?utm_source=email&utm_medium=newsletter) — " +
       "new: https://acme.com/new_arrivals?_gl=1*abc*_ga, really now and https://acme.com/x",
   );
+});
+
+test("underscores: italic and bold at the edge of words, kept inside them", () => {
+  const doc = markdownDoc(
+    "Hi {{ first_name }} {{ last_name }}, SAVE_20_NOW: _really_ __now__, (_what's new_). Sign: ____ and ____",
+  );
+  const data = { first_name: "Ana", last_name: "de_la_Cruz" };
+  const html = renderToHtml(doc, data, {});
+  assert.match(
+    html,
+    /Hi Ana de_la_Cruz, SAVE_20_NOW: <em>really<\/em> <strong>now<\/strong>, \(<em>what&#39;s new<\/em>\)\. Sign: ____ and ____/,
+  );
+  assert.equal(
+    renderToText(doc, data, { showPoweredBy: false }),
+    "Hi Ana de_la_Cruz, SAVE_20_NOW: really now, (what's new). Sign: ____ and ____",
+  );
+  // Design to Simple used to turn {{ first_name }} into {{ firstname }}.
+  assert.match(
+    JSON.stringify(simplifyEmailDocument(doc).blocks),
+    /Hi \{\{ first_name \}\} \{\{ last_name \}\}, SAVE_20_NOW: really now, \(what's new\)/,
+  );
+});
+
+test("underscores in a value, in code, in a tag and in an address are not emphasis", () => {
+  const both = (markdown: string, data: Record<string, unknown> = {}) => {
+    const doc = markdownDoc(markdown);
+    return [
+      renderToHtml(doc, data, {}).replace(/<code[^>]*>/g, "<code>"),
+      renderToText(doc, data, { showPoweredBy: false }),
+    ] as const;
+  };
+  const [code, codeText] = both("Run `__init__` or `_x_`, then _go_");
+  assert.match(code, /<code>__init__<\/code> or <code>_x_<\/code>, then <em>go<\/em>/);
+  assert.equal(codeText, "Run __init__ or _x_, then go");
+
+  const [value, valueText] = both("Code {{ code }}, _for {{ code }}_", { code: "_VIP_" });
+  assert.match(value, /Code _VIP_, <em>for _VIP_<\/em>/);
+  assert.equal(valueText, "Code _VIP_, for _VIP_");
+
+  const [link, linkText] = both(
+    "_See [the _new_ list](https://x.test/_a_?u={{ code }})_ and `[a](https://x.test/_b_)`",
+    {
+      code: "_VIP_",
+    },
+  );
+  assert.match(link, /href="https:\/\/x\.test\/_a_\?u=_VIP_"/);
+  assert.match(linkText, /https:\/\/x\.test\/_a_\?u=_VIP_/);
+  for (const out of [code, codeText, value, valueText, link, linkText])
+    assert.doesNotMatch(out, /[\uE000\uE001\uFDD8-\uFDDB]/);
+
+  // An icon font's character in a value is text.
+  assert.match(both("_a_ {{ code }}", { code: "\uE002" })[0], /<em>a<\/em> \uE002/);
+});
+
+test("an emphasis cut in half by a condition stays as written", () => {
+  const doc = parseDocument({
+    version: 1,
+    language: "v2",
+    blocks: [{ type: "markdown", id: "m", markdown: "_Hi {% if vip %}star_{% endif %} and _you_" }],
+  });
+  for (const vip of [true, false]) {
+    const html = renderToHtml(doc, { vip }, {});
+    assert.equal(html.match(/<em>/g)?.length, html.match(/<\/em>/g)?.length);
+    assert.match(html, /<em>you<\/em>/);
+  }
+});
+
+test("a long run of underscores costs no more than reading it", () => {
+  for (const s of ["_".repeat(50_000), "_a ".repeat(50_000), "a _".repeat(50_000)]) {
+    const start = performance.now();
+    renderToHtml(markdownDoc(s), {}, {});
+    renderToText(markdownDoc(s), {}, { showPoweredBy: false });
+    const ms = performance.now() - start;
+    assert.ok(ms < 2_000, `${s.slice(0, 3)}: ${Math.round(ms)} ms`);
+  }
 });

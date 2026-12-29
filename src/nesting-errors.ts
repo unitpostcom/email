@@ -12,6 +12,9 @@ export const ROW_IN_SECTION =
 export const ROW_CHILD_NOT_COLUMN =
   "<Row> may only contain <Column> components. Put content inside a <Column>…</Column> within the <Row>.";
 
+export const LOGIC_AROUND_ITEMS =
+  "A {% … %} tag can't go around the items of a <List>. Put those items in a <List> of their own, inside a <Condition> or a <Loop>.";
+
 export function containerInColumn(tag: "Section" | "Row" | "Column"): string {
   return `<Column> may only contain leaf blocks (Text, Heading, Button, Image, …) — a <${tag}> can't go inside a <Column>. Put the leaf content directly in the <Column>, and keep <Section>/<Row> at the top level.`;
 }

@@ -4,7 +4,9 @@
 // (seven copies gave three answers for company_*, VARIABLES-PARITY §6.3).
 //
 // Icons (owner 2026-12-21): a contact value gets the person icon, a company
-// detail the building icon, everything else is the plain pill.
+// detail the building icon. `variableIcon` names one for every other kind too
+// (owner 2026-12-22): shopping data, data a send passes, a link Unitpost
+// adds, and a neutral one for anything else.
 
 export type BuiltInVariableKind = "contact" | "company" | "system";
 
@@ -110,4 +112,51 @@ export function variableKind(
   if (builtIn?.kind === "company" && !isContactField?.(head)) return "company";
   if (builtIn || isContactField?.(head)) return "contact";
   return "plain";
+}
+
+/**
+ * The icon a chip for `path` carries, one per kind of value (globals.css
+ * `[data-kind]`):
+ * - `contact`: as `variableKind` (first_name, `contact.*`, a custom field);
+ * - `company`: company_name, company_address;
+ * - `commerce`: the recipient's shopping totals (`contact.commerce.*`) and an
+ *   order, cart or checkout a store event carries (`order.total`);
+ * - `data`: what the send passes in: an automation's event and steps
+ *   (`event.*`, `steps.*`), `data.*`, or a name `isInput` says a template
+ *   declares as a value the caller passes;
+ * - `system`: a link Unitpost adds when it sends (unsubscribe_url);
+ * - `other`: anything else (a loop's item, a name nothing declares).
+ */
+export type VariableIcon = "contact" | "company" | "commerce" | "data" | "system" | "other";
+
+// What an automation run passes a send: the trigger event, earlier blocks'
+// output, the run (contracts automations/paths.ts), and a send's `data`.
+const DATA_ROOTS: ReadonlySet<string> = new Set(["event", "trigger", "steps", "run", "data"]);
+// What a store event carries into an order or cart email (contracts commerce.ts).
+const COMMERCE_ROOTS: ReadonlySet<string> = new Set([
+  "order",
+  "orders",
+  "cart",
+  "checkout",
+  "line_items",
+  "refund",
+  "fulfillment",
+  "shipment",
+]);
+
+export function variableIcon(
+  path: string,
+  isContactField?: (key: string) => boolean,
+  isInput?: (key: string) => boolean,
+): VariableIcon {
+  const p = path.trim();
+  if (p === "contact.commerce" || p.startsWith("contact.commerce.")) return "commerce";
+  const head = p.split(/[.[]/, 1)[0] ?? p;
+  if (BY_NAME.get(head)?.kind === "system") return "system";
+  const kind = variableKind(p, isContactField);
+  if (kind !== "plain") return kind;
+  if (DATA_ROOTS.has(head)) return "data";
+  if (COMMERCE_ROOTS.has(head)) return "commerce";
+  if (isInput?.(head)) return "data";
+  return "other";
 }

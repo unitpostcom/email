@@ -43,7 +43,15 @@ export * from "./marketing-footer-branding";
 
 // Constrained-TSX codec: parseTsx / printTsx and their error type, plus the
 // <Email> document element's attributes.
-export * from "./codec";
+export {
+  htmlToBlocks,
+  parseTsx,
+  parseTsxDocument,
+  printFragmentTsx,
+  printTsx,
+  TsxParseError,
+  type HtmlImportResult,
+} from "./codec";
 export * from "./document-attrs";
 
 // The three template editors (simple / design / code) and conversions between
@@ -91,6 +99,30 @@ export * from "./blocks";
 export * from "./util";
 export * from "./tw-compile";
 
+// Web fonts: the Google Fonts an email can load and the stack that loads one.
+export {
+  WEB_FONTS,
+  WEB_FONT_FILES_BASE,
+  brandFontStack,
+  canonicalFontStack,
+  documentFontNotes,
+  documentFontStacks,
+  findWebFont,
+  fontNotLoadedNote,
+  fontFamilyName,
+  ownFontStack,
+  parseWebFontStack,
+  unloadedFontName,
+  webFontFaceCss,
+  webFontStack,
+  fontLabel,
+  webFontsIn,
+  withCanonicalFonts,
+  withFallbackFonts,
+  type WebFont,
+  type WebFontCategory,
+} from "./web-fonts";
+
 // Hosted-asset URL helpers for library images referenced by documents.
 export * from "./library-image-refs";
 export * from "./library-image-url";
@@ -124,8 +156,10 @@ export {
   conditionOperatorLabel,
   conditionRowsToExpression,
   expressionToConditionRows,
+  fieldsComparedWithNil,
   isConditionField,
   isConditionRowGroup,
+  type ConditionKindOf,
   type ConditionRow,
   type ConditionRowGroup,
   type ConditionOperatorSpec,
@@ -145,8 +179,23 @@ export {
   type TagSpec,
   type GuideFormat,
 } from "./template-language";
-export * from "./template-send";
+export {
+  TEMPLATE_DATA_NAMESPACES,
+  buildTemplateData,
+  flattenTemplateVariables,
+  type TemplateSendRender,
+  renderTemplateForSend,
+  templateReadsContactTags,
+  templateReadsContactCommerce,
+  templateReadsClock,
+} from "./template-send";
 export * from "./template-check";
+export {
+  withRequestTexts,
+  unrunTagNote,
+  type MessageTemplate,
+  type RequestTexts,
+} from "./request-texts";
 export {
   upgradeToLogic,
   isLogicUpgraded,
@@ -163,4 +212,8 @@ export {
   flattenLogic,
   mapLogicChildren,
 } from "./logic-blocks";
-export { previewLogic, type LogicPreview } from "./logic-preview";
+export { loopCutNotes, previewLogic, type LogicPreview } from "./logic-preview";
+// Logic that is saved but can't do what it says, and the list of such habits.
+export { documentLogicMistakes } from "./logic-mistakes";
+export { inlineTagNote, printedTagNote, printedTags, type PrintedTag } from "./printed-tags";
+export { LOGIC_MISTAKES, type FoundMistake, type LogicMistake } from "./template-language/mistakes";

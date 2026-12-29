@@ -19,10 +19,19 @@ import {
   type TextBlock,
 } from "./schema";
 import { replaceListMarkers, replaceMarkdownLinks } from "./linear-scans";
-import { editOutsideUrls } from "./markdown-urls";
+import {
+  editOutsideUrls,
+  markUnderscores,
+  NO_EMPHASIS_TAGS,
+  readUnderscores,
+} from "./markdown-urls";
 import { htmlToPlainText } from "./text";
 import { newBlockId } from "./blocks";
+import { usesTemplateLogic } from "./fill";
+import { convertedLogicBlocks } from "./line-logic";
 import { isLogicBlock, logicChildren, mapLogicChildren } from "./logic-blocks";
+import { parseWebFontStack } from "./web-fonts";
+import type { GatedRun } from "./styled-tags";
 
 // Ceiling for a Simple email's text (characters, all lines together). Gmail
 // clips messages whose HTML exceeds ~102 KB; our Simple markup runs roughly 2-3x
@@ -93,15 +102,16 @@ function markdownToSimpleText(value: string): string {
   // Links and bullets are scans (linear-scans.ts). The heading, emphasis and
   // code regexes run with every URL masked (markdown-urls.ts), so `_` and `*`
   // inside an address stay in it.
-  return editOutsideUrls(
-    value,
+  const plain = editOutsideUrls(
+    markUnderscores(value),
     (s, keep) => replaceMarkdownLinks(s, (text, href) => `${text} (${keep(href)})`),
     (linked) =>
       replaceListMarkers(linked.replace(/^\s{0,3}#{1,6}\s+/gm, ""), "bullet", () => "• ")
-        .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, "$1$2")
-        .replace(/\*([^*]+)\*|_([^_]+)_/g, "$1$2")
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/\*([^*]+)\*/g, "$1")
         .replace(/`([^`]+)`/g, "$1"),
-  ).trim();
+  );
+  return readUnderscores(plain, NO_EMPHASIS_TAGS).trim();
 }
 
 function flattenLeaf(block: LeafBlock): Block[] {
@@ -206,44 +216,182 @@ function isSimpleImage(block: ImageBlock): boolean {
   );
 }
 
-function flattenNode(block: Block | SectionChild | ColumnChild): Block[] {
+// `converting`: an author turns a Design email into a Simple one. Without it a
+// stored email is drawn, and what it says about its lines stays.
+function flattenNode(block: Block | SectionChild | ColumnChild, converting = false): Block[] {
+  const flatten = (children: readonly (Block | SectionChild | ColumnChild)[]) =>
+    children.flatMap((child) => flattenNode(child, converting));
   // A Condition or a Loop stays, its children flattened to lines.
-  if (isLogicBlock(block)) {
-    return [mapLogicChildren(block, (children) => children.flatMap(flattenNode))];
-  }
-  if (block.type === "section") return block.children.flatMap(flattenNode);
+  if (isLogicBlock(block)) return [mapLogicChildren(block, flatten)];
+  if (block.type === "section") return flatten(block.children);
   if (block.type === "row") {
-    return block.columns.flatMap((column) => column.children.flatMap(flattenNode));
+    const lines = block.columns.flatMap((column) => flatten(column.children));
+    if (!converting || block.columns.length < 2) return lines;
+    // A price at the right belongs beside its item. On a line of its own it
+    // starts at the left with the rest, unless the whole row reads from the right.
+    const first = lines.find((line) => "align" in line);
+    return first && "align" in first && first.align === "right" ? lines : lines.map(fromTheLeft);
   }
   return flattenLeaf(block);
+}
+
+function fromTheLeft(line: Block): Block {
+  if (isLogicBlock(line)) {
+    return mapLogicChildren(line, (children) => (children as Block[]).map(fromTheLeft));
+  }
+  return "align" in line && line.align === "right" ? { ...line, align: "left" } : line;
 }
 
 export function isSimpleEmailDocument(doc: EmailDocument): boolean {
   return doc.compositionMode === "simple";
 }
 
+// A Loop that repeats a list and nothing else: its items read as one list
+// (render-simple.ts joins them), so no blank line comes between them.
+function repeatsList(block: Block): boolean {
+  const lines = block.type === "loop" ? block.children.filter(hasLineContent) : [];
+  return lines.length === 1 && lines[0]!.type === "list";
+}
+
+// Designed blocks carried their own margins; in the composer model spacing is
+// a blank line, so put one between former blocks (never two in a row, never
+// at the ends) so the converted message still breathes.
+//
+// A Condition or a Loop holds its own blank line, so it leaves no gap when it
+// shows nothing, and a Loop's items stand apart (itemLines). The line is
+// its first one, under what is `above`: that way none is left at the end. Only
+// when nothing is sure to come before it is it the last one.
+//
+// `typed` are lines as the composer writes them: they stay as they are, blank
+// ones and a Loop's too, and as close to each other as they were.
+function spacedLines(
+  lines: Block[],
+  {
+    above = false,
+    below = false,
+    typed,
+  }: { above?: boolean; below?: boolean; typed?: LineIds } = {},
+): Block[] {
+  const out: Block[] = [];
+  const kept = lines.filter((b) => hasLineContent(b) || typed?.has(b.id));
+  const blank = () => out.push(plainTextBlock(""));
+  let after = above;
+  let close = false;
+  kept.forEach((block, i) => {
+    const more = below || i < kept.length - 1;
+    // Under a designed line a Condition or a Loop is spaced as a designed one:
+    // a blank line outside it would double when it shows nothing.
+    const apart = after && !close && isLogicBlock(block) && !startsBlank(block);
+    if (typed && !apart && isTyped(block, typed)) {
+      // A new Loop or Condition, still empty.
+      if (isLogicBlock(block) && !logicChildren(block).length) {
+        out.push(block);
+        return;
+      }
+      if (after && !close && !startsBlank(block)) blank();
+      out.push(block);
+      after = !endsBlank(block);
+      close = true;
+      return;
+    }
+    close = false;
+    if (isLogicBlock(block)) {
+      const inside = repeatsList(block)
+        ? (children: Block[]) => children.filter(hasLineContent)
+        : (children: Block[]) =>
+            block.type === "loop"
+              ? itemLines(children, after)
+              : spacedLines(children, { above: after, below: more });
+      out.push(mapLogicChildren(block, inside));
+    } else {
+      if (after) blank();
+      out.push(block);
+      after = true;
+    }
+  });
+  if (!above && below && after) blank();
+  return out;
+}
+
+type LineIds = ReadonlySet<string>;
+
+// A Condition or a Loop draws nothing itself: its lines decide. An empty one
+// has none to set apart.
+function composerLineIds(blocks: Block[], ids = new Set<string>()): Set<string> {
+  for (const block of blocks) {
+    const children = isLogicBlock(block) ? (logicChildren(block) as Block[]) : null;
+    if (children) composerLineIds(children, ids);
+    if (children ? children.every((child) => ids.has(child.id)) : isComposerLine(block)) {
+      ids.add(block.id);
+    }
+  }
+  return ids;
+}
+
+function isTyped(block: Block, typed: LineIds): boolean {
+  if (typed.has(block.id)) return true;
+  // One made from tags on lines of their own is new here.
+  const children = isLogicBlock(block) ? (logicChildren(block) as Block[]) : [];
+  return children.length > 0 && children.every((child) => isTyped(child, typed));
+}
+
+function startsBlank(block: Block): boolean {
+  return isLogicBlock(block)
+    ? (logicChildren(block) as Block[]).slice(0, 1).some(startsBlank)
+    : isBlankLine(block);
+}
+
+function endsBlank(block: Block): boolean {
+  return isLogicBlock(block)
+    ? (logicChildren(block) as Block[]).slice(-1).some(endsBlank)
+    : isBlankLine(block);
+}
+
+// One item of a Loop: its lines stay together (a name over its price), and one
+// blank line sets it apart from the next item. An item that holds another Loop,
+// or nothing but conditions, is spaced like the rest of the email: which of its
+// lines show isn't known here.
+function itemLines(lines: Block[], above: boolean): Block[] {
+  const kept = lines.filter(hasLineContent);
+  if (kept.every(isLogicBlock) || kept.some(holdsLoop)) {
+    return spacedLines(kept, { above, below: true });
+  }
+  const item = kept.map(together);
+  const blank = plainTextBlock("");
+  return above ? [blank, ...item] : [...item, blank];
+}
+
+function holdsLoop(block: Block): boolean {
+  return isLogicBlock(block) && (block.type === "loop" || logicChildren(block).some(holdsLoop));
+}
+
+function together(line: Block): Block {
+  if (!isLogicBlock(line)) return line;
+  return mapLogicChildren(line, (children) =>
+    (children as Block[]).filter(hasLineContent).map(together),
+  );
+}
+
 /**
  * Convert a designed document into the constrained Simple-email subset. Copy,
  * headings, inline emphasis, links, images (src, alt, link, width), variables,
- * envelope metadata, and category survive; layout containers, buttons, raw
+ * loops, conditions, envelope metadata, and category survive; layout containers, buttons, raw
  * HTML, and custom styling are flattened to readable text/link equivalents.
+ *
+ * `keepLines`: lines that carry no space of their own (as Simple writes them)
+ * stay as close as they are, so an email that only visited Design comes back
+ * unchanged. Without it every line is set apart.
  */
-export function simplifyEmailDocument(doc: EmailDocument): EmailDocument {
-  const kept = doc.blocks.flatMap(flattenNode).filter((block) => {
-    if (block.type === "text" || block.type === "heading") {
-      return block.text.trim().length > 0 || Boolean(block.content?.length);
-    }
-    if (block.type === "list") return block.items.length > 0;
-    if (block.type === "image") return block.src.trim().length > 0;
-    return false;
-  });
-  // Designed blocks carried their own margins; in the composer model spacing is
-  // a blank line, so put one between former blocks (never two in a row, never
-  // at the ends) so the converted message still breathes.
-  const blocks: Block[] = [];
-  kept.forEach((block, i) => {
-    blocks.push(block);
-    if (i < kept.length - 1) blocks.push(plainTextBlock(""));
+export function simplifyEmailDocument(
+  doc: EmailDocument,
+  { keepLines = false }: { keepLines?: boolean } = {},
+): EmailDocument {
+  const typed = keepLines ? composerLineIds(doc.blocks) : undefined;
+  const lines = doc.blocks.flatMap((block) => flattenNode(block, true));
+  // Tags on lines of their own (from HTML or Markdown) become the blocks they
+  // stand for: each line is read on its own, so one left there never closes.
+  const blocks = spacedLines(usesTemplateLogic(doc) ? convertedLogicBlocks(lines) : lines, {
+    typed,
   });
 
   // Finish with the Simple-mode validator so a converted email is exactly what
@@ -291,6 +439,7 @@ export function simpleConversionNeedsConfirmation(doc: EmailDocument): boolean {
         block.margin ||
         block.color ||
         block.fontFamily ||
+        ("backgroundColor" in block && block.backgroundColor) ||
         block.lineHeight ||
         block.letterSpacing ||
         block.fontWeight,
@@ -392,6 +541,7 @@ function isBlankLine(block: Block | undefined): boolean {
 }
 
 function hasLineContent(block: Block): boolean {
+  if (isLogicBlock(block)) return logicChildren(block).some(hasLineContent);
   if (block.type === "text" || block.type === "heading") {
     return block.text.trim().length > 0 || Boolean(block.content?.some((run) => run.text.trim()));
   }
@@ -437,13 +587,10 @@ export function expandSimpleBlocks(blocks: Block[]): Block[] {
       separateNext = false;
       continue;
     }
-    const lines = flattenNode(block).filter(hasLineContent);
+    const above = out.length > 0 && !isBlankLine(out[out.length - 1]);
+    const lines = spacedLines(flattenNode(block), { above });
     if (!lines.length) continue;
-    blank();
-    lines.forEach((line, i) => {
-      if (i > 0) blank();
-      out.push(line);
-    });
+    out.push(...lines);
     separateNext = true;
   }
   return out;
@@ -554,6 +701,7 @@ function firstFamily(stack: string): string {
 /** A font the composer's font menu offers (matched by its first family), or undefined. */
 export function simpleFontStack(value: string | undefined): string | undefined {
   if (!value?.trim()) return undefined;
+  if (parseWebFontStack(value)) return value;
   const exact = FONT_STACKS.find((font) => font.value === value);
   if (exact) return exact.value;
   const family = firstFamily(value);
@@ -591,7 +739,8 @@ function cleanRuns(
     const next: InlineRun = { text: run.text };
     if (Object.keys(marks).length) next.marks = marks;
     if (run.variable) next.variable = run.variable;
-    return next;
+    const gate = (run as GatedRun).gate;
+    return gate ? { ...next, gate } : next;
   });
 }
 
@@ -644,6 +793,7 @@ function hasDroppedLineStyle(block: TextBlock | HeadingBlock | ListBlock): boole
   return Boolean(
     ("lineHeight" in block && block.lineHeight != null) ||
     ("letterSpacing" in block && block.letterSpacing != null) ||
+    ("backgroundColor" in block && block.backgroundColor) ||
     block.margin ||
     (padding && (padding.top != null || padding.right != null || padding.bottom != null)) ||
     block.customCss ||
@@ -657,6 +807,12 @@ function hasDroppedLineStyle(block: TextBlock | HeadingBlock | ListBlock): boole
 function hasSpaceBelow(block: Block): boolean {
   if (block.type !== "text" && block.type !== "heading" && block.type !== "image") return false;
   return (block.margin?.bottom ?? block.marginBottom ?? 0) > 0;
+}
+
+/** A line as the Simple composer writes it: any space around it is a blank line somebody typed. */
+function isComposerLine(block: Block): boolean {
+  if (block.type !== "text" && block.type !== "list" && block.type !== "image") return false;
+  return block.marginBottom === 0 && !block.margin;
 }
 
 const HEADING_SIZE: Record<HeadingBlock["level"], number | undefined> = {

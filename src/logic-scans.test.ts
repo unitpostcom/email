@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readForHead, readTagLine, withoutRawFilter } from "./logic-scans";
 import { textToSimpleDocument } from "./simple-text";
 import { renderTemplate } from "./template-language";
+import { cpuNow } from "./testing/cpu-now";
 
 // The regexes these readers replace (REDOS_SWEEP.md): each answer must stay
 // the same, and a long run of spaces must stop costing quadratic time.
@@ -120,13 +121,13 @@ test("withoutRawFilter answers as the raw-filter regex did", () => {
 
 test("a long run of spaces reads in linear time", () => {
   const spaces = " ".repeat(200_000);
-  const started = performance.now();
+  const started = cpuNow();
   assert.equal(readTagLine(`{% if a${spaces}b %}`, ["for", "if", "unless"])?.head, `a${spaces}b`);
   assert.equal(readTagLine(`{% elsif a${spaces}b %}`, ["elsif"])?.head, `a${spaces}b`);
   assert.deepEqual(readForHead(`x in a${spaces}b`), ["x", `a${spaces}b`, undefined]);
   assert.equal(withoutRawFilter(`{{${spaces}x | raw }}`), `{{${spaces}x }}`);
   // The regexes took about 25 s at this length.
-  assert.ok(performance.now() - started < 1000, "took too long");
+  assert.ok(cpuNow() - started < 1000, "took too long");
 });
 
 test("a Simple tag line with a long run of spaces parses as written", () => {
@@ -150,8 +151,8 @@ test("a Simple tag line with a long run of spaces parses as written", () => {
 
 test("a missing raw tag with a long run of spaces previews quickly", () => {
   const spaces = " ".repeat(200_000);
-  const started = performance.now();
+  const started = cpuNow();
   const r = renderTemplate(`[{{${spaces}rows | raw }}]`, {}, { onMissing: "keep" });
-  assert.ok(performance.now() - started < 2000, "took too long");
+  assert.ok(cpuNow() - started < 2000, "took too long");
   assert.equal(r.output, `[{{${spaces}rows }}]`);
 });

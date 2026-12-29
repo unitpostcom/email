@@ -438,7 +438,6 @@ describe("Simple email — inline images", () => {
       "https:///a.png",
       "https://user@evil.example/a.png",
       "https://cdn.example/a b.png",
-      "",
       "{{missing}}",
     ]) {
       const html = renderSimpleHtml(doc([img({ src })]));
@@ -446,6 +445,15 @@ describe("Simple email — inline images", () => {
       // The words stay: the alt text becomes the line.
       assert.equal(html, `<div dir="ltr"><div>Genetics table</div></div>`, src);
     }
+    // No picture at all: left out, words and link too, as in a designed email.
+    for (const src of ["", " ", "{{pic}}"])
+      assert.equal(
+        renderSimpleHtml(doc([img({ src, href: "https://x.example/menu" })]), {
+          variables: { pic: "" },
+        }),
+        `<div dir="ltr"></div>`,
+        src,
+      );
     // No alt, no link, nothing to send → the line is dropped entirely.
     assert.equal(
       renderSimpleHtml(doc([img({ src: "http://x.example/a.png", alt: "" })])),

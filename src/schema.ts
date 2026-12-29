@@ -120,8 +120,11 @@ export const COMPONENT_DEFAULTS = {
 // normalizeMarketingFooterFragment repairs stale stored footers up to it on
 // render, so both the newly-derived and the healed footer agree. Defined once
 // here so the builder (apps/web) and the normalizer (this file) can never
-// drift. See normalizeMarketingFooterFragment below.
-export const MARKETING_FOOTER_BAND_PADDING_Y = 32;
+// drift. See normalizeMarketingFooterFragment below. 32 until 2026-12-23: the
+// footer was 140px tall for three short lines, more than half of it empty.
+export const MARKETING_FOOTER_BAND_PADDING_Y = 16;
+/** Between the footer's lines (px); 12 until 2026-12-23. */
+export const MARKETING_FOOTER_LINE_GAP = 4;
 
 // Fixed render-time style constants (not author-editable per block). The
 // renderer is the only consumer, but they live here so visual changes are made
@@ -299,9 +302,9 @@ export const InlineRunSchema = z.object({
 });
 export type InlineRun = z.infer<typeof InlineRunSchema>;
 
-// Curated, email-safe font stacks. Email clients only reliably support a small
-// set of fonts, so we offer a fixed list (matching the major ESPs) rather than
-// arbitrary fonts. `value` is the CSS font-family stack; `label` is for the UI.
+// Curated, email-safe font stacks: the fonts mail apps come with. `value` is
+// the CSS font-family stack; `label` is for the UI. A web font is always set
+// over one of these (web-fonts.ts), which is what Gmail and Outlook show.
 export const FONT_STACKS = [
   {
     label: "System default",
@@ -326,6 +329,8 @@ export const ThemeSchema = z.object({
   fontFamily: z
     .string()
     .default("-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"),
+  // The font of headings without one of their own; unset ⇒ `fontFamily`.
+  headingFontFamily: z.string().optional(),
   textColor: Color.default("#1a1a1a"),
   backgroundColor: Color.default("#f4f4f5"),
   bodyColor: Color.default("#ffffff"),
@@ -425,6 +430,10 @@ export const TextBlockSchema = z.object({
   lineHeight: z.union([z.number(), z.string()]).optional(),
   letterSpacing: numeric((n) => n).optional(),
   fontWeight: z.union([z.string(), z.number()]).transform(String).optional(),
+  // A fill behind the whole line, rounded: a pill or a highlighted note
+  // (0.12.0). Both optional; unset renders as before.
+  backgroundColor: Color.optional(),
+  borderRadius: pxInt().optional(),
   // Vertical spacing below the block, in px.
   marginBottom: pxInt().default(COMPONENT_DEFAULTS.text.marginBottom),
   // Per-side overrides (new model). When present, they win over the legacy
@@ -856,6 +865,9 @@ export const ColumnBlockSchema = z.object({
     COMPONENT_DEFAULTS.column.width,
   ),
   backgroundColor: Color.optional(),
+  // Where the column's content sits when a column beside it is taller
+  // (0.12.0). Unset is top, as before.
+  verticalAlign: z.enum(["top", "middle", "bottom"]).optional(),
   border: BorderSchema.optional(),
   paddingX: pxInt().default(COMPONENT_DEFAULTS.column.paddingX),
   paddingY: pxInt().default(COMPONENT_DEFAULTS.column.paddingY),
@@ -1134,14 +1146,13 @@ export const EmailDocumentSchema = z.object({
   previewText: z.string().default(""),
   category: z.enum(TEMPLATE_CATEGORIES).default("transactional"),
   // Marketing only: when the Unitpost footer is added (ADR-0269, owner
-  // 2026-12-18). "auto": unless the email has one of our Unsubscribe links
-  // (a link/button block or text link to {{unsubscribe_url}}) a reader sees.
-  // "always": ours too. "own": never ours; the email links to
-  // {{unsubscribe_url}} itself (an API save without that link is a 422).
-  // Optional with no default, so a document saved before the setting parses
-  // and prints unchanged; absent reads as yesterday's rule
-  // (effectiveUnitpostFooter in unsubscribe-link.ts). Every save from
-  // Unitpost writes it.
+  // 2026-12-18, amended 12-22). "auto": unless the email has a link to
+  // {{unsubscribe_url}} a reader sees, in any block. "always": accepted,
+  // means "auto". "own": never ours; the email links to {{unsubscribe_url}}
+  // itself (an API save without that link is a 422). Optional with no
+  // default, so a document saved before the setting parses and prints
+  // unchanged; absent reads as "auto" (effectiveUnitpostFooter in
+  // unsubscribe-link.ts). Every save from Unitpost writes it.
   unitpostFooter: z.enum(["auto", "always", "own"]).optional(),
   // Per-template defaults for engagement tracking, split into independent
   // open and click flags. Optional: when unset, send-time

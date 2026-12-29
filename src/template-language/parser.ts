@@ -2,12 +2,13 @@
 // every filter in FILTERS (filters.ts), so the editor, the docs, the MCP tool
 // descriptions and Unit read one list.
 
-import type { Expr, TemplateAst, TemplateNode } from "./ast";
+import { pathToString, type Expr, type TemplateAst, type TemplateNode } from "./ast";
 import { TemplateError, type SourceLocation } from "./errors";
 import { ExprParser, checkDepth, parseCondition, parseOutput } from "./expression";
 import { FILTERS, filterNames } from "./filters";
 import { tokenize, type Token } from "./lexer";
 import { LIMITS } from "./limits";
+import { tagHint } from "./mistakes";
 import { forEachExpr } from "./walk";
 
 // Tags that are recognised but deliberately not supported in v1, with what to
@@ -273,7 +274,7 @@ export function parseTemplate(source: string): TemplateAst {
         fail(`{% ${name} %} has no matching opening tag.`);
     }
     if (Object.hasOwn(UNSUPPORTED, name)) fail(`{% ${name} %}: ${UNSUPPORTED[name]}`);
-    fail(`Unknown tag {% ${name} %}.`);
+    fail(`Unknown tag {% ${name} %}.${tagHint(name, top?.tag)}`);
   }
 }
 
@@ -320,8 +321,13 @@ function checkFilters(nodes: TemplateNode[]): void {
         const hint =
           (Object.hasOwn(FILTER_ALIASES, call.name) ? FILTER_ALIASES[call.name] : undefined) ??
           closest(call.name, filterNames());
+        // `{{ first_name | there }}`: a word after a name is often a fallback.
+        const fallback =
+          !hint && e.input.kind === "path" && e.filters.length === 1 && call.args.length === 0
+            ? ` For a fallback, write {{ ${pathToString(e.input.segments)} | default: "${call.name}" }}.`
+            : "";
         return fail(
-          `There's no filter called "${call.name}".${hint ? ` Did you mean ${hint}?` : ""}`,
+          `There's no filter called "${call.name}".${hint ? ` Did you mean ${hint}?` : ""}${fallback}`,
         );
       }
       const positional = spec.args.filter((a) => !a.named);
@@ -353,11 +359,18 @@ function checkFilters(nodes: TemplateNode[]): void {
   });
 }
 
-// The nearest name within two edits, for "did you mean".
-function closest(name: string, candidates: string[]): string | undefined {
+const letters = (word: string) => [...word].sort().join("");
+
+// The nearest name within two edits, for "did you mean". Of a short word two
+// edits leave little: "shout" isn't "sort". Two letters swapped still count.
+export function closest(name: string, candidates: string[]): string | undefined {
+  const swapped = candidates.find((c) => c[0] === name[0] && letters(c) === letters(name));
+  if (swapped) return swapped;
   let best: string | undefined;
-  let bestDistance = 3;
+  let bestDistance = name.length > 5 ? 3 : 2;
   for (const c of candidates) {
+    // A typo keeps the first letter: "there" isn't "where".
+    if (c[0] !== name[0]) continue;
     const d = editDistance(name, c);
     if (d < bestDistance) {
       best = c;

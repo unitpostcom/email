@@ -16,8 +16,8 @@
     "text": "92ffe02a321c4c8e"
   },
   "sample/receipt": {
-    "html": "ee67b15af12b9090",
-    "text": "b71e193b71a63fea"
+    "html": "ae6a6b12f47fc4e2",
+    "text": "81bcbe58f6069af8"
   },
   "sample/invoice": {
     "html": "11a420f9eea1a451",
@@ -28,43 +28,43 @@
     "text": "724d47afbe1028ea"
   },
   "sample/shipping-confirmation": {
-    "html": "1c58cf2e6b4abbbd",
-    "text": "1743a1c5c228a537"
+    "html": "85dfe5942258d2ae",
+    "text": "da84fb7f8bdf1c1d"
   },
   "sample/subscription-renewal": {
-    "html": "8708d507192a263c",
-    "text": "496ce52332623022"
+    "html": "4feeb6c65a8f3dee",
+    "text": "6018587d2ab94266"
   },
   "sample/trial-ending": {
     "html": "3c61f64d56287988",
     "text": "f0ebbf14ef45255e"
   },
   "sample/security-alert": {
-    "html": "a1133e56938791ad",
-    "text": "4b1764b945cfe6ac"
+    "html": "ebaac29ca4522425",
+    "text": "c308d11efdb306dc"
   },
   "sample/comment-mention": {
     "html": "e0dadf1d3dc4b335",
     "text": "a8e285492e500802"
   },
   "sample/newsletter": {
-    "html": "f4b885b718172fab",
-    "text": "a2bbf0bab1125c54"
+    "html": "b5b2adfab8ace008",
+    "text": "eadfd505755b3260"
   },
   "sample/july-newsletter": {
     "html": "5f365945f7f8f126",
     "text": "b69808b8aeffb6dc"
   },
   "sample/product-announcement": {
-    "html": "2de48a1f6a55b563",
-    "text": "bd9dfdc17f65fc94"
+    "html": "2392584f2a92fd57",
+    "text": "63500d5095391525"
   },
   "sample/event-invite": {
     "html": "48d5c1608093924f",
     "text": "5e931c70bda1d42e"
   },
   "sample/discount-offer": {
-    "html": "030d1f22dd8df140",
+    "html": "de5042b43c67603c",
     "text": "621aa77c828059a1"
   },
   "sample/re-engagement": {
@@ -80,24 +80,24 @@
     "text": "5ed5242fd0b57d78"
   },
   "sample/abandoned-cart": {
-    "html": "a039822708669cee",
-    "text": "cd29f471851296e4"
+    "html": "4340dab37741a178",
+    "text": "d9b7f3a6c2098e87"
   },
   "sample/case-study": {
     "html": "1a6570bc08a7172f",
     "text": "8bbbbe97f0baf5f5"
   },
   "sample/webinar-recap": {
-    "html": "f5efe0269403f8ef",
-    "text": "2663cd97dedbd8b7"
+    "html": "556d9e0685dbf711",
+    "text": "2f086df6029f939e"
   },
   "sample/referral": {
-    "html": "2185273e7c48cc5a",
+    "html": "8ffb18a6fa436482",
     "text": "11ef04412651031d"
   },
   "sample/order-confirmation": {
-    "html": "c91bd174d7b83d1c",
-    "text": "0a8681cad4351351"
+    "html": "01152fa9e428e01b",
+    "text": "f790029c3cb72fe3"
   },
   "sample/one-time-code": {
     "html": "dfe09e6e45377664",
@@ -112,20 +112,20 @@
     "text": "75db89c2a952ed2d"
   },
   "sample/payment-failed": {
-    "html": "4371c4b2fd0ea2af",
-    "text": "d6582e27c67ea015"
+    "html": "60a4e9faf86de7af",
+    "text": "cff4467bc8a3d677"
   },
   "sample/usage-alert": {
     "html": "715b8e84e822127b",
     "text": "0851d11e8c245097"
   },
   "sample/export-ready": {
-    "html": "27e4b0812c94e27d",
-    "text": "fab788230d96677e"
+    "html": "dbf54097ef7fece7",
+    "text": "5f5a8b03b05c2d22"
   },
   "sample/booking-confirmation": {
-    "html": "b88f0cbfb078ee04",
-    "text": "a469114651426d61"
+    "html": "6f18500f0d073e0d",
+    "text": "16cf0a93913f3473"
   },
   "sample/support-reply": {
     "html": "060ed07ed7166af2",
@@ -152,15 +152,15 @@
     "text": "a36a4917fb66289c"
   },
   "sample/monthly-product-update": {
-    "html": "a0fd0ffb08ce52d3",
-    "text": "daf03b8a064b8df6"
+    "html": "9f937e0305afddfa",
+    "text": "d84c6a2d74001d56"
   },
   "sample/product-launch-dark": {
     "html": "ecd8e3138dbaa6b4",
     "text": "f48031552a5358b6"
   },
   "sample/flash-sale": {
-    "html": "1d03c1dba3e8aadb",
+    "html": "b15102ff6ce03e4b",
     "text": "89aab3164284d9e7"
   },
   "sample/new-collection": {
@@ -180,23 +180,23 @@
     "text": "4640cf1bdb3b1791"
   },
   "sample/conference-invite": {
-    "html": "648693b88ca967f7",
-    "text": "356058fa68283aa8"
+    "html": "070cf21f191cbcec",
+    "text": "004cdb692fc26952"
   },
   "sample/pricing-update": {
     "html": "829e15f14f28cd0d",
     "text": "187ccc98e420468e"
   },
   "sample/holiday-greeting": {
-    "html": "f6fc51fe3f75be66",
-    "text": "156da3a7d0c27046"
+    "html": "0e1ed40e4ce4444a",
+    "text": "8a365230f3ab515f"
   },
   "sample/app-release": {
     "html": "9309b4816e520bd8",
     "text": "1df17781183e568e"
   },
   "sample/birthday-reward": {
-    "html": "4cd283f4d0e268bd",
+    "html": "0c4022b7ca759b1b",
     "text": "4d81f007f15e43a0"
   },
   "sample/founder-letter": {
@@ -208,31 +208,31 @@
     "text": "0206d2b0b36d65d4"
   },
   "sample/nonprofit-impact": {
-    "html": "d71b1e5f376af8f3",
-    "text": "fcbc514b53bf1893"
+    "html": "e8236971225e92f4",
+    "text": "b2e2f29c1da9978b"
   },
   "sample/daily-brief": {
-    "html": "b803403b4d89b33e",
-    "text": "bdeebfd5455d7edd"
+    "html": "1c2a78d5d206e82d",
+    "text": "ce12c1d04121396c"
   },
   "sample/link-roundup": {
     "html": "99fcf3683100ed65",
     "text": "b89c155a162330fa"
   },
   "sample/essay-letter": {
-    "html": "6ece6c092d2f821c",
-    "text": "79d6532613701292"
+    "html": "fe54f298f6f7a764",
+    "text": "c8e6748317755127"
   },
   "sample/community-update": {
-    "html": "e45758a459a4fc79",
-    "text": "7ed26603cab30c26"
+    "html": "3fd22e5de948b2b0",
+    "text": "29d3d903fe972543"
   },
   "sample/seasonal-menu": {
-    "html": "c8fc6b174d9d6773",
+    "html": "ba33faba3eac85d0",
     "text": "2b7933f487377aff"
   },
   "sample/rewards-poster": {
-    "html": "910ac34dc79e6639",
+    "html": "693a09fb5546d7fa",
     "text": "b001222e46c9b29e"
   },
   "sample/travel-guide": {
@@ -240,23 +240,23 @@
     "text": "866c53a91e0a24a3"
   },
   "sample/webinar-invite": {
-    "html": "06a0f211ac089598",
-    "text": "783809b8f5bb749e"
+    "html": "2eab8f708a033b2d",
+    "text": "89c8917741394694"
   },
   "variant/welcome-dark-mode": {
-    "html": "f4e2618c9a776d1f",
+    "html": "ecec25effd799711",
     "text": "c109a47e1e463b79"
   },
   "variant/welcome-powered-by": {
-    "html": "4f90bc42e3080722",
+    "html": "d043e5b4bc13172d",
     "text": "40f8f930ae64bdca"
   },
   "layout/header-logo": {
-    "html": "81afa3ac302a431a",
+    "html": "1462cd14a67efa92",
     "text": "48b743e2e3558db3"
   },
   "layout/header-logo-nav": {
-    "html": "fd385d16c3b73d54",
+    "html": "e050d878a97e68aa",
     "text": "0249b6a6ee02d56c"
   },
   "layout/hero-simple": {
@@ -264,7 +264,7 @@
     "text": "b91a64608f787d45"
   },
   "layout/hero-image": {
-    "html": "b6fe160f9db44fa6",
+    "html": "1c01ada0ad71d1f8",
     "text": "32f03a94fa040eb1"
   },
   "layout/hero-badge": {
@@ -276,8 +276,8 @@
     "text": "c9d9b3fe4daaf685"
   },
   "layout/content-key-value": {
-    "html": "941a93f697316b7a",
-    "text": "dfb6011ae20ea202"
+    "html": "df76213379258902",
+    "text": "34770ef0e6124958"
   },
   "layout/content-code": {
     "html": "54a4c01755700be0",
@@ -292,11 +292,11 @@
     "text": "4c0ba8078f73cc5f"
   },
   "layout/content-announcement": {
-    "html": "cbb7cc10b7bdc637",
-    "text": "62b52f507f607b7a"
+    "html": "5bc6a4a8d69be2fa",
+    "text": "30a86bd283e12212"
   },
   "layout/content-article": {
-    "html": "4683107188083086",
+    "html": "0ba20a5959abaee6",
     "text": "82d6d3408161dbdd"
   },
   "layout/columns-split": {
@@ -328,15 +328,15 @@
     "text": "b57d9791ff513174"
   },
   "layout/footer-rich": {
-    "html": "75c79b50dccd6a69",
+    "html": "d0f52960ffa095ef",
     "text": "405f5aa7e75874df"
   },
   "layout/footer-social": {
-    "html": "08f6cac5a80b2dc8",
+    "html": "aaa4f292b25c9f43",
     "text": "49e1c1e779e486f4"
   },
   "layout/header-brand": {
-    "html": "3a3b98e08d979328",
+    "html": "93d21a4094640bac",
     "text": "06915b15a83c4a21"
   },
   "layout/header-wordmark": {
@@ -376,8 +376,8 @@
     "text": "20b4016a967c81e2"
   },
   "layout/content-summary": {
-    "html": "d345d60fec634af5",
-    "text": "3e2569082ebf1de6"
+    "html": "011ec54415249f38",
+    "text": "3d33e09348d8947a"
   },
   "layout/content-code-card": {
     "html": "0cc2337dc2004295",
@@ -388,7 +388,7 @@
     "text": "70c4f6b8f52e909d"
   },
   "layout/content-offer": {
-    "html": "ee34fecf224db15f",
+    "html": "7ef9ca578b7d45ac",
     "text": "810068b353c7afc5"
   },
   "layout/content-event": {
@@ -408,7 +408,7 @@
     "text": "3049fba7953ceb31"
   },
   "layout/header-centered": {
-    "html": "82ba3ee6a93cec19",
+    "html": "1966758444a3886a",
     "text": "2634660b3e687d76"
   },
   "layout/hero-banner": {
@@ -436,7 +436,7 @@
     "text": "d629d9245c43d96c"
   },
   "layout/hero-poster": {
-    "html": "047d920386811194",
+    "html": "0390164123a89ce0",
     "text": "0e62b214fc96c9b5"
   },
   "layout/hero-masthead": {
@@ -460,7 +460,7 @@
     "text": "2b653a6b8e696adb"
   },
   "layout/content-byline": {
-    "html": "618b05a615e883da",
+    "html": "545e939028a688a8",
     "text": "f7fed8b30b61fbf5"
   },
   "layout/content-contents": {
@@ -544,7 +544,7 @@
     "text": "17cec87d770a148c"
   },
   "parity/markdown-code-html": {
-    "html": "e8f08f835fef80e4",
+    "html": "13c41b00e4b0174a",
     "text": "36e54bfe7e8a377b"
   },
   "parity/classname-customcss": {

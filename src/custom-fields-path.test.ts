@@ -86,3 +86,24 @@ test("a loop whose items are named contact reads the item, not the recipient", (
     "after",
   );
 });
+
+test("in a formatted text block it is still named, not blamed on the formatting", () => {
+  // A Simple template's lines are runs, and one that parsed was told its tag
+  // "opens and closes in text with different formatting" (prod E2E 2026-12-22).
+  const runs = (content: unknown[]) =>
+    checkDocumentLogic(
+      parseDocument({ blocks: [{ type: "text", id: "t", text: "", content }], language: "v2" }),
+    ).problems.map((p) => p.error.message);
+  const [message] = runs([{ text: "Plan {{ contact.custom_fields.plan }}" }]);
+  assert.match(message ?? "", /are read as \{\{ contact\.plan \}\}/);
+  // An {% if %} may cross formatting (styled-tags.ts); a loop that does says so.
+  assert.deepEqual(
+    runs([{ text: "{% if vip %}VIP " }, { text: "yes{% endif %}", marks: { bold: true } }]),
+    [],
+  );
+  const [crossing] = runs([
+    { text: "{% for t in tags %}Tag " },
+    { text: "{{ t }}{% endfor %}", marks: { bold: true } },
+  ]);
+  assert.match(crossing ?? "", /different formatting/);
+});

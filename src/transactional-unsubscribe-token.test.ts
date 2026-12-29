@@ -14,6 +14,7 @@ import {
   UNSUBSCRIBE_SEND_TEXT,
   withoutUnevaluatedTemplateText,
 } from "./unsubscribe-link";
+import { cpuNow } from "./testing/cpu-now";
 
 function doc(language: "v1" | "v2", blocks: unknown[]): EmailDocument {
   return parseDocument({
@@ -35,6 +36,18 @@ function sendFails(d: EmailDocument, subject = "Hi"): boolean {
 }
 
 const cases: [name: string, d: EmailDocument, subject: string, refused: boolean][] = [
+  [
+    "v2 with a line break in the tag",
+    doc("v2", [html('<a href="{{\n unsubscribe_url\n}}">Unsubscribe</a>')]),
+    "Hi",
+    true,
+  ],
+  [
+    "v1 with a line break in the tag",
+    doc("v1", [html('<a href="{{\nunsubscribe_url\n}}">Unsubscribe</a>')]),
+    "Hi",
+    true,
+  ],
   [
     "v2 raw block in HTML",
     doc("v2", [html("<p>{% raw %}{{unsubscribe_url}}{% endraw %}</p>")]),
@@ -112,10 +125,10 @@ test("withoutUnevaluatedTemplateText: what's left, and unclosed text kept as wri
   assert.equal(withoutUnevaluatedTemplateText("a{% if x"), "a{% if x");
   assert.equal(withoutUnevaluatedTemplateText("{% if a %}b{% endif %}"), "{% if a %}b{% endif %}");
   // Linear: many openers with no closer return quickly.
-  const t0 = performance.now();
+  const t0 = cpuNow();
   withoutUnevaluatedTemplateText("{% raw %}".repeat(20000));
   withoutUnevaluatedTemplateText("{{ a }}{%".repeat(20000));
-  assert.ok(performance.now() - t0 < 1000);
+  assert.ok(cpuNow() - t0 < 1000);
 });
 
 // Promotion review F4-3: one checker, the send's words, for every earlier

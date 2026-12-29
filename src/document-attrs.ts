@@ -28,6 +28,7 @@ import { UNITPOST_FOOTER_MODES, type UnitpostFooterMode } from "./unsubscribe-li
 // Theme keys an attribute may set directly (camelCase after kebabToCamel).
 const THEME_KEYS = [
   "fontFamily",
+  "headingFontFamily",
   "textColor",
   "backgroundColor",
   "bodyColor",
@@ -72,6 +73,7 @@ export const EMAIL_ELEMENT_ATTRIBUTES = [
   "body-border-style",
   "body-border-color",
   "font-family",
+  "heading-font-family",
   "text-color",
   "link-color",
   "dark-mode",
@@ -119,7 +121,10 @@ export function applyDocumentAttrs(
   const border: Record<string, unknown> = { ...(doc.theme.bodyBorder ?? {}) };
   let borderTouched = false;
   for (const [key, raw] of Object.entries(flat)) {
-    if ((THEME_KEYS as readonly string[]).includes(key)) {
+    if (key === "headingFontFamily" && raw === "") {
+      // Headings go back to the email's font.
+      delete theme[key];
+    } else if ((THEME_KEYS as readonly string[]).includes(key)) {
       theme[key] = numberish(raw);
     } else if (key in BORDER_KEYS) {
       border[BORDER_KEYS[key as keyof typeof BORDER_KEYS]] =
@@ -222,6 +227,7 @@ export function printDocumentOpenTag(doc: EmailDocument, options: { meta?: boole
   }
   parts.push(
     `font-family="${attrString(t.fontFamily)}"`,
+    ...(t.headingFontFamily ? [`heading-font-family="${attrString(t.headingFontFamily)}"`] : []),
     `text-color="${attrString(t.textColor)}"`,
     `link-color="${attrString(t.linkColor)}"`,
   );

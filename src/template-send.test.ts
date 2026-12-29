@@ -9,9 +9,11 @@ import {
   buildTemplateData,
   flattenTemplateVariables,
   renderTemplateForSend,
+  templateReadsClock,
   templateReadsContactCommerce,
   templateReadsContactTags,
 } from "./template-send";
+import { FILTERS } from "./template-language/filters";
 import { renderToText } from "./text";
 import { interpolate } from "./util";
 
@@ -287,6 +289,21 @@ test("templateReadsContactTags: a v2 template naming contact.tags, in the body o
     true,
   );
   assert.equal(templateReadsContactTags(v2("Hi {{ first_name }}")), false);
+  // Any text of the message: a From name can be the only one that reads them.
+  const from = '{% if contact.tags contains "vip" %}VIP desk{% else %}Team{% endif %}';
+  assert.equal(templateReadsContactTags(v2("Hi"), "Hello", from), true);
+  assert.equal(templateReadsContactTags(v2("Hi"), null, undefined), false);
+  // The bracket spelling reads the same value, however the text is held.
+  for (const text of [
+    '{% if contact["tags"] contains "vip" %}VIP{% endif %}',
+    "{% if contact['tags'] contains 'vip' %}VIP{% endif %}",
+    "{% if contact[&quot;tags&quot;] contains &quot;vip&quot; %}VIP{% endif %}",
+  ]) {
+    assert.equal(templateReadsContactTags(v2(text)), true, text);
+    assert.equal(templateReadsContactTags(v2("Hi"), text), true, text);
+  }
+  assert.equal(templateReadsContactCommerce(v2('{{ contact["commerce"].orders_count }}')), true);
+  assert.equal(templateReadsContactTags(v2('{{ contact["plan"] }}')), false);
 });
 
 test("v2 data: contact.commerce is the recipient's shopping totals, and a grandfathered field keeps its value", () => {
@@ -360,6 +377,9 @@ test("templateReadsContactCommerce: a v2 template naming contact.commerce, in th
     true,
   );
   assert.equal(templateReadsContactCommerce(v2("Hi {{ commerce_note }}")), false);
+  const from = "{% if contact.commerce.net_spent > 100 %}VIP desk{% else %}Team{% endif %}";
+  assert.equal(templateReadsContactCommerce(v2("Hi"), "Hello", from), true);
+  assert.equal(templateReadsContactCommerce(v2("Hi"), "Hello", "Team"), false);
 });
 
 test("v2 send: missing data, skip and errors come back as outcomes with paths", () => {
@@ -659,4 +679,153 @@ test("a message whose render passes the clock gets one more try with more time (
   });
   assert.equal(out.outcome, "rendered");
   assert.match(out.text ?? "", /item-99/);
+});
+
+test("templateReadsClock: every way a template reads the time it renders at", () => {
+  const v2 = (text: string) =>
+    parseDocument({ language: "v2", blocks: [{ type: "text", id: "t", text }] });
+  for (const text of [
+    '{{ "now" | date: "%Y" }}',
+    "{{ 'today' | date }}",
+    "{% if 'now' | date: '%d' == '01' %}First of the month{% endif %}",
+    // As custom HTML and the editor's own text may hold the quote.
+    "{{ &quot;now&quot; | date }}",
+    "{{ &#39;today&#39; | date }}",
+    "{{ ends_at | days_until }}",
+    "{% if last_order_at | days_since > 30 %}We miss you{% endif %}",
+  ])
+    assert.equal(templateReadsClock(v2(text)), true, text);
+  for (const text of ["Shop now", "Today only: {{ first_name }}", "{{ ends_at | date }}"])
+    assert.equal(templateReadsClock(v2(text)), false, text);
+  assert.equal(templateReadsClock(v2("Hi"), '{{ "now" | date }}'), true, "the subject");
+  // An old template fills names only, so it reads no clock.
+  const old = parseDocument({ blocks: [{ type: "text", id: "t", text: '{{ "now" | date }}' }] });
+  assert.equal(templateReadsClock(old), false);
+});
+
+test("templateReadsClock knows every filter whose answer changes with the day", () => {
+  for (const [name, { example }] of FILTERS) {
+    const doc = parseDocument({
+      language: "v2",
+      blocks: [{ type: "text", id: "t", text: example.template }],
+    });
+    const at = (now: string) =>
+      renderTemplateForSend({
+        doc,
+        subject: "x",
+        provided: example.data ?? {},
+        html: {},
+        text: {},
+        logic: { now: new Date(now) },
+      }).text;
+    if (at("2026-12-08T12:00:00Z") !== at("2027-03-01T12:00:00Z"))
+      assert.equal(templateReadsClock(doc), true, name);
+  }
+});
+
+// ---- A contact's Yes/No field (prod E2E 2026-12-22, FV-02) ----
+
+const yesNo = (source: string, vip?: boolean, extra: Record<string, unknown> = {}) => {
+  const out = renderTemplateForSend({
+    doc: parseDocument({ language: "v2", blocks: [{ type: "text", id: "t", text: "x" }] }),
+    subject: source,
+    contact: vip === undefined ? {} : { vip },
+    ...extra,
+  });
+  return out.outcome === "rendered" ? out.subject : `${out.outcome}: ${out.missing.join(",")}`;
+};
+
+test("a No is false in a condition, however the condition is written", () => {
+  for (const condition of [
+    "vip",
+    "contact.vip",
+    // What the editor's condition builder writes.
+    "vip == true",
+    // The form our docs gave while the value was text.
+    'vip == "true"',
+    "vip != false",
+    'vip != "false"',
+  ]) {
+    const source = `{% if ${condition} %}yes{% else %}no{% endif %}`;
+    assert.equal(yesNo(source, true), "yes", condition);
+    assert.equal(yesNo(source, false), "no", condition);
+  }
+  assert.equal(yesNo("{% unless vip %}no{% endunless %}", false), "no");
+  assert.equal(
+    yesNo('{% case vip %}{% when "true" %}yes{% when "false" %}no{% endcase %}', false),
+    "no",
+  );
+});
+
+test("a No is a value: it prints, and it isn't missing or replaced by a fallback", () => {
+  assert.equal(yesNo("{{ vip }}", false), "false");
+  assert.equal(yesNo("{{ vip }}", true), "true");
+  assert.equal(yesNo("{{ vip }}"), "missing_data: vip");
+  assert.equal(yesNo("{{ vip }}", false, { defaults: { vip: "unknown" } }), "false");
+  assert.equal(yesNo("{{ vip }}", undefined, { defaults: { vip: "unknown" } }), "unknown");
+});
+
+test("a template from before logic prints a Yes/No field as it did", () => {
+  const doc = parseDocument({
+    blocks: [{ type: "text", id: "t", text: "VIP: {{vip}}" }],
+    variables: [{ name: "vip", source: "contact" }],
+  });
+  const out = renderTemplateForSend({
+    doc,
+    subject: "{{vip}}",
+    contact: { vip: false },
+    html: {},
+    text: {},
+  });
+  assert.equal(out.outcome, "rendered");
+  assert.equal(out.subject, "false");
+  assert.match(out.html ?? "", /VIP: false/);
+});
+
+test("true and false only equal their own text", () => {
+  const same = (a: unknown, b: string) =>
+    yesNo(`{% if a == ${b} %}yes{% else %}no{% endif %}`, undefined, { provided: { a } });
+  assert.deepEqual(
+    [same(true, '"true"'), same("true", "true"), same("false", "false")],
+    ["yes", "yes", "yes"],
+  );
+  assert.deepEqual(
+    [same(true, '"True"'), same(true, '"yes"'), same(true, "1"), same(false, '""')],
+    ["no", "no", "no", "no"],
+  );
+});
+
+// The guides say `{{ external_id }}` for emails, texts and links alike (ct-external-id).
+test("your own id for the person fills an email's text, link and subject, in both spellings", () => {
+  const render = (contact: Record<string, string>) =>
+    renderTemplateForSend({
+      doc: parseDocument({
+        version: 1,
+        language: "v2",
+        category: "transactional",
+        from: "hi@acme.test",
+        theme: {},
+        variables: [],
+        blocks: [
+          { type: "text", id: "t", text: "Account {{ external_id }}" },
+          {
+            type: "button",
+            id: "b",
+            text: "Open",
+            href: "https://acme.test/u/{{ contact.external_id }}",
+          },
+        ],
+      }),
+      subject: "For {{ external_id }}",
+      contact,
+      html: {},
+      text: {},
+    });
+  const known = render({ external_id: "user_1" });
+  assert.equal(known.outcome, "rendered");
+  assert.equal(known.subject, "For user_1");
+  assert.match(known.html ?? "", /Account user_1/);
+  assert.match(known.html ?? "", /https:\/\/acme\.test\/u\/user_1/);
+  const unknown = render({ first_name: "Ann" });
+  assert.equal(unknown.outcome, "missing_data", "never sent as an empty value");
 });

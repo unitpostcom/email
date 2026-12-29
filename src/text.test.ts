@@ -95,6 +95,24 @@ test("renderToText appends the same resolved marketing compliance content", () =
       "Unsubscribe (https://example.com/unsubscribe/token)",
     ].join("\n\n"),
   );
+  // No postal address saved: no hanging dot, as in the HTML. Neither: no line.
+  for (const [vars, line] of [
+    [{ company_name: "Acme" }, ["Acme"]],
+    [{ company_address: "1 Main Street" }, ["1 Main Street"]],
+    [{}, []],
+  ] as const)
+    assert.equal(
+      renderToText(
+        doc,
+        {},
+        {
+          marketingFooter,
+          footerVars: { ...vars, unsubscribe_url: "https://example.com/u" },
+          showPoweredBy: false,
+        },
+      ),
+      ["Monthly update", ...line, "Unsubscribe (https://example.com/u)"].join("\n\n"),
+    );
 });
 
 test("htmlToPlainText removes markup without losing paragraphs and links", () => {
@@ -303,4 +321,22 @@ test("htmlToPlainText keeps an image's alt text as written", () => {
     htmlToPlainText('<img src="https://x.example/a.png" alt="R&amp;D &lt;team&gt; &amp;regards">'),
     "[image: R&D <team> &regards]",
   );
+});
+
+test("a block that follows words starts on its own line, and nothing else moves", () => {
+  const cases: [string, string][] = [
+    ["Hello<div>second line</div>", "Hello\nsecond line"],
+    [
+      "Hello world<table><tr><td>Sent with Unitpost</td></tr></table>",
+      "Hello world\nSent with Unitpost",
+    ],
+    ['See <a href="https://a.test/x">this</a><p>Next</p>', "See this (https://a.test/x)\nNext"],
+    ["Hi <b>Ana</b><h2>Title</h2>", "Hi Ana\nTitle"],
+    // Unchanged: a bullet, table cells, blocks already apart.
+    ["<ul><li><p>One</p></li><li><div>Two</div></li></ul>", "• One\n\n• Two"],
+    ["<table><tr><td>Subtotal</td><td><div>$10</div></td></tr></table>", "Subtotal $10"],
+    ["<p>One</p><p>Two</p>", "One\nTwo"],
+    ["<div><div><p>Deep</p></div></div>", "Deep"],
+  ];
+  for (const [html, text] of cases) assert.equal(htmlToPlainText(html), text, html);
 });

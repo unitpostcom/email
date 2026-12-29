@@ -194,6 +194,10 @@ function pickComponent(mod: Record<string, unknown>): unknown {
   return Object.values(mod).find((v) => typeof v === "function");
 }
 
+// What fetch can't put in a header. It names the whole value in its own error,
+// so a key with one of these is refused before fetch sees it.
+const UNSENDABLE_KEY = /[^\t\x20-\x7e\x80-\xff]/;
+
 // Unitpost's send endpoint, the same call the SDKs make.
 export async function sendTest(
   input: { to: string; subject: string; html: string; text: string },
@@ -209,13 +213,22 @@ export async function sendTest(
         "Set UNITPOST_API_KEY and UNITPOST_FROM (an address on a verified domain) to send a test.",
     };
   }
+  // A key read from a file or a Windows `.env` often ends in a line break.
+  const key = apiKey.trim();
+  if (UNSENDABLE_KEY.test(key)) {
+    return {
+      ok: false,
+      error:
+        "UNITPOST_API_KEY has a character that can't be sent, such as a line break or a curly quote. Copy the key again.",
+    };
+  }
   const base = trimEndChars(env.UNITPOST_BASE_URL || "https://www.unitpost.com", "/"); // .replace(/\/+$/, "")
   let res: Response;
   try {
     res = await doFetch(`${base}/api/v1/email`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
         Accept: "application/json",
         "Idempotency-Key": randomUUID(),

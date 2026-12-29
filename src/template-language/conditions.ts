@@ -42,6 +42,8 @@ export type ConditionOperatorSpec = {
   takesValue: boolean;
   // How it's written: `{field}` and `{value}` stand for the row's.
   written: string;
+  // Written another way for some kinds of value.
+  writtenFor?: Partial<Record<ConditionValueKind, string>>;
   summary: string;
 };
 
@@ -121,7 +123,10 @@ export const CONDITION_OPERATORS: readonly ConditionOperatorSpec[] = [
     kinds: ["text", "number", "boolean", "date", "list", "unknown"],
     takesValue: false,
     written: "{field} != blank",
-    summary: "Has a value: not missing, null, empty text or an empty list.",
+    // `blank` counts false as empty, but a No is a known value (as in a
+    // segment's is_set).
+    writtenFor: { boolean: "{field} != nil" },
+    summary: "Has a value: not missing, null, empty text or an empty list. A No counts as known.",
   },
   {
     id: "is_not_set",
@@ -130,7 +135,8 @@ export const CONDITION_OPERATORS: readonly ConditionOperatorSpec[] = [
     kinds: ["text", "number", "boolean", "date", "list", "unknown"],
     takesValue: false,
     written: "{field} == blank",
-    summary: "Missing, null, empty text or an empty list.",
+    writtenFor: { boolean: "{field} == nil" },
+    summary: "Missing, null, empty text or an empty list. A No isn't: it's a value.",
   },
 ];
 
@@ -189,7 +195,10 @@ function literal(value: string | number | boolean): string {
   );
 }
 
-function rowExpression(row: ConditionRow): string {
+/** What kind of value a row's field holds; undefined when it isn't known. */
+export type ConditionKindOf = (field: string) => ConditionValueKind | undefined;
+
+function rowExpression(row: ConditionRow, kindOf?: ConditionKindOf): string {
   const field = row.field.trim();
   if (!isConditionField(field)) {
     throw new TemplateError(
@@ -202,7 +211,11 @@ function rowExpression(row: ConditionRow): string {
     throw new TemplateError("syntax_error", `There's no operator called "${row.operator}".`);
   // Function replacements: a value's `$&` or `$$` is text, not a
   // replacement pattern (verifier on #1955).
-  if (!spec.takesValue) return spec.written.replace("{field}", () => field);
+  if (!spec.takesValue) {
+    const kind = kindOf?.(field);
+    const written = (kind && spec.writtenFor?.[kind]) ?? spec.written;
+    return written.replace("{field}", () => field);
+  }
   if (row.value === undefined || row.value === "") {
     throw new TemplateError("syntax_error", `"${field} ${spec.label}" needs a value.`);
   }
@@ -212,13 +225,18 @@ function rowExpression(row: ConditionRow): string {
 
 /**
  * The template-language condition for a group of rows, or "" when it has no
- * complete row. Nested groups are bracketed: `a and (b or c)`.
+ * complete row. Nested groups are bracketed: `a and (b or c)`. `kindOf` says
+ * which fields are Yes/No: "is known" is written `!= nil` for those, since
+ * `blank` counts a No as empty.
  */
-export function conditionRowsToExpression(group: ConditionRowGroup): string {
+export function conditionRowsToExpression(
+  group: ConditionRowGroup,
+  kindOf?: ConditionKindOf,
+): string {
   const parts = group.conditions
     .map((n) => {
-      if (!isConditionRowGroup(n)) return rowExpression(n);
-      const inner = conditionRowsToExpression(n);
+      if (!isConditionRowGroup(n)) return rowExpression(n, kindOf);
+      const inner = conditionRowsToExpression(n, kindOf);
       return inner && n.conditions.length > 1 ? `(${inner})` : inner;
     })
     .filter(Boolean);
@@ -275,10 +293,12 @@ function literalOf(e: Expr): string | number | boolean | undefined {
   return typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : undefined;
 }
 
-// Only `blank` is what "is set" / "is not set" write back: `== empty` and
-// `== nil` test something else (empty is false for nil, false and spaces;
-// nil only for nil), so they stay text rather than change on a round trip.
+// Only what "is set" / "is not set" write back reads as a row: `nil` for a
+// Yes/No field, `blank` for any other. Anything else tests something else
+// (empty is false for nil, false and spaces; nil only for nil; blank counts a
+// No as empty), so it stays text rather than change on a round trip.
 const isBlank = (e: Expr) => e.kind === "blank";
+const isNil = (e: Expr) => e.kind === "literal" && e.value === null;
 
 const COMPARE: Record<string, TemplateConditionOperator> = {
   "==": "eq",
@@ -290,14 +310,14 @@ const COMPARE: Record<string, TemplateConditionOperator> = {
   "<=": "lte",
 };
 
-function toRows(e: Expr): ConditionRow | ConditionRowGroup | null {
+function toRows(e: Expr, kindOf?: ConditionKindOf): ConditionRow | ConditionRowGroup | null {
   if (e.kind === "binary" && (e.op === "and" || e.op === "or")) {
     const match = e.op === "and" ? "all" : "any";
     const conditions: (ConditionRow | ConditionRowGroup)[] = [];
     // a and b and c parses left-nested: flatten the same joiner into one group.
     const collect = (x: Expr): boolean => {
       if (x.kind === "binary" && x.op === e.op) return collect(x.left) && collect(x.right);
-      const n = toRows(x);
+      const n = toRows(x, kindOf);
       if (!n) return false;
       conditions.push(n);
       return true;
@@ -318,7 +338,8 @@ function toRows(e: Expr): ConditionRow | ConditionRowGroup | null {
     if (!op) return null;
     const field = fieldOf(e.left);
     if (!field) return null;
-    if (isBlank(e.right) && (e.op === "==" || e.op === "!=")) {
+    const writesNil = kindOf?.(field) === "boolean";
+    if ((writesNil ? isNil : isBlank)(e.right) && (e.op === "==" || e.op === "!=")) {
       return { field, operator: e.op === "==" ? "is_not_set" : "is_set" };
     }
     const value = literalOf(e.right);
@@ -329,9 +350,14 @@ function toRows(e: Expr): ConditionRow | ConditionRowGroup | null {
 
 /**
  * The rows for a condition, or null when it says something rows can't (it is
- * then edited as text). An empty or unreadable condition is null too.
+ * then edited as text). An empty or unreadable condition is null too. Pass the
+ * same `kindOf` the rows are written with, so a Yes/No field's `!= nil` reads
+ * back as "is known".
  */
-export function expressionToConditionRows(source: string): ConditionRowGroup | null {
+export function expressionToConditionRows(
+  source: string,
+  kindOf?: ConditionKindOf,
+): ConditionRowGroup | null {
   if (!source.trim()) return null;
   let expr: Expr;
   try {
@@ -339,7 +365,33 @@ export function expressionToConditionRows(source: string): ConditionRowGroup | n
   } catch {
     return null;
   }
-  const rows = toRows(expr);
+  const rows = toRows(expr, kindOf);
   if (!rows) return null;
   return isConditionRowGroup(rows) ? rows : { match: "all", conditions: [rows] };
+}
+
+/**
+ * The fields a condition compares with `nil`. The builder writes that only for
+ * a Yes/No field, so rows it wrote keep it when the field's kind is no longer
+ * known: `order.vip == true` was what said "Yes/No", and the edit replaced it.
+ */
+export function fieldsComparedWithNil(source: string): Set<string> {
+  const out = new Set<string>();
+  const visit = (e: Expr): void => {
+    if (e.kind === "not") return visit(e.expr);
+    if (e.kind !== "binary") return;
+    if (e.op === "and" || e.op === "or") {
+      visit(e.left);
+      visit(e.right);
+    } else if ((e.op === "==" || e.op === "!=") && isNil(e.right)) {
+      const field = fieldOf(e.left);
+      if (field) out.add(field);
+    }
+  };
+  try {
+    if (source.trim()) visit(parseExpression(source));
+  } catch {
+    // Unreadable: nothing to keep.
+  }
+  return out;
 }

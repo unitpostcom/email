@@ -56,6 +56,17 @@ test("responsive + pseudo utilities hoist to rules with a generated class", () =
   assert.match(css, /:hover\{text-decoration:underline;\}/);
 });
 
+test("a ! makes a variant's rule win over the block's inline style", () => {
+  for (const cls of ["sm:!text-left", "sm:text-left!"]) {
+    const compiled = compileClasses(cls);
+    assert.deepEqual(compiled.unknown, []);
+    assert.match(rulesToCss(compiled.rules), /text-align:left !important;/, cls);
+  }
+  // Without one, or without a variant, nothing is marked.
+  assert.doesNotMatch(rulesToCss(compileClasses("sm:text-left").rules), /!important/);
+  assert.equal(compileClasses("!text-left").inline["text-align"], "left");
+});
+
 test("identical className inputs produce a stable generated class", () => {
   const a = compileClasses("sm:hidden");
   const b = compileClasses("sm:hidden");

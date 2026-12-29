@@ -27,6 +27,7 @@ import {
 import { printTsx } from "./codec";
 import { trimEndChars } from "./linear-scans";
 import { EmailDocumentSchema, FONT_STACKS, type Block, type EmailDocument } from "./schema";
+import { findWebFont, fontFamilyName, parseWebFontStack, webFontStack } from "./web-fonts";
 
 // ------------------------------------------------------------- tokens --
 
@@ -94,7 +95,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
         text: `Repeated items (an order's lines, a cart): ${LOOP_ITEM_SPACING}`,
       },
       {
-        text: "Rows (`<Row>`) only for genuinely parallel content: label/value lines, 2–3 stats, two product tiles, icon + text. Side-by-side text columns stack on phones; keep label/value and icon rows `stack-on-mobile={false}`.",
+        text: "Rows (`<Row>`) only for genuinely parallel content: label/value lines, 2–3 stats, two product tiles, icon + text. Side-by-side text columns stack on phones; keep label/value and icon rows `stack-on-mobile={false}`, with one Row per label/value line (all labels in one column slip out of step when a line wraps).",
       },
     ],
   },
@@ -153,7 +154,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
       },
       {
         core: true,
-        text: "Fonts: the system stack (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`) is the default. A Brand Kit font goes first in the stack only when it is web-safe (Arial, Helvetica, Georgia, Verdana, Tahoma, Trebuchet MS, Times New Roman); otherwise use the system stack, or the Georgia serif stack for a serif brand. Gmail and every Outlook ignore web fonts, so the email must look intentional in the fallback.",
+        text: "Fonts: the system stack (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`) is the default. Brand Kit fonts go in `font-family` and `heading-font-family` on `<Email>`. A Google Font we load is written over an email-safe one: `'Inter', Arial, Helvetica, sans-serif`. For a font we don't load use the system stack, or Georgia's for a serif brand. Two fonts at most. Gmail and Outlook show the fallback, so the email must look intentional in it.",
         source: "https://www.caniemail.com/features/css-at-font-face/",
       },
     ],
@@ -303,7 +304,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
       },
       {
         core: true,
-        text: "Transactional or marketing decides consent and the footer: marketing email gets the managed unsubscribe / reason / postal-address footer at send, so never write any of it; transactional email has none and needs none. When an ask could be either (a bare welcome, a pricing or policy change, an announcement), ask; when one reading is the common one, decide and say so in one line.",
+        text: "Transactional or marketing decides consent and the footer: marketing email gets the managed unsubscribe / reason / postal-address footer at send, so don't write any of it unless the user asks for their own footer (a link to {{unsubscribe_url}} and their postal address); transactional email has none and needs none. When an ask could be either (a bare welcome, a pricing or policy change, an announcement), ask; when one reading is the common one, decide and say so in one line.",
       },
       {
         text: 'Copy that works has a person in it, exact numbers, one ask and a P.S.: a named sender ("automated, but replies come to me"), the real figure ("22,235 of 25,000 used"), one question to reply to, and the second action in a P.S.',
@@ -321,7 +322,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
         source: "docs/design/references/external/email-vercel-payment-failed.webp (Vercel, 2026)",
       },
       {
-        text: "Sign as the team or a named person. Transactional email is neutral and factual; marketing can be warmer. Marketing email never carries a hand-written unsubscribe line or postal address: the managed footer adds them.",
+        text: "Sign as the team or a named person. Transactional email is neutral and factual; marketing can be warmer. Marketing email carries no hand-written unsubscribe line or postal address, because the managed footer adds them; the exception is a user who asks for their own footer.",
       },
     ],
   },
@@ -471,12 +472,16 @@ export type StarterBrand = {
   logo?: string | null;
   /** The logo's Brand Kit `canvas`: `dark` (white ink) gets a dark chip behind it in the header. */
   logoCanvas?: BandBrand["logoCanvas"];
+  /** The logo's width over its height. */
+  logoAspect?: number | null;
   /** Brand accent hex (Brand Kit ACCENT, or the colour the user asked for). */
   accent?: string | null;
   /** Brand website: used for links instead of {{variables}}. */
   website?: string | null;
-  /** Brand Kit font name; used only when web-safe (see the typography rules). */
+  /** The Brand Kit's body font: an email-safe font or a Google Font we load, by name or as a stack. */
   font?: string | null;
+  /** The Brand Kit's heading font, the same way. Without it headings use `font`. */
+  headingFont?: string | null;
 };
 
 type BuildCtx = {
@@ -1260,10 +1265,18 @@ const WEB_SAFE_FONTS = [
 const SERIF_HINT =
   /serif|georgia|times|garamond|playfair|merriweather|lora|baskerville|caslon|didot|bodoni|serif pro|crimson|libre/i;
 
-/** The theme font stack for a Brand Kit font name (see the typography rules). */
+/** The theme font stack for a Brand Kit font (see the typography rules). */
 export function emailFontStack(font?: string | null): string {
   const f = font?.trim();
   if (!f) return EMAIL_DESIGN_TOKENS.fontStack;
+  // A stack from our lists is somebody's choice, fallback included.
+  if (parseWebFontStack(f) || FONT_STACKS.some((s) => s.value === f)) return f;
+  const web = findWebFont(fontFamilyName(f));
+  if (web)
+    return webFontStack(
+      web.family,
+      web.category === "sans" ? EMAIL_DESIGN_TOKENS.fontStack : undefined,
+    );
   const lower = f.toLowerCase().replace(/['"]/g, "");
   const serif = SERIF_HINT.test(lower) && !/sans/.test(lower);
   const base = serif ? EMAIL_DESIGN_TOKENS.serifStack : EMAIL_DESIGN_TOKENS.fontStack;
@@ -1290,7 +1303,7 @@ export type RecipeStarter = {
 /**
  * A complete, brand-themed starting email for a recipe. With no brand at all
  * it is a finished neutral email with {{variables}} for anything only the
- * user knows; with a Brand Kit (accent, logo, name, website, font) it is the
+ * user knows; with a Brand Kit (accent, logo, name, website, fonts) it is the
  * same email in their colours and voice-neutral copy, ready to adapt.
  */
 export function recipeStarter(
@@ -1305,14 +1318,19 @@ export function recipeStarter(
     name: brand.name?.trim() || "{{company_name}}",
     logo: brand.logo?.trim() || null,
     logoCanvas: brand.logoCanvas ?? null,
+    logoAspect: brand.logoAspect ?? null,
   };
   const built = recipe.build({ p, brand: bandBrand, link: linkFor(brand.website), now });
+  const headingFont = brand.headingFont?.trim() ? emailFontStack(brand.headingFont) : null;
   const document = EmailDocumentSchema.parse({
     compositionMode: "designed",
     category: recipe.category,
     previewText: built.previewText,
     theme: {
       fontFamily: emailFontStack(brand.font),
+      ...(headingFont && headingFont !== emailFontStack(brand.font)
+        ? { headingFontFamily: headingFont }
+        : {}),
       textColor: p.ink,
       backgroundColor: p.page,
       bodyColor: p.surface,
@@ -1371,6 +1389,6 @@ export function emailDesignPromptSection(): string {
     'EMAIL DESIGN GUIDE — DESIGNED EMAILS ONLY (the house style; full guide: design_library topic="guide"). A good email needs no context beyond its type: these rules make a bare ask ("a welcome email", "a receipt") come out finished and on-brand.',
     ...rules,
     `OPENERS (layouts for the first screen; design_library topic="layouts" has each): ${openers}.`,
-    `RECIPES (type → bands; fetch one with design_library topic="guide" key=<type> plus accent / logo / brand / website / font from the Brand Kit to get a complete brand-themed starter email to adapt): ${recipes}.`,
+    `RECIPES (type → bands; fetch one with design_library topic="guide" key=<type> plus accent / logo / brand / website / font / heading_font from the Brand Kit to get a complete brand-themed starter email to adapt): ${recipes}.`,
   ].join("\n  ");
 }

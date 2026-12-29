@@ -11,7 +11,8 @@
 // The DB snapshot remains a cache (synced on branding writes) for readers that
 // still load it; send paths should prefer this builder.
 
-import { MARKETING_FOOTER_BAND_PADDING_Y } from "./schema";
+import { contrastRatio, isDark, normalizeHex, opaqueHex, shadeToContrast } from "./color";
+import { MARKETING_FOOTER_BAND_PADDING_Y, MARKETING_FOOTER_LINE_GAP } from "./schema";
 import { parseFragment, type ComponentFragment } from "./schema";
 
 export const MARKETING_FOOTER_BRANDING_DEFAULTS = {
@@ -26,6 +27,7 @@ export const MARKETING_FOOTER_COPY_DEFAULTS = {
 } as const;
 
 export type MarketingFooterBrandingInput = {
+  /** Null = not chosen: the footer takes each email's own background (fitMarketingFooter). */
   brandFooterBgColor?: string | null;
   brandTextColor?: string | null;
   brandAccentColor?: string | null;
@@ -43,38 +45,18 @@ export type MarketingFooterBrandingInput = {
 const SAFE_DARK = "#18181b";
 const SAFE_LIGHT = "#ffffff";
 
-function parseHex(hex: string): [number, number, number] | null {
-  const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
-  if (!m) return null;
-  const n = parseInt(m[1], 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function luminance(rgb: [number, number, number]): number {
-  const [r, g, b] = rgb.map((c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrastRatio(a: string, b: string): number {
-  const ra = parseHex(a);
-  const rb = parseHex(b);
-  if (!ra || !rb) return 21;
-  const la = luminance(ra);
-  const lb = luminance(rb);
-  const [hi, lo] = la > lb ? [la, lb] : [lb, la];
-  return (hi + 0.05) / (lo + 0.05);
+/** An unreadable colour counts as fine: it is kept as it was typed. */
+function contrastOf(a: string, b: string): number {
+  return contrastRatio(a, b) ?? 21;
 }
 
 function contrastText(bg: string): string {
-  return contrastRatio(SAFE_LIGHT, bg) >= contrastRatio(SAFE_DARK, bg) ? SAFE_LIGHT : SAFE_DARK;
+  return contrastOf(SAFE_LIGHT, bg) >= contrastOf(SAFE_DARK, bg) ? SAFE_LIGHT : SAFE_DARK;
 }
 
 /** Prefer `color` on `bg` when readable; else the best dark/light fallback. */
 export function readableOn(color: string, bg: string, min = 4.5): string {
-  return contrastRatio(color, bg) >= min ? color : contrastText(bg);
+  return contrastOf(color, bg) >= min ? color : contrastText(bg);
 }
 
 /**
@@ -128,10 +110,59 @@ function resolveCopy(stored: string | null | undefined, fallback: string): strin
   return t ? t : fallback;
 }
 
+/** What the footer sits on: the workspace's own color, else this email's background. */
 export function footerSurfaceColor(
   branding: Pick<MarketingFooterBrandingInput, "brandFooterBgColor">,
+  emailBackground?: string | null,
 ): string {
-  return branding.brandFooterBgColor ?? MARKETING_FOOTER_BRANDING_DEFAULTS.footerBg;
+  return (
+    branding.brandFooterBgColor ??
+    opaqueHex(emailBackground) ??
+    MARKETING_FOOTER_BRANDING_DEFAULTS.footerBg
+  );
+}
+
+/**
+ * The link's color on this email's background. On a light one a brand accent
+ * stays at 3:1, as on our white band. On a dark one it is lifted, in its own
+ * hue, until it reads (4.5:1), as dark mode does: the default blue was dim.
+ */
+export function footerLinkOn(color: string, surface: string): string {
+  return isDark(surface) ? shadeToContrast(color, surface) : readableOn(color, surface, 3);
+}
+
+const FOOTER_BAND_ID = "footer-band";
+
+/**
+ * The footer in this email's own colors, when the workspace chose no footer
+ * color: its band takes the email's background, and its text and link stay
+ * readable on it. A white band under a dark email looked like a mistake (dev
+ * audit 2026-12-23). A chosen color, and any other footer, comes back as it is;
+ * so does the white band when the background can't be read or is see-through.
+ */
+export function fitMarketingFooter(
+  fragment: ComponentFragment,
+  emailBackground: string | null | undefined,
+): ComponentFragment {
+  const band = fragment.blocks[0];
+  if (fragment.blocks.length !== 1 || band?.type !== "section") return fragment;
+  if (band.id !== FOOTER_BAND_ID || band.backgroundColor) return fragment;
+  const surface = footerSurfaceColor({}, emailBackground);
+  // A color written short (#fff) is only read off white, where it always was as is.
+  const read = (color: string) =>
+    surface === MARKETING_FOOTER_BRANDING_DEFAULTS.footerBg ? color : normalizeHex(color);
+  let text: string | null = null;
+  const children = band.children.map((child) => {
+    if (child.type === "link") {
+      return child.color ? { ...child, color: footerLinkOn(read(child.color), surface) } : child;
+    }
+    if (child.type !== "text" || !child.color) return child;
+    // The first line is the body text; the company line under it is its fine print.
+    if (text !== null) return { ...child, color: finePrintColor(text, surface) };
+    text = readableOn(read(child.color), surface);
+    return { ...child, color: text };
+  });
+  return { ...fragment, blocks: [{ ...band, backgroundColor: surface, children }] };
 }
 
 /**
@@ -140,6 +171,9 @@ export function footerSurfaceColor(
  * - `"tokens"` — keep {{company_name}} / {{company_address}} / use
  *   {{unsubscribe_url}} on the link. Persist + send with this.
  * - `"preview"` — bake company · address as literal text for locked canvases.
+ *
+ * Without a footer color the band has none either, and its colors are the
+ * brand's own: fitMarketingFooter settles both per email (renderToHtml does).
  */
 export function buildMarketingFooterFragment(
   branding: MarketingFooterBrandingInput,
@@ -147,20 +181,21 @@ export function buildMarketingFooterFragment(
 ): ComponentFragment {
   const intro = resolveCopy(branding.footerIntroText, MARKETING_FOOTER_COPY_DEFAULTS.intro);
   const unsub = resolveCopy(branding.footerUnsubLabel, MARKETING_FOOTER_COPY_DEFAULTS.unsubLabel);
-  const surfaceBg = footerSurfaceColor(branding);
-  const textColor = readableOn(
-    branding.brandTextColor ?? MARKETING_FOOTER_BRANDING_DEFAULTS.text,
-    surfaceBg,
-  );
+  const chosenBg = branding.brandFooterBgColor ?? null;
+  const readable = (color: string, min?: number) =>
+    chosenBg ? readableOn(color, chosenBg, min) : color;
+  const textColor = readable(branding.brandTextColor ?? MARKETING_FOOTER_BRANDING_DEFAULTS.text);
   // Links: slightly lower contrast floor (3:1) so brand accents (greens, etc.)
   // survive on a white band instead of being clamped to near-black — that clamp
   // was a silent WYSIWYG break (editor CSS could still show the raw accent).
-  const accent = readableOn(
+  const accent = readable(
     branding.brandAccentColor ?? MARKETING_FOOTER_BRANDING_DEFAULTS.accent,
-    surfaceBg,
     3,
   );
-  const finePrint = finePrintColor(textColor, surfaceBg);
+  const finePrint = finePrintColor(
+    textColor,
+    chosenBg ?? MARKETING_FOOTER_BRANDING_DEFAULTS.footerBg,
+  );
   const fontFamily = branding.brandFontFamily?.trim() || undefined;
   const companyLine =
     mode === "preview"
@@ -173,8 +208,8 @@ export function buildMarketingFooterFragment(
     blocks: [
       {
         type: "section",
-        id: "footer-band",
-        backgroundColor: surfaceBg,
+        id: FOOTER_BAND_ID,
+        ...(chosenBg ? { backgroundColor: chosenBg } : {}),
         paddingX: 0,
         paddingY: MARKETING_FOOTER_BAND_PADDING_Y,
         children: [
@@ -186,7 +221,7 @@ export function buildMarketingFooterFragment(
             color: textColor,
             ...(fontFamily ? { fontFamily } : {}),
             className: "text-center text-xs",
-            marginBottom: 12,
+            marginBottom: MARKETING_FOOTER_LINE_GAP,
             text: intro,
           },
           {
@@ -197,7 +232,7 @@ export function buildMarketingFooterFragment(
             color: accent,
             ...(fontFamily ? { fontFamily } : {}),
             className: "text-center text-xs",
-            marginBottom: 12,
+            marginBottom: MARKETING_FOOTER_LINE_GAP,
             text: unsub,
             href: "{{unsubscribe_url}}",
           },

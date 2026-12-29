@@ -7,8 +7,10 @@ import {
   isDark,
   mix,
   normalizeHex,
+  opaqueHex,
   parseColor,
   readableTextOn,
+  seeThrough,
   shadeToContrast,
 } from "./color";
 
@@ -21,6 +23,28 @@ describe("color", () => {
     assert.equal(parseColor("transparent"), null);
     assert.equal(parseColor("var(--x)"), null);
     assert.equal(normalizeHex("#ABC"), "#aabbcc");
+  });
+
+  test("every other way an email writes a color: names, hsl(), spaces, an alpha", () => {
+    const cases: [string, string | null][] = [
+      ["navy", "#000080"],
+      ["RebeccaPurple", "#663399"],
+      ["rgb(20 20 20)", "#141414"],
+      ["rgb(20 20 20 / 100%)", "#141414"],
+      ["rgba(20, 20, 20, 1)", "#141414"],
+      ["hsl(222,47%,11%)", "#0f1729"],
+      ["hsl(0 100% 50%)", "#ff0000"],
+      ["hsl(-120deg, 100%, 50%)", "#0000ff"],
+      ["rgba(20,20,20,.5)", null],
+      ["rgb(20 20 20 / 50%)", null],
+      ["hsla(0,0%,0%,0)", null],
+      ["inherit", null],
+      ["rgb(1,2)", null],
+      ["hsl(1,2,3)", null],
+    ];
+    for (const [color, hex] of cases) assert.equal(opaqueHex(color), hex, color);
+    assert.equal(seeThrough("rgba(255,255,255,0)"), true);
+    assert.equal(seeThrough("rgb(1,2,3)"), false);
   });
 
   test("WCAG contrast: black on white is 21:1, a colour on itself 1:1", () => {

@@ -6,15 +6,35 @@
 // check one. Output is always 6-digit hex: classic Outlook rejects 3-digit hex
 // and rgba() in colour attributes.
 
+import { CSS_COLOR_NAMES } from "./color-names";
+
 export type Rgb = [number, number, number];
 
-const NAMED: Record<string, string> = { white: "#ffffff", black: "#000000" };
+// rgb()/hsl() with commas or spaces, and an optional alpha after "," or "/".
+const ALPHA = String.raw`(?:\s*[,/]\s*([\d.]{1,12})(%?))?\s*\)$`;
+const RGB_FN = new RegExp(
+  String.raw`^rgba?\(\s*(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})${ALPHA}`,
+);
+const HSL_FN = new RegExp(
+  String.raw`^hsla?\(\s*(-?\d{1,4}(?:\.\d{1,6})?)(?:deg)?(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d{1,6})?)%(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d{1,6})?)%${ALPHA}`,
+);
 
-/** #rgb / #rrggbb / rgb(r,g,b) / white / black → [r,g,b] 0–255, else null. */
+function hslToRgb(h: number, s: number, l: number): Rgb {
+  const hue = ((h % 360) + 360) % 360;
+  const [sat, light] = [Math.min(100, s) / 100, Math.min(100, l) / 100];
+  const a = sat * Math.min(light, 1 - light);
+  const channel = (n: number) => {
+    const k = (n + hue / 30) % 12;
+    return Math.round(255 * (light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+  return [channel(0), channel(8), channel(4)];
+}
+
+/** #rgb / #rrggbb / rgb() / hsl() / a CSS color name → [r,g,b] 0–255, else null. */
 export function parseColor(input: string | undefined | null): Rgb | null {
   if (!input) return null;
   let c = input.trim().toLowerCase();
-  if (c in NAMED) c = NAMED[c]!;
+  c = CSS_COLOR_NAMES.get(c) ?? c;
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c);
   if (hex) {
     const h =
@@ -26,9 +46,10 @@ export function parseColor(input: string | undefined | null): Rgb | null {
         : hex[1]!;
     return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
   }
-  const rgb = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/.exec(c);
+  const rgb = RGB_FN.exec(c);
   if (rgb) return [rgb[1], rgb[2], rgb[3]].map((n) => Math.min(255, Number(n))) as Rgb;
-  return null;
+  const hsl = HSL_FN.exec(c);
+  return hsl ? hslToRgb(Number(hsl[1]), Number(hsl[2]), Number(hsl[3])) : null;
 }
 
 export function toHex(rgb: readonly number[]): string {
@@ -45,6 +66,19 @@ export function toHex(rgb: readonly number[]): string {
 export function normalizeHex(input: string): string {
   const c = parseColor(input);
   return c ? toHex(c) : input;
+}
+
+/** An rgba() or hsla() color with some see-through in it; parseColor reads only its RGB. */
+export function seeThrough(color: string): boolean {
+  const c = color.trim().toLowerCase();
+  const m = RGB_FN.exec(c) ?? HSL_FN.exec(c);
+  return m?.[4] !== undefined && !(Number(m[4]) / (m[5] ? 100 : 1) >= 1);
+}
+
+/** A solid color as 6-digit hex, or null for one that is see-through or can't be read. */
+export function opaqueHex(color: string | null | undefined): string | null {
+  const c = color && !seeThrough(color) ? parseColor(color) : null;
+  return c ? toHex(c) : null;
 }
 
 export function relativeLuminance([r, g, b]: Rgb): number {
@@ -68,6 +102,21 @@ export function contrastRatio(
     number,
   ];
   return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * A yellow or an amber: the hues that turn brown when they are deepened until
+ * white text reads on them.
+ */
+export function deepensToBrown(color: string): boolean {
+  const rgb = parseColor(color);
+  if (!rgb || (contrastRatio(color, "#ffffff") ?? 21) >= 3) return false;
+  const [r, g, b] = rgb;
+  const max = Math.max(r, g, b);
+  const span = max - Math.min(r, g, b);
+  if (span < 24 || max === b) return false;
+  const hue = max === r ? 60 * ((g - b) / span) : 60 * (2 + (b - r) / span);
+  return hue >= 35 && hue <= 75;
 }
 
 /** True when the colour is dark enough that light text belongs on it. */

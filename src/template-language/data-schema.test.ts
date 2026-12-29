@@ -227,3 +227,48 @@ test("a loop's limit: and offset: are required numbers, so example_data renders"
   );
   assert.equal(guarded.paths.find((p) => p.path === "max_items")?.required, false);
 });
+
+test("a loop over a text it splits needs the text, not a list", () => {
+  const src = '{% for tag in tags | split: "," %}{{ tag }}{% endfor %}';
+  const schema = needs(src);
+  assert.deepEqual(byPath(schema.paths), { tags: { type: "text", required: true } });
+  assert.equal(renderTemplate(src, schema.example).outcome, "rendered");
+  // A filter on the items keeps it a list.
+  const sorted = needs("{% for item in items | sort: 'n' %}{{ item.n }}{% endfor %}").paths;
+  assert.equal(byPath(sorted).items?.type, "list");
+});
+
+// Whoever lacks a value gets no email, so what is said about it is held to the
+// render itself: `plan` is needed, always or sometimes, exactly when some
+// reader without it (and any `vip`) fails.
+test("a path that can fail a send is told from one its own condition covers", () => {
+  const cases: [source: string, says: "always" | "sometimes" | "never"][] = [
+    ["{{ plan }}", "always"],
+    ["{{ plan | upcase }}", "always"],
+    ['{{ plan | default: "Free" }}', "never"],
+    ["{% if plan %}{{ plan }}{% endif %}", "never"],
+    ["{% if plan %}a{% endif %}", "never"],
+    ["{% if vip %}{{ plan }}{% endif %}", "sometimes"],
+    ["{% if vip %}{% if plan %}{{ plan }}{% endif %}{% endif %}", "never"],
+    ["{% if plan and vip %}{{ plan }}{% endif %}", "never"],
+    ["{% if plan or vip %}{{ plan }}{% endif %}", "sometimes"],
+    ["{% if vip %}a{% else %}{{ plan }}{% endif %}", "sometimes"],
+    ["{% if vip %}a{% elsif plan %}{{ plan }}{% endif %}", "never"],
+    ["{% if plan == blank %}a{% else %}{{ plan }}{% endif %}", "never"],
+    ["{% if plan == blank %}a{% elsif vip %}{{ plan }}{% endif %}", "never"],
+    ["{% unless plan %}a{% else %}{{ plan }}{% endunless %}", "never"],
+    ["{% unless vip %}{{ plan }}{% endunless %}", "sometimes"],
+    ['{% if plan != "Pro" %}{{ plan }}{% endif %}', "always"],
+    ['{% case plan %}{% when "Pro" %}{{ plan }}{% endcase %}', "never"],
+    ["{% case vip %}{% when true %}{{ plan }}{% endcase %}", "sometimes"],
+    ["{% if plan %}{{ plan }}{% endif %}{% if vip %}{{ plan }}{% endif %}", "sometimes"],
+  ];
+  for (const [source, says] of cases) {
+    const path = needs(source).paths.find((p) => p.path === "plan");
+    assert.equal(path?.required ? "always" : path?.mayFail ? "sometimes" : "never", says, source);
+    const fails = [{}, { vip: true }, { vip: false }].some(
+      (data) => renderTemplate(source, data).outcome !== "rendered",
+    );
+    assert.equal(fails, says !== "never", `${source}: as sent`);
+  }
+});

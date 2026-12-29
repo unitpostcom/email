@@ -1,14 +1,19 @@
-import sanitizeHtmlLib from "sanitize-html";
+import type sanitizeHtmlLib from "sanitize-html";
 
 import { decodeCharacterReferences } from "./entities";
 import {
   DANGEROUS_CSS_DECL,
   DANGEROUS_STYLE,
+  firstOpenTag,
   mapTagsAndText,
   replaceStyleBlocks,
   scanOpenTags,
   stripDelimited,
+  stripDelimitedAsciiCi,
 } from "./linear-scans";
+import { contrastRatio, seeThrough } from "./color";
+import { sanitizeNested } from "./nesting";
+import { encodeTagQuotes, mayHoldTags, withoutTags } from "./tag-attributes";
 
 // ---------------------------------------------------------------------------
 // Email HTML safety — forbidden actions + unsafe URL schemes.
@@ -139,7 +144,15 @@ const STAR_ALLOWED_ATTRS = ["*"];
 // sanitize-html expt"" config. We allow a wide attribute surface (presentational
 // email) but block scriptable schemes + the data: scheme everywhere except <img>
 // (where data: URIs are a legitimate inline-image technique).
-function baseOptions(report: SanitizeReport): sanitizeHtmlLib.IOptions {
+// `tagStyles` (a template being saved): where to keep the `style` values that
+// hold template tags. sanitize-html reads a style with postcss, which can't
+// read `color: {{ accent }}`, and dropped the whole attribute without a word.
+// Such a value is put aside for a placeholder declaration, after the same
+// script-CSS test as any other, and goes back as one escaped value.
+function baseOptions(
+  report: SanitizeReport,
+  tagStyles?: { nonce: string; values: string[] },
+): sanitizeHtmlLib.IOptions {
   return {
     allowedTags: [...EMAIL_ALLOWED_TAGS],
     allowedAttributes: { "*": STAR_ALLOWED_ATTRS },
@@ -196,6 +209,16 @@ function baseOptions(report: SanitizeReport): sanitizeHtmlLib.IOptions {
             if (safe) cleaned[name] = safe;
             continue;
           }
+          if (tagStyles && lower === "style" && mayHoldTags(value)) {
+            // `expre{% if x %}{% endif %}ssion(` is `expression(` once sent.
+            if (DANGEROUS_STYLE.test(withoutTags(value))) {
+              report.styles.add(value);
+              continue;
+            }
+            cleaned[name] = `${TAG_STYLE_PROP}${tagStyles.nonce}:q${tagStyles.values.length}`;
+            tagStyles.values.push(value);
+            continue;
+          }
           cleaned[name] = value;
         }
         return { tagName, attribs: cleaned };
@@ -240,7 +263,10 @@ function stripDangerousStyle(style: string): string {
 // (DANGEROUS_CSS_DECL, in linear-scans.ts with DANGEROUS_STYLE.)
 // `@import` is matched separately so we can drop the whole at-rule (including a
 // url()/string target) rather than a single declaration.
-const CSS_IMPORT_RE = /@import\b[^;{]*;?/gi;
+// The target counts whole: Google's address has a `;` in it (`wght@400;700`), and
+// what was left of it broke the rule after it. Bounded, so unclosed ones stay cheap.
+const CSS_IMPORT_RE =
+  /@import\b(?:url\([^()]{0,2048}\)|"[^"\n]{0,2048}"|'[^'\n]{0,2048}'|[^;{])*;?/gi;
 // `</style` (in any casing/spacing) inside the CSS would prematurely close the
 // block and let following text escape as markup — neutralize it.
 const CSS_STYLE_CLOSE_RE = /<\s*\/\s*style/gi;
@@ -368,7 +394,7 @@ function stripDangerousCssDeclarations(css: string): string {
 // produced a live handler. So each call mints a fresh random nonce (an author
 // can't type a value they can't know), and re-injection skips anything inside
 // a tag (see reinjectStyleBlocks).
-function newStyleNonce(): string {
+export function newNonce(): string {
   const c = (globalThis as { crypto?: { getRandomValues?: (a: Uint32Array) => Uint32Array } })
     .crypto;
   const words = new Uint32Array(3);
@@ -382,6 +408,21 @@ const stylePlaceholder = (nonce: string, i: number) => `unitpoststyle${nonce}q${
 // A literal pattern (no RegExp built from a string): the nonce is captured and
 // compared, so a look-alike carrying another nonce is left as typed.
 const STYLE_PLACEHOLDER_RE = /unitpoststyle([0-9a-z]{7}x[0-9a-z]{7}x[0-9a-z]{7})q(\d+)qend/g;
+
+// The same for a `style` value that holds template tags (baseOptions'
+// `tagStyles`), as a declaration sanitize-html's CSS parser accepts.
+const TAG_STYLE_PROP = "unitposttagstyle";
+const TAG_STYLE_RE = /unitposttagstyle([0-9a-z]{7}x[0-9a-z]{7}x[0-9a-z]{7}):q(\d+)/g;
+
+function reinjectTagStyles(html: string, values: readonly string[], nonce: string): string {
+  if (values.length === 0) return html;
+  return html.replace(TAG_STYLE_RE, (p, n: string, i: string) =>
+    n === nonce ? escapeAttribute(values[Number(i)] ?? "") : p,
+  );
+}
+
+const escapeAttribute = (v: string) =>
+  v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // Put the sanitized <style> blocks back into sanitize-html's output, but only
 // where a placeholder sits in text. sanitize-html escapes `<` and `>` in text
@@ -851,13 +892,161 @@ function colorSchemeMetas(input: string): string {
     .join("");
 }
 
+// ---------------------------------------------------------------------------
+// What the sender set on <body>: the font, the text color, the page color.
+//
+// <body> is not an allowed tag, so its style went with it, and an email that
+// sets its font once, on <body> (most developer email libraries do), reached
+// the reader in the mail app's default serif, black on white (2026-12-23).
+//
+// `keepBody` (a whole raw email: API, batch, SMTP) puts the tag back around the
+// result with the attributes below, cleaned like any other element's, after the
+// leading <style> blocks, which a parser puts in the implied <head>. An html
+// block sits inside our own <body>, so there the inherited part of the style (font,
+// color, line height) moves to a <div> around the block instead; the page color
+// goes to the theme (html-import.ts).
+// ---------------------------------------------------------------------------
+
+const BODY_ATTRS = ["class", "id", "dir", "lang", "bgcolor", "text", "style"] as const;
+const INHERITED_CSS =
+  /^(?:font(?:-family|-size|-weight|-style)?|color|line-height|letter-spacing|word-spacing|text-align|direction)\s*:/i;
+// What a raw email's own <body> keeps. Not `visibility`, `display`, a height or
+// anything else that could take the footer we add inside it out of sight.
+const BODY_CSS =
+  /^(?:(?:background|margin|padding)(?:-[a-z-]+)?|(?:min-)?width|-(?:webkit|moz|ms)-text-size-adjust|text-size-adjust|-webkit-font-smoothing|-moz-osx-font-smoothing|word-break|word-wrap|overflow-wrap)\s*:/i;
+/** The class of the <div> that carries a body's inherited style (html-import.ts skips it). */
+export const BODY_STYLE_CLASS = "ee-body-style";
+/** Text at less contrast than this on what it sits on isn't used (bodyTextOn). */
+const MIN_BODY_TEXT_CONTRAST = 3;
+
+/** The <body> tag's kept attributes, cleaned and escaped, `dir` and `lang` of <html> included. */
+function bodyAttributes(input: string): Map<string, string> {
+  const kept = new Map<string, string>();
+  if (!/<(?:body|html)\b/i.test(input)) return kept;
+  const markup = stripDelimitedAsciiCi(stripDelimited(input, "<!--", "-->"), "<style", "</style>");
+  const read = (name: "body" | "html", wanted: readonly string[]) => {
+    const at = firstOpenTag(markup, name);
+    if (!at) return;
+    const source = markup.slice(at[0] + 1 + name.length, at[1] - 1).replace(/\/$/, "");
+    const clean = sanitizeNested(`<div${source}></div>`, baseOptions(emptyReport()));
+    const tag = clean.slice(0, clean.indexOf(">")).replace(/^<div/, "");
+    ATTR_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = ATTR_RE.exec(tag))) {
+      const attr = m[1]!.toLowerCase();
+      const value = (m[2] ?? "").trim();
+      if (value && wanted.includes(attr) && !kept.has(attr)) kept.set(attr, value);
+    }
+  };
+  read("body", BODY_ATTRS);
+  read("html", ["dir", "lang"]);
+  return kept;
+}
+
+/** A style's declarations: split at each `;` outside quotes and brackets. */
+function cssDeclarations(style: string): string[] {
+  const out: string[] = [];
+  let quote = "";
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < style.length; i++) {
+    const c = style[i]!;
+    if (quote) quote = c === quote ? "" : quote;
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === "(") depth += 1;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (c === ";" && depth === 0) {
+      out.push(style.slice(from, i).trim());
+      from = i + 1;
+    }
+  }
+  out.push(style.slice(from).trim());
+  return out.filter(Boolean);
+}
+
+/** Where a cleaned email's leading <style> blocks and head-only Outlook comments end. */
+function headEnd(html: string): number {
+  let at = 0;
+  for (;;) {
+    const start = at + /^\s*/.exec(html.slice(at, at + 4096))![0].length;
+    const close = html.startsWith("<style>", start)
+      ? "</style>"
+      : html.startsWith("<!--[if", start)
+        ? "<![endif]-->"
+        : null;
+    const end = close ? html.indexOf(close, start) : -1;
+    if (!close || end < 0) return at;
+    // `<!--[if mso]><table …><![endif]-->` opens the body's own layout.
+    if (close !== "</style>" && /<(?:table|tr|td|div|center|v:)/i.test(html.slice(start, end)))
+      return at;
+    at = end + close.length;
+  }
+}
+
+function withBody(input: string, html: string, keepBody: boolean): string {
+  const attrs = bodyAttributes(input);
+  const style = cssDeclarations(decodeCharacterReferences(attrs.get("style") ?? "")).filter(
+    (d) => INHERITED_CSS.test(d) || (keepBody && BODY_CSS.test(d)),
+  );
+  if (!keepBody)
+    for (const name of ["style", "class", "id", "bgcolor", "text", "lang"]) attrs.delete(name);
+  if (style.length > 0) attrs.set("style", escapeAttribute(style.join(";")));
+  else attrs.delete("style");
+  if (!keepBody && attrs.size > 0) attrs.set("class", BODY_STYLE_CLASS);
+  if (attrs.size === 0) return html;
+  const tag = keepBody ? "body" : "div";
+  const list = [...attrs].map(([name, value]) => ` ${name}="${value}"`).join("");
+  const at = headEnd(html);
+  return `${html.slice(0, at)}<${tag}${list}>${html.slice(at)}</${tag}>`;
+}
+
+// An open <div> tag, its quoted values read whole.
+const DIV_TAG = /<div\b(?:"[^"]*"|[^"<>])*>/g;
+
+/** The body's text color taken off its <div> where it doesn't read on `surface` (bodyTextOn). */
+function fitBodyText(html: string, surface: string | null): string {
+  return html.replace(DIV_TAG, (tag) => {
+    if (!tag.includes(`class="${BODY_STYLE_CLASS}"`)) return tag;
+    return tag.replace(/ style="([^"]*)"/, (attr, value: string) => {
+      const style = cssDeclarations(decodeCharacterReferences(value));
+      const kept = style.filter((d) => {
+        const color = /^color\s*:\s*(.*?)\s*(?:!important)?$/i.exec(d)?.[1];
+        if (color === undefined) return true;
+        const ratio = seeThrough(color) ? null : contrastRatio(color, surface);
+        return ratio !== null && ratio >= MIN_BODY_TEXT_CONTRAST;
+      });
+      if (kept.length === style.length) return attr;
+      return kept.length > 0 ? ` style="${escapeAttribute(kept.join(";"))}"` : "";
+    });
+  });
+}
+
 export type SanitizeOptions = {
+  /**
+   * For showing or sending an Html block: the solid color it sits on, or null
+   * when that can't be told (html-surface.ts). The text color its sender set on
+   * <body> is left out where it doesn't read there, and the theme's is used.
+   * Without this option it stays, as in what is stored.
+   */
+  bodyTextOn?: () => string | null;
+  /**
+   * A whole raw-HTML email (API, batch, SMTP sends): keep its <body> tag with
+   * the style the sender set there. Without it, the inherited part of that style
+   * moves to a <div> around the content. See above.
+   */
+  keepBody?: boolean;
   /**
    * Keep the sender's `color-scheme` / `supported-color-schemes` meta tags.
    * Only for a whole raw-HTML email (API, batch, SMTP sends); never for an
    * `html` block inside a Design email. See above.
    */
   keepColorScheme?: boolean;
+  /**
+   * The input is a template being saved: keep its `{{ }}` and `{% %}` tags
+   * whole inside attribute values and `style` (tag-attributes.ts). Off for
+   * HTML that is about to be sent: its tags are already filled.
+   */
+  templateTags?: boolean;
 };
 
 // Sanitize a raw HTML fragment for email. Returns the cleaned HTML plus a report
@@ -879,22 +1068,31 @@ export function sanitizeEmailHtml(input: string, options: SanitizeOptions = {}):
         copied = end;
       }
       rest += input.slice(copied);
-      const inner = sanitizeEmailHtml(rest);
+      const inner = sanitizeEmailHtml(rest, { ...options, keepColorScheme: false });
       const html = metas + inner.html;
       return { html, report: inner.report, changed: inner.changed || html !== input };
     }
   }
-  return sanitizeBody(input, true);
+  const tags = options.templateTags && mayHoldTags(input ?? "");
+  const result = tags
+    ? sanitizeBody(encodeTagQuotes(input), true, true)
+    : sanitizeBody(input, true);
+  const whole = withBody(input ?? "", result.html, options.keepBody === true);
+  const html =
+    options.bodyTextOn && whole.includes(BODY_STYLE_CLASS)
+      ? fitBodyText(whole, options.bodyTextOn())
+      : whole;
+  return { ...result, html, changed: result.changed || html !== input };
 }
 
-function sanitizeBody(input: string, keepMso: boolean): SanitizeResult {
+function sanitizeBody(input: string, keepMso: boolean, templateTags = false): SanitizeResult {
   const report = emptyReport();
   if (!input) return { html: "", report, changed: false };
   // Pull <style> blocks out FIRST (M1): sanitize-html would discard them, but
   // responsive email needs them. We sanitize each block's CSS ourselves and
   // swap in an inert placeholder so sanitize-html only sees the body markup;
   // the cleaned <style> blocks are re-injected after.
-  const nonce = newStyleNonce();
+  const nonce = newNonce();
   // Outlook conditional blocks first (A6): a <style> inside one is Outlook's
   // only, and stays inside it. They share the placeholder and re-injection.
   const blocks: string[] = [];
@@ -904,18 +1102,22 @@ function sanitizeBody(input: string, keepMso: boolean): SanitizeResult {
   // Pre-scan so we can tell the user WHAT was forbidden (sanitize-html only
   // returns the cleaned string).
   scanForRemovals(withoutStyles, report);
-  let html = sanitizeHtmlLib(withoutStyles, baseOptions(report));
+  const tagStyles = templateTags ? { nonce, values: [] as string[] } : undefined;
+  let html = sanitizeNested(withoutStyles, baseOptions(report, tagStyles));
   // Re-inject the sanitized <style> blocks where their placeholders landed.
   if (blocks.length > 0) {
     const used = new Set<number>();
     html = reinjectStyleBlocks(html, blocks, nonce, used);
     // A kept Outlook block that did not come back at a text position, or
     // blocks that leave a tag open: as before, keeping none.
-    for (let i = 0; i < msoBlocks; i++) if (!used.has(i)) return sanitizeBody(input, false);
+    for (let i = 0; i < msoBlocks; i++) {
+      if (!used.has(i)) return sanitizeBody(input, false, templateTags);
+    }
     if (msoBlocks > 0 && !msoBlocksBalanced(blocks.slice(0, msoBlocks))) {
-      return sanitizeBody(input, false);
+      return sanitizeBody(input, false, templateTags);
     }
   }
+  if (tagStyles) html = reinjectTagStyles(html, tagStyles.values, nonce);
   const changed =
     html !== input ||
     report.tags.size > 0 ||
@@ -1022,25 +1224,42 @@ export function safeImageUrl(url: string): string {
 
 type AnyBlock = Record<string, unknown> & { type?: string };
 
-function sanitizeBlockTree(node: unknown, report: SanitizeReport): unknown {
-  if (Array.isArray(node)) {
-    return node.map((child) => sanitizeBlockTree(child, report));
-  }
+/** An html block with nothing in it. A non-breaking space is something: people space with it. */
+const isEmptyHtmlBlock = (node: unknown): boolean => {
+  const block = node as AnyBlock | null;
+  return (
+    block?.type === "html" && typeof block.html === "string" && !/[^ \t\r\n\f]/.test(block.html)
+  );
+};
+
+function sanitizeBlockList(
+  list: readonly unknown[],
+  report: SanitizeReport,
+  dropEmptied: boolean,
+): unknown[] {
+  const clean = list.map((node) => sanitizeBlockTree(node, report, dropEmptied));
+  return dropEmptied
+    ? clean.filter((node, i) => !isEmptyHtmlBlock(node) || isEmptyHtmlBlock(list[i]))
+    : clean;
+}
+
+function sanitizeBlockTree(node: unknown, report: SanitizeReport, dropEmptied: boolean): unknown {
+  if (Array.isArray(node)) return sanitizeBlockList(node, report, dropEmptied);
   if (!node || typeof node !== "object") return node;
   const block = { ...(node as AnyBlock) };
 
   if (block.type === "html" && typeof block.html === "string") {
-    const result = sanitizeEmailHtml(block.html);
+    const result = sanitizeEmailHtml(block.html, { templateTags: true });
     block.html = result.html;
     mergeReport(report, result.report);
   }
 
   // Recurse into container children/columns.
   if (Array.isArray(block.children)) {
-    block.children = block.children.map((c) => sanitizeBlockTree(c, report));
+    block.children = sanitizeBlockList(block.children, report, dropEmptied);
   }
   if (Array.isArray(block.columns)) {
-    block.columns = block.columns.map((c) => sanitizeBlockTree(c, report));
+    block.columns = sanitizeBlockList(block.columns, report, dropEmptied);
   }
   // A Condition's blocks sit in its branches (a Loop's in `children`, above).
   if (Array.isArray(block.branches)) {
@@ -1048,9 +1267,7 @@ function sanitizeBlockTree(node: unknown, report: SanitizeReport): unknown {
       b && typeof b === "object" && Array.isArray((b as AnyBlock).children)
         ? {
             ...(b as AnyBlock),
-            children: ((b as AnyBlock).children as unknown[]).map((c) =>
-              sanitizeBlockTree(c, report),
-            ),
+            children: sanitizeBlockList((b as AnyBlock).children as unknown[], report, dropEmptied),
           }
         : b,
     );
@@ -1074,14 +1291,19 @@ export type DesignSanitizeResult = {
 
 // Sanitize all html blocks inside a document or fragment design. Returns a new
 // design object (the input is not mutated) plus an aggregate report.
-export function sanitizeDesignHtml(design: unknown): DesignSanitizeResult {
+// `dropEmptied`: a block with nothing left in it goes too. One that was empty
+// before stays.
+export function sanitizeDesignHtml(
+  design: unknown,
+  { dropEmptied = false }: { dropEmptied?: boolean } = {},
+): DesignSanitizeResult {
   const report = emptyReport();
   if (!design || typeof design !== "object") {
     return { design, report, changed: false };
   }
   const doc = { ...(design as Record<string, unknown>) };
   if (Array.isArray(doc.blocks)) {
-    doc.blocks = (doc.blocks as unknown[]).map((b) => sanitizeBlockTree(b, report));
+    doc.blocks = sanitizeBlockList(doc.blocks, report, dropEmptied);
   }
   const changed =
     report.tags.size > 0 ||
@@ -1089,6 +1311,36 @@ export function sanitizeDesignHtml(design: unknown): DesignSanitizeResult {
     report.urls.size > 0 ||
     report.styles.size > 0;
   return { design: doc, report, changed };
+}
+
+/**
+ * What to tell whoever wrote this HTML about a stylesheet it loads from
+ * somewhere else (`<link rel="stylesheet">`, `@import`): sanitizing removes
+ * it, and with it a Google Font's usual embed code. Null when it loads none.
+ */
+export function removedStylesheetsNote(html: string | null | undefined): string | null {
+  if (!html || !/<link\b|@import\b/i.test(html)) return null;
+  // A comment's text isn't loaded; what stands between two conditional ones is.
+  const shown = stripDelimited(html, "<!--", "-->");
+  const sources: string[] = [];
+  const styles = replaceStyleBlocks(shown, (css) => {
+    for (const [, url] of stripCssComments(css).matchAll(
+      /@import\b\s*(?:url\(\s*)?["']?([^"')\s;]{0,2048})/gi,
+    ))
+      sources.push(url!);
+    return "";
+  });
+  for (const [start, end] of scanOpenTags(styles, "link")) {
+    const tag = styles.slice(start, end);
+    if (!/\srel\s*=\s*["']?[^"'>]*\bstylesheet\b/i.test(tag)) continue;
+    sources.push(/\shref\s*=\s*["']?([^"'\s>]{0,2048})/i.exec(tag)?.[1] ?? "");
+  }
+  if (sources.length === 0) return null;
+  const hosts = new Set(
+    sources.flatMap((url) => /^(?:https?:)?\/\/([\w.-]{1,253})/i.exec(url)?.[1] ?? []),
+  );
+  const from = hosts.size > 0 ? ` (${[...hosts].slice(0, 3).join(", ")})` : "";
+  return `A stylesheet loaded with \`<link>\` or \`@import\`${from} was removed, so its fonts and styles aren't in the email. To load a web font, put its \`@font-face\` rule in a \`<style>\` block, and an email-safe font after it in each \`font-family\`.`;
 }
 
 // Flatten a report into a short, human-readable summary for warnings/toasts.

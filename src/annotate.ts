@@ -180,11 +180,90 @@ export function isBlankFill(html: string, fill: Pick<Fill, "marks">): boolean {
   return (fill.marks ? stripAnnotations(html) : html).trim() === "";
 }
 
+/** Whether filled text is empty as it would be sent: a preview's marks don't count. */
+export function isEmptyFill(html: string, fill: Pick<Fill, "marks">): boolean {
+  return (fill.marks ? stripAnnotations(html) : html) === "";
+}
+
 // ---- sentinels → markup --------------------------------------------------------
+
+type Markup = {
+  /** Where the comment or tag ends, a raw-text element's text included. */
+  stop: number;
+  /** The tag, or undefined for a comment. */
+  tag?: { name: string; closing: boolean; selfClosing: boolean };
+};
+
+// The comment (MSO conditionals included) or tag that starts at `i`, or null
+// when that `<` is only a character. A tag runs to its `>` outside quotes; a
+// raw-text element (style, title, ...) takes its text with it.
+function markupAt(html: string, i: number): Markup | null {
+  const n = html.length;
+  if (html.startsWith("<!--", i)) {
+    const end = html.indexOf("-->", i + 4);
+    return { stop: end === -1 ? n : end + 3 };
+  }
+  const tagMatch = /^<(\/?)([A-Za-z][A-Za-z0-9:-]*)/.exec(html.slice(i, i + 64));
+  if (!tagMatch) return null;
+  let j = i + tagMatch[0].length;
+  let quote: string | null = null;
+  while (j < n) {
+    const c = html[j]!;
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === ">") break;
+    j++;
+  }
+  let stop = Math.min(n, j + 1);
+  const closing = tagMatch[1] === "/";
+  const name = tagMatch[2]!.toLowerCase();
+  const selfClosing = html.slice(i, stop).endsWith("/>");
+  if (!closing && RAW_TEXT.has(name) && !selfClosing) {
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- `name` is a member of RAW_TEXT (a fixed set of tag names), checked on the line above.
+    const endTag = new RegExp(`</${name}`, "ig");
+    endTag.lastIndex = stop;
+    stop = endTag.exec(html)?.index ?? n;
+  }
+  return { stop, tag: { name, closing, selfClosing } };
+}
+
+/**
+ * Marked HTML with the marks inside its tags, comments and styles removed and
+ * the ones around text kept. The sanitizer has to read an author's
+ * `style="color:{{ c }}"` or `href="{{ url }}"` as the send's does: with a mark
+ * in it, it dropped the whole style and let a `javascript:` address through.
+ */
+export function dropMarkupMarks(html: string): string {
+  if (!hasAnnotations(html)) return html;
+  let out = "";
+  let i = 0;
+  for (let at = html.indexOf("<"); at !== -1; at = html.indexOf("<", i)) {
+    out += html.slice(i, at);
+    const markup = markupAt(html, at);
+    i = markup ? markup.stop : at + 1;
+    out += markup ? stripAnnotations(html.slice(at, i)) : "<";
+  }
+  return out + html.slice(i);
+}
 
 export type AnnotateOptions = {
   /** A bare key that is a contact field (a custom field, a declared contact variable): its chip gets the person icon. */
   isContactField?: (key: string) => boolean;
+  /**
+   * Only marks that take no room, so lines break where the sent email's do (a
+   * card): no inline tags, and nothing for a block that shows nothing.
+   */
+  asLaidOut?: boolean;
+  /**
+   * A Condition's or Loop's logic in plain words for its tab ("order total is
+   * at least 100"); null, or left out, shows it as written. The tooltip always
+   * has it as written.
+   */
+  words?: {
+    condition: (expression: string) => string | null;
+    list: (each: string) => string | null;
+  };
 };
 
 /**
@@ -249,15 +328,23 @@ function tagSpan(attrs: Record<string, string>): string {
   return `<span class="up-tag" data-tag="${escapeAttr(kw)}" data-state="${state}" title="${escapeAttr(title)}">${body}${note}</span>`;
 }
 
-function logicOpen(attrs: Record<string, string>): string {
+/** What a tab says after its keyword: words, or the expression as written. */
+function logicSaying(written: string, words: string | null | undefined): string {
+  if (!written) return "";
+  return words
+    ? `<span class="up-logic-words">${escapeText(words)}</span>`
+    : `<span class="up-logic-expr">${escapeText(written)}</span>`;
+}
+
+function logicOpen(attrs: Record<string, string>, o: AnnotateOptions): string {
   if (attrs.k === "loop") {
     const count = Number(attrs.n ?? 0);
-    const label = `For each ${attrs.a ?? "item"} in`;
+    const label = `For every ${attrs.a ?? "item"} in`;
     const note = `· ${count} ${count === 1 ? "item" : "items"}`;
     return (
       `<div class="up-logic" data-kind="loop" data-state="${count > 0 ? "taken" : "skipped"}" data-count="${count}">` +
       `<div class="up-logic-tab" title="${escapeAttr(`${label} ${attrs.e ?? ""} ${note}`)}">` +
-      `<span class="up-logic-kw">${escapeText(label)}</span> <span class="up-logic-expr">${escapeText(attrs.e ?? "")}</span> <span class="up-logic-note">${escapeText(note)}</span></div>` +
+      `<span class="up-logic-kw">${escapeText(label)}</span> ${logicSaying(attrs.e ?? "", o.words?.list(attrs.e ?? ""))} <span class="up-logic-note">${escapeText(note)}</span></div>` +
       `<div class="up-logic-body">`
     );
   }
@@ -272,7 +359,7 @@ function logicOpen(attrs: Record<string, string>): string {
   return (
     `<div class="up-logic" data-kind="condition" data-state="${shown ? "taken" : "skipped"}" data-branch="${branch}" data-branches="${branches}">` +
     `<div class="up-logic-tab" title="${escapeAttr(title)}">` +
-    `<span class="up-logic-kw">${escapeText(keyword)}</span>${cond ? ` <span class="up-logic-expr">${escapeText(cond)}</span>` : ""}${note ? ` <span class="up-logic-note">${escapeText(note)}</span>` : ""}</div>` +
+    `<span class="up-logic-kw">${escapeText(keyword)}</span>${cond ? ` ${logicSaying(cond, o.words?.condition(cond))}` : ""}${note ? ` <span class="up-logic-note">${escapeText(note)}</span>` : ""}</div>` +
     `<div class="up-logic-body">`
   );
 }
@@ -319,47 +406,16 @@ export function annotateHtml(html: string, options: AnnotateOptions = {}): strin
     }
     const ch = html[i]!;
     if (ch === "<") {
-      // A comment (MSO conditionals included): copied with its marks removed.
-      if (html.startsWith("<!--", i)) {
-        const end = html.indexOf("-->", i + 4);
-        const stop = end === -1 ? n : end + 3;
-        out += stripAnnotations(html.slice(i, stop));
-        i = stop;
-        continue;
-      }
-      const tagMatch = /^<(\/?)([A-Za-z][A-Za-z0-9:-]*)/.exec(html.slice(i, i + 64));
-      if (!tagMatch) {
+      const markup = markupAt(html, i);
+      if (!markup) {
         out += ch;
         i++;
         continue;
       }
-      // The tag runs to its `>` outside quotes.
-      let j = i + tagMatch[0].length;
-      let quote: string | null = null;
-      while (j < n) {
-        const c = html[j]!;
-        if (quote) {
-          if (c === quote) quote = null;
-        } else if (c === '"' || c === "'") quote = c;
-        else if (c === ">") break;
-        j++;
-      }
-      const stop = Math.min(n, j + 1);
-      const tagText = html.slice(i, stop);
-      out += stripAnnotations(tagText);
-      i = stop;
-      const closing = tagMatch[1] === "/";
-      const name = tagMatch[2]!.toLowerCase();
-      const selfClosing = tagText.endsWith("/>");
-      if (!closing && RAW_TEXT.has(name) && !selfClosing) {
-        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- `name` is a member of RAW_TEXT (a fixed set of tag names), checked on the line above.
-        const endTag = new RegExp(`</${name}`, "ig");
-        endTag.lastIndex = i;
-        const rawStop = endTag.exec(html)?.index ?? n;
-        out += stripAnnotations(html.slice(i, rawStop));
-        i = rawStop;
-        continue;
-      }
+      out += stripAnnotations(html.slice(i, markup.stop));
+      i = markup.stop;
+      if (!markup.tag) continue;
+      const { name, closing, selfClosing } = markup.tag;
       if (TABLE_PARTS.has(name) || TABLE_CELLS.has(name)) {
         if (closing) {
           const at = tables.lastIndexOf(name);
@@ -396,7 +452,7 @@ export function annotateHtml(html: string, options: AnnotateOptions = {}): strin
         i++;
         continue;
       }
-      if (drawable()) out += tagSpan(decodeAttrs(html.slice(i + 1, end.at)));
+      if (drawable() && !options.asLaidOut) out += tagSpan(decodeAttrs(html.slice(i + 1, end.at)));
       i = end.at + 1;
       continue;
     }
@@ -407,9 +463,11 @@ export function annotateHtml(html: string, options: AnnotateOptions = {}): strin
         i++;
         continue;
       }
-      const draw = drawable();
+      const attrs = decodeAttrs(html.slice(i + 1, end));
+      const empty = attrs.k === "loop" ? attrs.n === "0" : attrs.b === "-1";
+      const draw = drawable() && !(empty && options.asLaidOut);
       frames.push(draw);
-      if (draw) out += logicOpen(decodeAttrs(html.slice(i + 1, end)));
+      if (draw) out += logicOpen(attrs, options);
       i = end + 1;
       continue;
     }
@@ -486,11 +544,15 @@ export const PREVIEW_ANNOTATION_CSS = [
   `.up-logic[data-kind="condition"]>.up-logic-tab{--up-icon:${ICON_SPLIT}}`,
   `.up-logic[data-kind="loop"]>.up-logic-tab{--up-icon:${ICON_REPEAT}}`,
   `.up-logic-expr{font-family:${MONO};overflow:hidden;text-overflow:ellipsis}`,
+  `.up-logic-words{overflow:hidden;text-overflow:ellipsis}`,
   `.up-logic-note{opacity:.8}`,
   `.up-logic:hover>.up-logic-tab{opacity:1}`,
   // Nothing shows under a skipped one: it keeps just the room for its tab.
   `.up-logic[data-state="skipped"]{min-height:18px}`,
   `.up-logic[data-state="skipped"]>.up-logic-tab{background:color-mix(in oklab,${ACCENT} 50%,transparent)}`,
+  // On a phone's width there is no free corner: the tab lay over the line it
+  // names ("See all 5 items"), so there it takes a row of its own.
+  `@media (max-width:480px){.up-logic>.up-logic-tab{position:static;display:flex;width:fit-content;margin:0 8px 2px auto}}`,
 ].join("\n");
 
 /** The preview look added to a preview's HTML, for an in-app frame (never a send). */

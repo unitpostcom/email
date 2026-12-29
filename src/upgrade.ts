@@ -220,6 +220,14 @@ function isLogicTag(span: string): boolean {
   return bar !== -1 && bar < span.length - 2;
 }
 
+/** The tags in a text that only a template with logic runs: `{% … %}`, `{{ … | … }}`. */
+export function logicTags(text: string): string[] {
+  if (!text.includes("{")) return [];
+  return tagSpans(text)
+    .map((span) => span.text)
+    .filter(isLogicTag);
+}
+
 // Whether a document holds a Condition or Loop block, at any depth.
 export function hasLogicBlocks(doc: { blocks: unknown }): boolean {
   return hasLogicBlock(doc.blocks);

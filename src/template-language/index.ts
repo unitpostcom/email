@@ -36,6 +36,8 @@ export type { FilterSpec, FilterGroup, FilterArgSpec, ValueType } from "./filter
 export { TAGS, CONDITION_SYNTAX } from "./tags";
 export type { TagSpec } from "./tags";
 export { LIMITS } from "./limits";
+export { LOGIC_MISTAKES, findLogicMistakes } from "./mistakes";
+export type { FoundMistake, LogicMistake } from "./mistakes";
 export type { Limits } from "./limits";
 export { inferDataSchema } from "./data-schema";
 export type { DataSchema, DataPath, DataType, JsonSchema } from "./data-schema";
@@ -43,8 +45,11 @@ export { parseExpression, parseTemplate } from "./parser";
 export {
   templateLanguageGuide,
   LOOP_ITEM_SPACING,
+  LOOP_SEE_ALL,
   builtInValueLines,
   CUSTOM_FIELD_RULE,
+  FIELD_TYPE_RULE,
+  PRICE_TEXT_RULE,
 } from "./guide";
 export {
   CONDITION_OPERATORS,
@@ -53,16 +58,20 @@ export {
   conditionOperatorsFor,
   conditionRowsToExpression,
   expressionToConditionRows,
+  fieldsComparedWithNil,
   isConditionField,
   isConditionRowGroup,
 } from "./conditions";
 export type {
   ConditionOperatorSpec,
+  ConditionKindOf,
   ConditionRow,
   ConditionRowGroup,
   ConditionValueKind,
   TemplateConditionOperator,
 } from "./conditions";
+export { collectComparisons, comparisonText, fieldTypeProblems } from "./field-types";
+export type { Comparison, FieldType, FieldTypeProblem } from "./field-types";
 export type { GuideFormat } from "./guide";
 
 // The four ways a message can end up not sent, plus success

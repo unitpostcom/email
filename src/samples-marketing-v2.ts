@@ -58,7 +58,7 @@ const monthlyProductUpdate = (() => {
     category: "marketing" as const,
     subject: "What we shipped in {{month}}",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Max",
       month: "October",
       changelog_url: `${EX}/changelog`,
       ...COMPANY,
@@ -145,7 +145,7 @@ const monthlyProductUpdate = (() => {
         }),
         ...bands.signature(p, {
           line: "That's {{month}}. Reply and tell us what you'd like to see next; we read every one.",
-          name: "Mike and Dana",
+          name: "Max and Emma",
           role: "Co-founders, Northwind",
           image: stockAvatar("portraitMan"),
         }),
@@ -173,7 +173,7 @@ const productLaunchDark = (() => {
     category: "marketing" as const,
     subject: "Introducing {{feature_name}}",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Eve",
       feature_name: "Orbit 2.0",
       cta_url: `${EX}/orbit`,
       ...COMPANY,
@@ -248,7 +248,7 @@ const flashSale = (() => {
     category: "marketing" as const,
     subject: "{{discount}} off everything. 48 hours only.",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Mia",
       discount: "40%",
       promo_code: "FLASH40",
       shop_url: `${EX}/sale`,
@@ -335,7 +335,7 @@ const newCollection = (() => {
     category: "marketing" as const,
     subject: "The winter collection is here",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Leo",
       shop_url: `${EX}/collections/winter`,
       ...COMPANY,
       company_name: "Alder & Finch",
@@ -453,7 +453,7 @@ const backInStock = (() => {
     category: "marketing" as const,
     subject: "It's back: {{product_name}}",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Zoe",
       product_name: "Field watch, steel",
       price: "$240",
       stock_left: "14",
@@ -540,7 +540,7 @@ const onboardingTips = (() => {
     category: "marketing" as const,
     subject: "Three things to try this week in {{product_name}}",
     sampleValues: {
-      first_name: "Ada",
+      first_name: "Kai",
       product_name: "Northwind",
       app_url: `${EX}/app`,
       ...COMPANY,
@@ -604,7 +604,7 @@ const contentDigest = (() => {
     category: "marketing" as const,
     subject: "This week's reads: open rates, dark mode, and a pricing teardown",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Ivy",
       blog_url: `${EX}/blog`,
       ...COMPANY,
       company_name: "Fieldnotes",
@@ -718,7 +718,7 @@ const conferenceInvite = (() => {
     category: "marketing" as const,
     subject: "You're invited: {{event_name}}, {{event_date}}",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Jack",
       event_name: "Signal 2026",
       event_date: "4–5 March 2027",
       register_url: `${EX}/signal`,
@@ -763,13 +763,13 @@ const conferenceInvite = (() => {
         peopleColumns(p, [
           {
             image: stockAvatar("portraitWoman"),
-            name: "Lena Fischer",
+            name: "Nina Fischer",
             role: "Head of Growth, Harbor",
           },
-          { image: stockAvatar("portraitMan"), name: "Tomás Reyes", role: "Deliverability, Lumen" },
+          { image: stockAvatar("portraitMan"), name: "Leo Reyes", role: "Deliverability, Lumen" },
           {
             image: stockAvatar("portraitWoman2"),
-            name: "Priya Natarajan",
+            name: "Ivy Shah",
             role: "Founder, Fieldnotes",
           },
         ]),
@@ -813,7 +813,7 @@ const pricingUpdate = (() => {
     category: "marketing" as const,
     subject: "Simpler pricing, lower for most of you",
     sampleValues: {
-      first_name: "Ada",
+      first_name: "Nina",
       effective_date: "1 January 2027",
       pricing_url: `${EX}/pricing`,
       ...COMPANY,
@@ -898,7 +898,7 @@ const holidayGreeting = (() => {
     category: "marketing" as const,
     subject: "Thank you for a wonderful year",
     sampleValues: {
-      first_name: "Maya",
+      first_name: "Finn",
       promo_code: "THANKYOU",
       shop_url: `${EX}/shop`,
       ...COMPANY,
@@ -945,7 +945,7 @@ const holidayGreeting = (() => {
         }),
         ...bands.signoff(p, {
           help: "See you in the new year.",
-          signature: "Alder, Finch and the team",
+          signature: "The Alder & Finch team",
         }),
       ],
     }),
@@ -963,7 +963,7 @@ const appRelease = (() => {
     category: "marketing" as const,
     subject: "Orbit {{version}} is out: offline mode and widgets",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Luna",
       version: "4.2",
       ios_url: `${EX}/ios`,
       android_url: `${EX}/android`,
@@ -1043,8 +1043,8 @@ const birthdayReward = (() => {
     category: "marketing" as const,
     subject: "Happy birthday, {{first_name}}. A gift from us.",
     sampleValues: {
-      first_name: "Maya",
-      promo_code: "BDAY-MAYA",
+      first_name: "Noah",
+      promo_code: "BDAY-NOAH",
       expires_at: "30 November",
       shop_url: `${EX}/shop`,
       ...COMPANY,
@@ -1107,7 +1107,7 @@ const founderLetter = (() => {
     name: "Founder letter",
     category: "marketing" as const,
     subject: "A note on what we're building next",
-    sampleValues: { first_name: "Jules", ...COMPANY },
+    sampleValues: { first_name: "Max", ...COMPANY },
     design: sampleDocument({
       key: "letter",
       category: "marketing",
@@ -1192,7 +1192,7 @@ const newListings = (() => {
     category: "marketing" as const,
     subject: "6 new places in {{area}} this week",
     sampleValues: {
-      first_name: "Sofia",
+      first_name: "Eve",
       area: "Lisbon",
       search_url: `${EX}/search?area=lisbon`,
       ...COMPANY,
@@ -1287,7 +1287,7 @@ const nonprofitImpact = (() => {
     category: "marketing" as const,
     subject: "What your gift did this year",
     sampleValues: {
-      first_name: "Jules",
+      first_name: "Mia",
       donate_url: `${EX}/donate`,
       ...COMPANY,
       company_name: "Brightside",
@@ -1327,7 +1327,7 @@ const nonprofitImpact = (() => {
         }),
         ...bands.signoff(p, {
           help: "Every dollar you give is tracked to a plot. Reply and we'll send you the coordinates of yours.",
-          signature: "Anna, Brightside",
+          signature: "Emma, Brightside",
         }),
       ],
     }),

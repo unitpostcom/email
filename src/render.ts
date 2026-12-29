@@ -1,4 +1,4 @@
-import { poweredByHtml } from "./brand-mark";
+import { poweredByRow } from "./brand-mark";
 import type {
   Block,
   ButtonBlock,
@@ -22,7 +22,12 @@ import type {
   TextBlock,
   Theme,
 } from "./schema";
-import { EmailDocumentSchema, STYLE_TOKENS, isBuiltInContactField } from "./schema";
+import {
+  COMPONENT_DEFAULTS,
+  EmailDocumentSchema,
+  STYLE_TOKENS,
+  isBuiltInContactField,
+} from "./schema";
 import {
   cssValue,
   escapeHtml,
@@ -37,9 +42,11 @@ import { expandLogic, forEachBlockDeep, HTML_METER, isLogicBlock } from "./logic
 import { LIMITS } from "./template-language";
 import { sanitizeEmailHtml, safeUrl, safeImageUrl } from "./sanitize";
 import { compileClasses, rulesToCss, type CompiledClasses, type CssRule } from "./tw-compile";
+import { cleanFilledMarkup } from "./html-block-cache";
 import { resolveHtmlImageSrcs, resolveImageSrc } from "./library-image-url";
 import { renderSimpleHtml } from "./render-simple";
-import { LINKED_FALLBACK_FOOTER_ONLY } from "./render-flags";
+import { documentFontStacks, loadWebFonts, parseWebFontStack } from "./web-fonts";
+import { LINKED_FALLBACK_FOOTER_ONLY, WITH_OUR_FOOTER_TOO } from "./render-flags";
 import {
   matchMarkdownLine,
   parseBackgroundDecl,
@@ -48,14 +55,22 @@ import {
   trimEndChars,
   trimTrailingSeparator,
 } from "./linear-scans";
-import { editOutsideUrls } from "./markdown-urls";
+import { editOutsideUrls, EMPHASIS_TAGS, markUnderscores, readUnderscores } from "./markdown-urls";
 import { rowEmptyShare } from "./blocks";
 import { documentFill, usesTemplateLogic, type TemplateLogic } from "./fill";
-import { annotateHtml, declaredContactField, isBlankFill, type AnnotateOptions } from "./annotate";
+import {
+  annotateHtml,
+  declaredContactField,
+  dropMarkupMarks,
+  isBlankFill,
+  type AnnotateOptions,
+} from "./annotate";
 import { documentRequiredNames } from "./document-logic";
 import {
   CONDITIONAL_BG_RE,
   DARK_BG_CLASS,
+  DARK_BUTTON_CLASS,
+  DARK_BUTTON_LABEL_CLASS,
   DARK_HIDE_CLASS,
   DARK_LINK_CLASS,
   DARK_MUTED_CLASS,
@@ -68,12 +83,16 @@ import {
   LIGHT_ONLY_SCHEME,
   darkPalette,
 } from "./dark-mode";
-import { contrastRatio, parseColor } from "./color";
+import { contrastRatio, opaqueHex, parseColor, seeThrough } from "./color";
+import { fitMarketingFooter } from "./marketing-footer-branding";
+import { detectPageBackground } from "./html-import";
+import { htmlBlockSurfaces } from "./html-surface";
 import { darkModeIconTwin } from "./email-assets";
 import {
   addsUnitpostFooter,
   documentMentionsUnsubscribeToken,
   effectiveUnitpostFooter,
+  footerThatShows,
   normalizeDocumentHrefs,
   normalizeVariableHrefs,
   ownUnsubscribeLinkTracker,
@@ -144,6 +163,9 @@ export type RenderOptions = {
   // the caller can hand the same decision to the text part
   // (TextRenderOptions.unitpostFooter).
   onUnitpostFooter?: (added: boolean) => void;
+  // Handed the body as filled for this message, without our footer or mark: the
+  // campaign check asks whether it shows anything (shows-nothing.ts).
+  onBody?: (bodyHtml: string) => void;
   // Template language v2 (fill.ts): the message's session, from
   // createTemplateLogic(data). Pass one to render a v2 document strictly (a
   // template or data problem throws, and the session gathers missing data
@@ -243,12 +265,22 @@ type RenderCtx = {
   // its links swap like theme links. Without it a footer's explicit colours
   // keep their light values on the dark card.
   footerTones?: Record<string, string>;
+  // Set when a button takes the dark-mode button classes, so only an email
+  // that has one carries their rules. Shared by every copy of the context.
+  darkButton?: { used: boolean };
+  // What each Html block sits on (html-surface.ts), read only for one that
+  // brings its own text color.
+  htmlSurfaces?: () => ReadonlyMap<string, string>;
   // The px width available to the current container, tracked only so a
   // section's background image can size its Outlook VML shape. Unset = the
   // theme's content width. It never changes any other output.
   width?: number;
-  // ADR-0269 `auto`: shown every leaf the body renders for this recipient,
-  // so the footer decision reads which of our unsubscribe components showed
+  // Inside a section whose background image Outlook draws as a VML shape. A
+  // shape can't hold another one there, so a picture section in it shows its
+  // colour in Outlook instead.
+  insideVml?: boolean;
+  // ADR-0269 `auto`: handed every leaf the body renders for this recipient, so
+  // the footer decision knows whether the email's own unsubscribe link showed
   // (ownUnsubscribeLinkTracker). Unset for the footer and when the decision
   // doesn't depend on it.
   ownLink?: OwnUnsubscribeLinkTracker;
@@ -257,9 +289,10 @@ type RenderCtx = {
 // The tracker for one render, or undefined when the footer decision doesn't
 // read it: not marketing, a mode other than `auto`, or a document that never
 // mentions the token (nothing to find).
-function ownLinkTrackerFor(doc: EmailDocument): OwnUnsubscribeLinkTracker | undefined {
+function ownLinkTrackerFor(doc: EmailDocument, vars: Vars): OwnUnsubscribeLinkTracker | undefined {
   if (doc.category !== "marketing" || effectiveUnitpostFooter(doc) !== "auto") return undefined;
-  return documentMentionsUnsubscribeToken(doc) ? ownUnsubscribeLinkTracker(doc) : undefined;
+  if (!documentMentionsUnsubscribeToken(doc)) return undefined;
+  return ownUnsubscribeLinkTracker(doc, resolvedUnsubscribeUrl(vars));
 }
 
 // Text / links in the THEME's colours on the theme's body card get the dark
@@ -573,6 +606,16 @@ export function resolveBodyPadding(theme: {
   return theme.bodyPadding ? `${theme.bodyPadding}px` : undefined;
 }
 
+/** The bottom side of resolveBodyPadding, in px. */
+export function bodyPaddingBottom(theme: {
+  bodyPaddingSides?: Side;
+  bodyPadding?: number;
+}): number {
+  if (theme.bodyPaddingSides && hasAnySide(theme.bodyPaddingSides))
+    return theme.bodyPaddingSides.bottom ?? 0;
+  return theme.bodyPadding ?? 0;
+}
+
 function hasAnySide(s: Side): boolean {
   return s.top != null || s.right != null || s.bottom != null || s.left != null;
 }
@@ -608,15 +651,20 @@ function resolveBorder(border: BorderLike): {
 }
 
 function renderLeaf(block: LeafBlock, outer: RenderCtx): string {
-  outer.ownLink?.visit(block, outer.fill);
+  const html = renderLeafHtml(block, outer);
+  outer.ownLink?.visit(block, outer.fill, html);
+  return html;
+}
+
+function renderLeafHtml(block: LeafBlock, outer: RenderCtx): string {
   // A leaf with its own background (customCss, a bg- class, backgroundColor)
   // is its own surface, like a section: its copy and links keep their colours
   // in dark mode (verifier on #1056: a white Text block's default text was
   // recoloured near-white).
-  const ctx = surfaceCtx(
-    outer,
-    block as { backgroundColor?: string | null; className?: string; customCss?: string | null },
-  );
+  // A button's color is its fill, not what it sits on (swapsInDarkMode).
+  const own: { backgroundColor?: string | null; className?: string; customCss?: string | null } =
+    block.type === "button" ? { ...block, backgroundColor: undefined } : block;
+  const ctx = surfaceCtx(outer, own);
   switch (block.type) {
     case "text":
       return renderTextBlock(block, ctx);
@@ -643,13 +691,17 @@ function renderLeaf(block: LeafBlock, outer: RenderCtx): string {
   }
 }
 
-function renderTextBlock(block: TextBlock, ctx: RenderCtx): string {
+function renderTextBlock(block: TextBlock, outer: RenderCtx): string {
+  // A filled line is its own surface: dark mode leaves its colours alone.
+  const ctx = block.backgroundColor ? surfaceCtx(outer, block) : outer;
   const { style, classAttr, themeText } = composeStyle(
     ctx,
     block.className,
     {
       margin: resolveMargin(block),
       padding: resolvePadding(block),
+      "background-color": block.backgroundColor,
+      "border-radius": block.borderRadius ? `${block.borderRadius}px` : undefined,
       color: block.color,
       "font-size": `${block.fontSize}px`,
       "line-height": block.lineHeight ?? STYLE_TOKENS.bodyLineHeight,
@@ -707,7 +759,7 @@ function renderHeadingBlock(block: HeadingBlock, ctx: RenderCtx): string {
     undefined,
     {
       color: ctx.theme.textColor,
-      "font-family": ctx.theme.fontFamily,
+      "font-family": ctx.theme.headingFontFamily || ctx.theme.fontFamily,
       "font-weight": "700",
     },
   );
@@ -805,20 +857,39 @@ function renderButtonBlock(block: ButtonBlock, ctx: RenderCtx): string {
     "text-decoration": "none",
     "border-radius": `${block.borderRadius}px`,
   });
+  const swap = swapsInDarkMode(block, ctx);
+  if (swap && ctx.darkButton) ctx.darkButton.used = true;
+  const cellClass = swap ? ` class="${DARK_BUTTON_CLASS}"` : "";
+  const labelClass = swap ? ` class="${DARK_BUTTON_LABEL_CLASS}"` : "";
   const href = escapeHtml(safeUrl(ctx.fill.text(block.href)));
   const tableStyle = block.fullWidth ? "width:100%;" : "display:inline-table;";
   const tableWidth = block.fullWidth ? ` width="100%"` : "";
   return [
     `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}">`,
     `<table role="presentation"${tableWidth} border="0" cellpadding="0" cellspacing="0" style="${tableStyle}">`,
-    `<tr><td style="${cellStyle}" align="center">`,
-    `<a href="${href}" target="_blank" style="${linkStyle}">${ctx.fill.html(block.text)}</a>`,
+    `<tr><td${cellClass} style="${cellStyle}" align="center">`,
+    `<a href="${href}" target="_blank"${labelClass} style="${linkStyle}">${ctx.fill.html(block.text)}</a>`,
     `</td></tr></table>`,
     ctx.buttonLinkFallback && href && href !== "#"
       ? buttonLinkFallback(href, block.align, ctx)
       : "",
     `</div>`,
   ].join("");
+}
+
+// Our own default button, near-black with a white label, all but disappears on
+// the dark-mode card. It turns light there, as our ink icons do. Any other
+// color is the author's and stays, and so does a button that shows on its card.
+function swapsInDarkMode(block: ButtonBlock, ctx: RenderCtx): boolean {
+  const { backgroundColor, textColor } = COMPONENT_DEFAULTS.button;
+  return (
+    ctx.dark === true &&
+    !ctx.offSurface &&
+    !(block.border?.width ?? 0) &&
+    sameColor(block.backgroundColor, backgroundColor) &&
+    sameColor(block.textColor, textColor) &&
+    darkCardHidesInk(ctx.theme)
+  );
 }
 
 // The copy-the-link line under a button whose link is the email's only
@@ -843,7 +914,7 @@ function buttonLinkFallback(href: string, align: string | undefined, ctx: Render
 
 // An ink icon (#18181b stroke) can't be seen on the dark-mode card, and a
 // white one can: the card is dark enough to swap.
-function darkCardNeedsWhiteIcon(theme: Theme): boolean {
+function darkCardHidesInk(theme: Theme): boolean {
   const card = darkPalette(theme).bodyColor;
   const ink = contrastRatio("#18181b", card);
   const white = contrastRatio("#ffffff", card);
@@ -851,6 +922,10 @@ function darkCardNeedsWhiteIcon(theme: Theme): boolean {
 }
 
 function renderImageBlock(block: ImageBlock, ctx: RenderCtx): string {
+  // No picture chosen, or a tag that filled with nothing: `<img src="">` shows
+  // readers a broken picture.
+  const src = ctx.fill.text(block.src);
+  if (!src.trim()) return "";
   const { style: wrapStyle, classAttr } = composeStyle(
     ctx,
     block.className,
@@ -911,7 +986,7 @@ function renderImageBlock(block: ImageBlock, ctx: RenderCtx): string {
   // base before sanitizing. Absolute URLs, `{{variables}}`, and external CDNs
   // pass through unchanged. Variable interpolation runs first so a `{{var}}`
   // that expands to a relative path is still resolved.
-  const resolvedSrc = resolveImageSrc(ctx.fill.text(block.src), ctx.assetBaseUrl);
+  const resolvedSrc = resolveImageSrc(src, ctx.assetBaseUrl);
   const imgTag = (src: string) =>
     `<img src="${escapeHtml(safeImageUrl(src))}" alt="${ctx.fill.html(block.alt)}"${widthAttr}${heightAttr} style="${imgStyle}" />`;
   let frame = `<span style="${frameStyle}">${imgTag(resolvedSrc)}</span>`;
@@ -923,7 +998,7 @@ function renderImageBlock(block: ImageBlock, ctx: RenderCtx): string {
   // Only when the dark card really is dark: theme.darkColors.bodyColor may
   // be light, and a white icon would vanish on it (verifier on #1090).
   const twin =
-    ctx.dark && !ctx.offSurface && !block.backgroundColor && darkCardNeedsWhiteIcon(ctx.theme)
+    ctx.dark && !ctx.offSurface && !block.backgroundColor && darkCardHidesInk(ctx.theme)
       ? darkModeIconTwin(resolvedSrc)
       : null;
   if (twin) {
@@ -1055,12 +1130,20 @@ function renderHtmlBlock(block: HtmlBlock, ctx: RenderCtx): string {
   // Library images resolve against the asset host, as an Image block's do.
   // A `{{variable}}` href written as entities, percent-encoded, in triple
   // braces or padded with whitespace fills like the plain one (ADR-0269).
-  const filled = ctx.fill.markup(normalizeVariableHrefs(block.html));
+  const source = normalizeVariableHrefs(block.html);
+  const bodyTextOn = () => ctx.htmlSurfaces?.().get(block.id) ?? null;
   // A check reads only what the tags reported (Fill.checkOnly): the filled
   // source stands in for the block, so the output limits still count it.
+  // Otherwise the cleaning is shared by the recipients of one email
+  // (html-block-cache.ts), except with a preview's marks.
   const markup = ctx.fill.checkOnly
-    ? filled
-    : resolveHtmlImageSrcs(sanitizeEmailHtml(filled).html, ctx.assetBaseUrl);
+    ? ctx.fill.markup(source)
+    : resolveHtmlImageSrcs(
+        ctx.fill.markupPrinted
+          ? cleanFilledMarkup(ctx.fill.markupPrinted(source), bodyTextOn, dropMarkupMarks)
+          : sanitizeEmailHtml(dropMarkupMarks(ctx.fill.markup(source)), { bodyTextOn }).html,
+        ctx.assetBaseUrl,
+      );
   const inner = SETS_WORD_BREAK.test(block.customCss ?? "")
     ? markup
     : `${HTML_BLOCK_WORD_BREAK_OPEN}${markup}</div>`;
@@ -1111,11 +1194,14 @@ function renderMarkdownBlock(block: MarkdownBlock, ctx: RenderCtx): string {
   );
   // Interpolate variables BEFORE markdown compilation so values participate in
   // formatting; the compiler escapes all literal text internally.
-  const html = compileMarkdown(
-    ctx.fill.text(block.markdown),
-    ctx.theme,
-    darkLinkClass(ctx),
-    onBackground(ctx, themeText),
+  const html = readUnderscores(
+    compileMarkdown(
+      ctx.fill.text(markUnderscores(block.markdown)),
+      ctx.theme,
+      darkLinkClass(ctx),
+      onBackground(ctx, themeText),
+    ),
+    EMPHASIS_TAGS,
   );
   return `<div${idAttr(block.id, ctx)}${classAttr} style="${wrapStyle}">${html}</div>`;
 }
@@ -1174,6 +1260,9 @@ function compileMarkdown(
 ): string {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
+  const headingFont = theme.headingFontFamily
+    ? `font-family:${cssValue(theme.headingFontFamily)};`
+    : "";
   let listType: "ul" | "ol" | null = null;
   let paragraph: string[] = [];
 
@@ -1212,7 +1301,7 @@ function compileMarkdown(
       const level = heading[1].length;
       const size = level === 1 ? 24 : level === 2 ? 20 : 16;
       out.push(
-        `<h${level} style="margin:0 0 12px 0;font-size:${size}px;line-height:1.3;">${compileInline(escapeHtml(heading[2]), theme, linkClass, onBackgroundColor)}</h${level}>`,
+        `<h${level} style="margin:0 0 12px 0;font-size:${size}px;line-height:1.3;${headingFont}">${compileInline(escapeHtml(heading[2]), theme, linkClass, onBackgroundColor)}</h${level}>`,
       );
       continue;
     }
@@ -1342,7 +1431,10 @@ function renderImageSection(block: SectionBlock, ctx: RenderCtx, url: string): s
     block.customCss,
   );
   const width = Math.round(ctx.width ?? ctx.theme.contentWidth);
-  const childCtx = narrowed(surfaceCtx(ctx, block), horizontalPadding(block));
+  const childCtx = narrowed(
+    { ...surfaceCtx(ctx, block), insideVml: true },
+    horizontalPadding(block),
+  );
   const inner = block.children.map((c) => renderSectionChild(c, childCtx)).join("\n");
   const padStyle = inlineStyle({ padding: resolvePadding(block) });
   const fill =
@@ -1356,11 +1448,13 @@ function renderImageSection(block: SectionBlock, ctx: RenderCtx, url: string): s
   return [
     `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">`,
     `<tr><td${idAttr(block.id, ctx)}${classAttr} background="${escapeHtml(url)}"${bgcolorAttr} style="${cellStyle}">`,
-    `<!--[if gte mso 9]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:${width}px;"><v:fill ${fill} src="${escapeHtml(url)}" color="${escapeHtml(color)}" /><v:textbox style="mso-fit-shape-to-text:true" inset="0,0,0,0"><![endif]-->`,
+    ctx.insideVml
+      ? ""
+      : `<!--[if gte mso 9]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:${width}px;"><v:fill ${fill} src="${escapeHtml(url)}" color="${escapeHtml(color)}" /><v:textbox style="mso-fit-shape-to-text:true" inset="0,0,0,0"><![endif]-->`,
     `<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0"><tr><td style="${padStyle}">`,
     inner,
     `</td></tr></table>`,
-    `<!--[if gte mso 9]></v:textbox></v:rect><![endif]-->`,
+    ctx.insideVml ? "" : `<!--[if gte mso 9]></v:textbox></v:rect><![endif]-->`,
     `</td></tr></table>`,
   ].join("");
 }
@@ -1460,7 +1554,7 @@ function renderColumn(block: ColumnBlock, ctx: RenderCtx): string {
     {
       "background-color": block.backgroundColor ?? undefined,
       padding: resolvePadding(block),
-      "vertical-align": "top",
+      "vertical-align": block.verticalAlign ?? "top",
       ...resolveBorder(block.border),
       // Columns keep whole words (see the body cell in renderToHtml). Side by
       // side, a lower min-content lets the table squeeze a narrow column below
@@ -1477,7 +1571,7 @@ function renderColumn(block: ColumnBlock, ctx: RenderCtx): string {
       : renderLeaf(c as LeafBlock, leafCtx);
   const inner = block.children.map(renderColumnChild).join("\n");
   // Empty columns still render their <td> so the row keeps its shape.
-  return `<td${classAttr} width="${block.width}%" valign="top"${idAttr(block.id, ctx)} style="${cellStyle}">${inner || "&nbsp;"}</td>`;
+  return `<td${classAttr} width="${block.width}%" valign="${block.verticalAlign ?? "top"}"${idAttr(block.id, ctx)} style="${cellStyle}">${inner || "&nbsp;"}</td>`;
 }
 
 function renderRow(block: RowBlock, ctx: RenderCtx): string {
@@ -1617,8 +1711,8 @@ function previewSpan(previewText: string, fill: Fill): string {
 // unsubscribe mechanism (CAN-SPAM/GDPR); transactional does not. Whether OUR
 // footer is added is decided per recipient on the rendered body
 // (addsUnitpostFooter, ADR-0269): the email's own link to {{unsubscribe_url}}
-// replaces it, unless the template says "always". The "Sent with Unitpost"
-// mark is separate and never depends on it.
+// replaces it. The "Sent with Unitpost" mark is separate and never depends on
+// it.
 function needsUnsubscribeFooter(doc: EmailDocument): boolean {
   return doc.category === "marketing";
 }
@@ -1687,17 +1781,6 @@ export function fragmentHasUnsubscribeLink(fragment: ComponentFragment): boolean
   return found;
 }
 
-// Same colour, written any way (#fff, #FFFFFF, rgb(255,255,255)).
-// An rgba() colour whose alpha is below 1. parseColor reads only the RGB
-// channels, so rgba(255,255,255,0) would otherwise pass for white.
-const SEE_THROUGH_RGBA = /^rgba?\([^,]+,[^,]+,[^,]+,\s*([\d.]+)(%?)\s*\)$/i;
-function seeThrough(c: string): boolean {
-  const m = SEE_THROUGH_RGBA.exec(c.trim());
-  if (!m) return false;
-  const alpha = Number(m[1]) / (m[2] ? 100 : 1);
-  return !(alpha >= 1);
-}
-
 /** The same opaque colour, however it is written (#fff, #ffffff, white, rgb()). */
 function sameColor(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b || seeThrough(a) || seeThrough(b)) return false;
@@ -1742,7 +1825,9 @@ export function renderToHtml(
   variables: Vars = {},
   options: RenderOptions = {},
 ): string {
-  const html = renderDocumentHtml(rawDoc, variables, options);
+  const html = loadWebFonts(renderDocumentHtml(rawDoc, variables, options), () =>
+    documentFontStacks(rawDoc),
+  );
   // A preview without a session of its own: its marks are drawn here. With
   // a session, its maker draws them after its own checks (dynamic.ts).
   if (!options.annotate || options.logic) return html;
@@ -1769,7 +1854,7 @@ function renderDocumentHtml(
   if (doc.compositionMode === "simple") {
     const fv = { ...variables, ...(options.footerVars ?? {}) };
     const unsub = fv.unsubscribe_url;
-    const ownLink = ownLinkTrackerFor(doc);
+    const ownLink = ownLinkTrackerFor(doc, variables);
     return renderSimpleHtml(doc, {
       variables,
       fill,
@@ -1781,15 +1866,17 @@ function renderDocumentHtml(
           }
         : null,
       // The one-line footer is what the email's own link replaces (ADR-0269).
-      onLeaf: ownLink ? (block, f) => ownLink.visit(block, f) : undefined,
+      onBody: options.onBody,
+      onLeaf: ownLink ? (block, f, html) => ownLink.visit(block, f, html) : undefined,
       keepFooter: (bodyHtml) => {
         // `own` reads the body: its links hold the body's own value.
-        const added = addsUnitpostFooter(
-          doc,
-          ownLink?.shown ?? false,
-          bodyHtml,
-          resolvedUnsubscribeUrl(variables),
-        );
+        const added =
+          addsUnitpostFooter(
+            doc,
+            ownLink?.shown ?? false,
+            bodyHtml,
+            resolvedUnsubscribeUrl(variables),
+          ) || withOurFooterToo(doc, options);
         options.onUnitpostFooter?.(added);
         return added;
       },
@@ -1800,6 +1887,7 @@ function renderDocumentHtml(
     });
   }
   const theme = doc.theme;
+  let htmlSurfaces: ReadonlyMap<string, string> | undefined;
   const ctx: RenderCtx = {
     theme,
     classCache: new WeakMap(),
@@ -1815,7 +1903,9 @@ function renderDocumentHtml(
     // Dark mode ships with a send, never in the editor canvas (its preview
     // frame would follow the author's OS theme mid-edit).
     dark: !options.editor && darkModeEnabled(theme),
-    ownLink: ownLinkTrackerFor(doc),
+    darkButton: { used: false },
+    htmlSurfaces: () => (htmlSurfaces ??= htmlBlockSurfaces(doc)),
+    ownLink: ownLinkTrackerFor(doc, variables),
     // The card's inner width (for VML sizing only).
     width:
       theme.contentWidth -
@@ -1824,6 +1914,7 @@ function renderDocumentHtml(
         : 2 * (theme.bodyPadding ?? 0)),
   };
   const body = doc.blocks.map((b) => renderBlock(b, ctx)).join("\n");
+  options.onBody?.(body);
 
   const outerStyle = inlineStyle({
     margin: "0",
@@ -1922,31 +2013,36 @@ function renderDocumentHtml(
   // link take the dark classes. A band the workspace gave its own, different
   // colour keeps it in both themes, like any block with its own background.
   // Light-only emails (no dark CSS) render their footer exactly as before.
-  const footerOnCard = ctx.dark ? footerBandOnCard(options.marketingFooter, theme) : null;
+  //
+  // Before that, a footer whose color the workspace never chose takes this
+  // card's own (fitMarketingFooter).
+  const ourFooter =
+    options.marketingFooter && fitMarketingFooter(options.marketingFooter, theme.bodyColor);
+  const footerOnCard = ctx.dark ? footerBandOnCard(ourFooter, theme) : null;
   if (footerOnCard) footerCtx.footerTones = footerOnCard.tones;
-  const footerBlocks = footerOnCard?.blocks ?? options.marketingFooter?.blocks;
+  const footerBlocks = footerOnCard?.blocks ?? ourFooter?.blocks;
   // The email's own link to this recipient's {{unsubscribe_url}}, in the body
   // as rendered for them, replaces our footer (ADR-0269).
   // `own` reads the body, whose links hold the body's own value: a preview
   // without one still shows the unfilled token (E-07 on a send).
-  const addFooter = addsUnitpostFooter(
-    doc,
-    ctx.ownLink?.shown ?? false,
-    body,
-    resolvedUnsubscribeUrl(ctx.vars),
-  );
+  const addFooter =
+    addsUnitpostFooter(doc, ctx.ownLink?.shown ?? false, body, resolvedUnsubscribeUrl(ctx.vars)) ||
+    withOurFooterToo(doc, options);
   options.onUnitpostFooter?.(addFooter);
   const footerOnly = (options as Record<symbol, unknown>)[FOOTER_ONLY] === true;
   // The library's React render() asks for the built-in fallback only with a
   // recipient's real unsubscribe link (LINKED_FALLBACK_FOOTER_ONLY, F7-3).
   const linkedOnly = (options as Record<symbol, unknown>)[LINKED_FALLBACK_FOOTER_ONLY] === true;
-  const footer = addFooter
-    ? footerBlocks && footerBlocks.length > 0
-      ? footerBlocks.map((b) => renderBlock(b, footerCtx)).join("\n")
-      : !linkedOnly || resolvedUnsubscribeUrl(ctx.vars, options.footerVars)
-        ? defaultFooterHtml(theme, footerCtx.vars)
-        : ""
-    : "";
+  // A check throws the page away (Fill.checkOnly), and the footer has no tag
+  // that can fail: nobody needs it drawn.
+  const footer =
+    addFooter && !fill.checkOnly
+      ? footerBlocks && footerBlocks.length > 0
+        ? footerBlocks.map((b) => renderBlock(b, footerCtx)).join("\n")
+        : !linkedOnly || resolvedUnsubscribeUrl(ctx.vars, options.footerVars)
+          ? defaultFooterHtml(theme, footerCtx.vars)
+          : ""
+      : "";
 
   if (footerOnly) return footer;
 
@@ -1955,7 +2051,20 @@ function renderDocumentHtml(
   // plan entitlement + stored preference) asked for it. On marketing emails it sits
   // just below the compliance footer; on transactional it's the only appended
   // band, so it reads as a clean, bare pill under the body.
-  const poweredBy = (options.showPoweredBy ?? false) ? poweredByHtml(theme) : "";
+  // It takes no class, so it can't have Outlook's fallback for a web font
+  // (web-fonts.ts): it is set in the fallback everywhere.
+  const markFont = parseWebFontStack(theme.fontFamily)?.fallback ?? theme.fontFamily;
+  const poweredBy =
+    (options.showPoweredBy ?? false)
+      ? poweredByRow({ fontFamily: markFont, contentWidth: theme.contentWidth })
+      : "";
+  const footerRow = footer
+    ? footerThatShows(
+        `<tr><td style="padding:0;word-break:break-word;">${footer}</td></tr>`,
+        body,
+        resolvedUnsubscribeUrl(footerCtx.vars),
+      )
+    : "";
 
   // Mobile stacking for columns: only applied where supported (ignored by
   // Outlook, which keeps the table layout — acceptable degradation). In editor
@@ -1998,7 +2107,10 @@ function renderDocumentHtml(
     // A theme that did not opt in pins the light scheme in CSS too, for the
     // clients that read the property rather than the meta tags.
     ctx.dark
-      ? darkModeCss(theme, { muted: Boolean(footer && footerOnCard?.muted) })
+      ? darkModeCss(theme, {
+          muted: Boolean(footer && footerOnCard?.muted),
+          button: ctx.darkButton?.used,
+        })
       : lightOnlyDeclaration(theme)
         ? LIGHT_ONLY_CSS
         : ``,
@@ -2094,7 +2206,7 @@ function renderDocumentHtml(
     `<tr><td style="${bodyTdStyle}">`,
     body,
     `</td></tr>`,
-    footer ? `<tr><td style="padding:0;word-break:break-word;">${footer}</td></tr>` : "",
+    footerRow,
     `</table>`,
     // "Sent with Unitpost": a sibling row on the outer backdrop, centered under
     // the body card. Constrained to the same content width so it aligns with the
@@ -2104,16 +2216,8 @@ function renderDocumentHtml(
     // max-width alone can't shrink a fixed-width table during intrinsic table
     // sizing, so without the class this row pins the whole email at contentWidth
     // and forces a horizontal scroll on phones.
-    poweredBy
-      ? [
-          // No class hook (see poweredByHtml): fluid via width:100% + max-width.
-          `<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="width:100% !important;max-width:${theme.contentWidth}px !important;margin:0 auto !important;display:table !important;visibility:visible !important;opacity:1 !important;">`,
-          `<tr><td>`,
-          poweredBy,
-          `</td></tr>`,
-          `</table>`,
-        ].join("")
-      : "",
+    // No class hook (see poweredByHtml): fluid via width:100% + max-width.
+    poweredBy,
     ...(msoClose ? [msoClose] : []),
     `</td></tr>`,
     `</table>`,
@@ -2270,7 +2374,8 @@ export function resolveVariables(
 // A flattened, send-ready view of a recipient's contact data. Keys are the
 // `contactField` names a variable can reference (built-ins + custom props +
 // reserved system tokens like `unsubscribe_url`).
-export type ContactData = Record<string, string | number | null | undefined>;
+// A Yes/No field is a boolean, so `{% if vip %}` is false for a No.
+export type ContactData = Record<string, string | number | boolean | null | undefined>;
 
 export function resolveVariablesWithContact(
   doc: EmailDocument,
@@ -2360,24 +2465,50 @@ const FOOTER_ONLY_DOC: EmailDocument = EmailDocumentSchema.parse({
   unitpostFooter: "always",
 });
 
+/** WITH_OUR_FOOTER_TOO asked for it, and the email could have had it. */
+function withOurFooterToo(doc: EmailDocument, options: RenderOptions): boolean {
+  return (
+    (options as Record<symbol, unknown>)[WITH_OUR_FOOTER_TOO] === true &&
+    doc.category === "marketing" &&
+    doc.unitpostFooter !== "own"
+  );
+}
+
 export type UnitpostFooterOptions = {
   marketingFooter?: ComponentFragment;
   footerVars?: Record<string, string>;
 };
 
-/** The Unitpost footer as an HTML table, on its own. */
-export function unitpostFooterHtml(options: UnitpostFooterOptions): string {
-  const footer = renderToHtml(FOOTER_ONLY_DOC, {}, {
+/** The Unitpost footer as an HTML table, on its own, on an email with this background. */
+export function unitpostFooterHtml(
+  options: UnitpostFooterOptions,
+  emailBackground?: string | null,
+): string {
+  // It goes into a style attribute, and callers outside this repo pass their own.
+  const bodyColor = opaqueHex(emailBackground) ?? "#ffffff";
+  const doc = {
+    ...FOOTER_ONLY_DOC,
+    theme: { ...FOOTER_ONLY_DOC.theme, backgroundColor: bodyColor, bodyColor },
+  };
+  const footer = renderToHtml(doc, {}, {
     marketingFooter: options.marketingFooter,
     footerVars: options.footerVars,
     [FOOTER_ONLY]: true,
   } as RenderOptions);
-  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff"><tr><td style="padding:0;word-break:break-word">${footer}</td></tr></table>`;
+  return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto;background-color:${bodyColor}"><tr><td style="padding:0;word-break:break-word">${footer}</td></tr></table>`;
 }
 
-/** Raw HTML with the Unitpost footer added just before `</body>` (or at the end). */
+/**
+ * Raw HTML with the Unitpost footer added just before `</body>` (or at the
+ * end), on the email's own background as in a template: a white box under a
+ * dark email looked like a mistake (WYSIWYG review 2026-12-23).
+ */
 export function appendUnitpostFooter(html: string, options: UnitpostFooterOptions): string {
-  const row = unitpostFooterHtml(options);
+  const row = footerThatShows(
+    unitpostFooterHtml(options, detectPageBackground(html)),
+    html,
+    options.footerVars?.unsubscribe_url,
+  );
   const i = html.search(/<\/body\s*>/i);
   return i >= 0 ? `${html.slice(0, i)}${row}${html.slice(i)}` : `${html}${row}`;
 }

@@ -39,6 +39,10 @@ export type DocumentMessage = {
   fromName?: string;
   html?: string;
   text?: string;
+  // The HTML's size, as the 1 MB limit counts it. A tags-only check
+  // (`logic.checkOnly`) counts HTML it didn't clean and no footer, so there
+  // it is an estimate.
+  htmlBytes?: number;
   missing: MissingPath[];
   warnings: string[];
   error?: TemplateErrorJSON;
@@ -146,6 +150,7 @@ export function renderDocumentMessage(input: DocumentMessageInput): DocumentMess
       subject,
       fromName,
       ...body,
+      htmlBytes: bytes,
       missing: logic.session.missing,
       warnings: logic.session.warnings,
     };
@@ -166,5 +171,10 @@ export function documentAsWritten<T extends { language?: "v1" | "v2" | null }>(d
   return rest as T;
 }
 
-export { checkDocumentLogic, documentReadsVariable, documentRequiredNames } from "./document-logic";
+export {
+  checkDocumentLogic,
+  LOOP_NAMED_UNSUBSCRIBE_URL,
+  documentReadsVariable,
+  documentRequiredNames,
+} from "./document-logic";
 export type { DocumentLogicCheck, DocumentProblem } from "./document-logic";

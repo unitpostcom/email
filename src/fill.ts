@@ -14,6 +14,7 @@
 // The marketing footer and the "Sent with Unitpost" mark always use legacy:
 // their tokens are ours, resolved from footer variables, never customer data.
 
+import type { FilledMarkup } from "./html-block-cache";
 import { logicBlockMarks, markTag, markVariable } from "./annotate";
 import { escapeHtml, interpolate, legacyFill, type Fill, type LoopSpec } from "./util";
 import {
@@ -21,7 +22,6 @@ import {
   compileTemplate,
   decodeTagEntities,
   hasTemplateSyntax,
-  LIMITS,
   RenderSession,
   SkipSignal,
   TemplateError,
@@ -72,6 +72,16 @@ export function createTemplateLogic(
       throw err;
     }
   };
+  const markupPrinted = (s: string): FilledMarkup =>
+    guard<FilledMarkup>(
+      () => {
+        const source = decodeTagEntities(s);
+        if (!hasTemplateSyntax(source)) return { html: source, printed: [] };
+        const printed: [number, number][] = [];
+        return { html: session.render(compileTemplate(source), "html", { printed }), printed };
+      },
+      () => ({ html: s, printed: [] }),
+    );
   const fill: Fill = {
     text: (s) =>
       guard(
@@ -92,20 +102,16 @@ export function createTemplateLogic(
         () => run(decodeTagEntities(s), "html", false, true),
         () => s,
       ),
+    ...(annotate ? {} : { markupPrinted }),
     loop: <T>(spec: LoopSpec, render: () => T): T[] =>
       guard(
         () => {
           const out: T[] = [];
-          // A Loop block without `max` shows LIMITS.defaultRepeatItems, as
-          // the {% for … limit: 20 %} it prints as in Code and Simple does.
-          session.repeat(
-            compileExpression(spec.each),
-            spec.as || "item",
-            spec.max ?? LIMITS.defaultRepeatItems,
-            () => {
-              out.push(render());
-            },
-          );
+          // Without `max` it shows LIMITS.defaultRepeatItems, as the
+          // {% for … limit: 20 %} it prints as in Code and Simple does.
+          session.repeat(compileExpression(spec.each), spec.as || "item", spec.max, () => {
+            out.push(render());
+          });
           return out;
         },
         () => [render()],

@@ -630,22 +630,23 @@ test("checkDocumentLogic: problems point at the block and field", () => {
   assert.ok(where.includes("f:as"), where.join());
 });
 
-test("checkDocumentLogic: a tag split across formatting gets a message that says so", () => {
+test("checkDocumentLogic: a loop split across formatting gets a message that says so", () => {
+  // An {% if %} may split (styled-tags.test.ts); a loop's items can't.
   const d = doc([
     {
       type: "text",
       id: "t",
-      text: "{% if vip %}Hello VIP{% endif %}",
+      text: "{% for t in tags %}Tag {{ t }}{% endfor %}",
       content: [
-        { text: "{% if vip %}Hello " },
-        { text: "VIP", marks: { bold: true } },
-        { text: "{% endif %}" },
+        { text: "{% for t in tags %}Tag " },
+        { text: "{{ t }}", marks: { bold: true } },
+        { text: "{% endfor %}" },
       ],
     },
   ]);
   const check = checkDocumentLogic(d);
   assert.equal(check.problems.length, 1);
-  assert.match(check.problems[0].error.message, /same formatting/);
+  assert.match(check.problems[0].error.message, /in one formatting, or use a Loop block/);
 });
 
 test("v2: the preview text and subject go through the same session", () => {

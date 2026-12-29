@@ -157,7 +157,7 @@ export function WelcomeEmail(${props}) {
 }
 
 // The props the preview server renders this email with.
-WelcomeEmail.PreviewProps = { name: "Ada" };
+WelcomeEmail.PreviewProps = { name: "Eve" };
 `;
 }
 

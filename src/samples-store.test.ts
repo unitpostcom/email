@@ -188,7 +188,7 @@ test("review request: stars with a review link, a reply ask without one", () => 
   const t = getStoreSampleTemplate("review-request-store")!;
   const sample = t.design.sampleData as Data;
   const out = sent(t.key, sample);
-  assert.equal(out.subject, "How was your order, Maya?");
+  assert.equal(out.subject, "How was your order, Zoe?");
   has(out.text, "How was your order?", "Tap a star");
   has(out.html, `href="${String(sample.review_url)}/5"`);
 

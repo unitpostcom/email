@@ -191,12 +191,19 @@ const PUMPS: Record<string, string> = {
   "unclosed <!--": '<meta name="color-scheme" content="dark">-' + " <!--".repeat(N / 5) + "x",
   "unclosed /* in a style block": "<style>" + "/* ".repeat(N / 3) + "</style>",
   "< after the last >": "<style>a{}</style><p>hi</p>" + "<".repeat(N),
+  "unclosed <body": "<body ".repeat(N / 6),
+  "a <body> with thousands of attributes": `<body ${"a ".repeat(N / 2)}style="color:red">x</body>`,
+  "a <body> style of semicolons and brackets": `<body style="${"color:red;(".repeat(N / 11)}">x</body>`,
+  "a <body> after thousands of styles":
+    "<style>a{}</style> ".repeat(N / 19) + '<body style="color:red">x',
 };
 
 test("the sanitizer stays linear on long runs of unclosed openers", () => {
   for (const [name, input] of Object.entries(PUMPS)) {
     for (const keepColorScheme of [false, true]) {
-      const ms = cpuMs(() => sanitizeEmailHtml(input, { keepColorScheme }));
+      const ms = cpuMs(() =>
+        sanitizeEmailHtml(input, { keepColorScheme, keepBody: keepColorScheme }),
+      );
       assert.ok(ms < 1000, `${name} (keepColorScheme=${keepColorScheme}): ${ms.toFixed(0)} ms`);
     }
     const ms = cpuMs(() => hasForbiddenHtml(input));

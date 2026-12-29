@@ -1,5 +1,5 @@
 import { POWERED_BY_SENTINEL, POWERED_BY_TEXT } from "./brand-mark";
-import sanitizeHtml from "sanitize-html";
+import type sanitizeHtml from "sanitize-html";
 import {
   EmailDocumentSchema,
   normalizeMarketingFooterFragment,
@@ -7,13 +7,19 @@ import {
   type ComponentFragment,
   type EmailDocument,
   type ImageBlock,
-  type InlineRun,
   type LeafBlock,
   type SectionChild,
   type ColumnChild,
 } from "./schema";
 import { replaceListMarkers, replaceMarkdownLinks } from "./linear-scans";
-import { editOutsideUrls } from "./markdown-urls";
+import {
+  editOutsideUrls,
+  markUnderscores,
+  NO_EMPHASIS_TAGS,
+  readUnderscores,
+} from "./markdown-urls";
+import { filledMarkupText } from "./html-block-cache";
+import { sanitizeNested } from "./nesting";
 import { safeUrl, sanitizeEmailHtml } from "./sanitize";
 import { interpolate, legacyFill, type Fill } from "./util";
 import { appendUnitpostFooter, renderToHtml } from "./render";
@@ -24,13 +30,16 @@ import {
   unsubscribeTokenPattern,
   normalizeDocumentHrefs,
   type UnitpostFooterMode,
+  normalizeRawMarketingHrefs,
   normalizeVariableHrefs,
   resolvedUnsubscribeUrl,
   textHasPostalAddress,
 } from "./unsubscribe-link";
+import { textWithOurUnsubscribeTag } from "./unsubscribe-tags";
 import { documentFill, type TemplateLogic } from "./fill";
 import { stripAnnotations } from "./annotate";
 import { expandLogic, isLogicBlock, TEXT_METER } from "./logic-blocks";
+import type { GatedRun } from "./styled-tags";
 
 type Vars = Record<string, string>;
 
@@ -102,6 +111,38 @@ function cleanLines(value: string): string {
     .trim();
 }
 
+// Where a block element opened, until the tags around it are gone.
+const BLOCK_START = "\u0001";
+
+/**
+ * A line break before a block that follows words on the same line. None after
+ * a list bullet ("• <p>One</p>" stays one line) or a table cell's tab.
+ */
+function breakBeforeBlocks(value: string): string {
+  if (!value.includes(BLOCK_START)) return value;
+  return value
+    .split("\n")
+    .map((line) => {
+      // What the output line holds so far, and whether it ends at a cell's
+      // tab. Kept as the line grows: reading all of it again at each block
+      // took seconds for 512 KB of table cells and blocks.
+      let holds: "nothing" | "bullet" | "words" = "nothing";
+      let tab = false;
+      return line
+        .split(BLOCK_START)
+        .map((part) => {
+          const own = part.trim();
+          const breaks = own !== "" && holds === "words" && !tab;
+          if (own !== "")
+            holds = own === "•" && (breaks || holds === "nothing") ? "bullet" : "words";
+          tab = /\t *$/.test(part) || (!breaks && tab && /^ *$/.test(part));
+          return breaks ? `\n${part}` : part;
+        })
+        .join("");
+    })
+    .join("\n");
+}
+
 // Inline-CSS patterns that hide an element from the rendered email. Anything
 // matching is invisible in the HTML variant, so it must not surface in the text
 // variant either (the classic leak is the hidden inbox "preheader" span, which
@@ -132,7 +173,7 @@ function isHiddenFrame(frame: sanitizeHtml.IFrame): boolean {
 const NON_VISIBLE_TAGS = new Set(["head", "title", "style", "script", "noscript", "template"]);
 
 function stripInvisible(html: string): string {
-  return sanitizeHtml(html, {
+  return sanitizeNested(html, {
     allowedTags: false,
     allowedAttributes: false,
     allowVulnerableTags: true,
@@ -159,7 +200,7 @@ export function htmlToPlainText(input: string): string {
     /<a\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a>/gi,
     (_match, _quote: string, rawHref: string, rawLabel: string) => {
       const label = decodeEntities(
-        sanitizeHtml(rawLabel, { allowedTags: [], allowedAttributes: {} }),
+        sanitizeNested(rawLabel, { allowedTags: [], allowedAttributes: {} }),
       ).trim();
       const href = safeUrl(decodeEntities(rawHref)).trim();
       // Our own mark keeps its words and drops the URL — never "Sent with
@@ -174,6 +215,11 @@ export function htmlToPlainText(input: string): string {
     },
   );
   const withBreaks = linked
+    .replaceAll(BLOCK_START, "")
+    // A block starts on its own line. Marked here and settled once the tags
+    // are gone (breakBeforeBlocks): "Hello<div>second" read "Hellosecond", and
+    // our mark ran into the sender's last word.
+    .replace(/<(?:p|div|h[1-6]|table|ul|ol|blockquote|pre)\b[^>]*>/gi, BLOCK_START)
     .replace(/<br\s*\/?\s*>/gi, "\n")
     .replace(/<li\b[^>]*>/gi, "\n• ")
     // Adjacent table cells collapse into one word ("Subtotal$10") without a
@@ -182,15 +228,17 @@ export function htmlToPlainText(input: string): string {
     .replace(/<\/(?:p|div|h[1-6]|li|tr|table|blockquote|pre)>/gi, "\n")
     .replace(/<hr\b[^>]*>/gi, "\n———\n");
   return cleanLines(
-    decodeEntities(sanitizeHtml(withBreaks, { allowedTags: [], allowedAttributes: {} })),
+    decodeEntities(
+      breakBeforeBlocks(sanitizeNested(withBreaks, { allowedTags: [], allowedAttributes: {} })),
+    ),
   );
 }
 
-function inlineRunsToText(runs: InlineRun[], fill: Fill, links: TextLinks): string {
+function inlineRunsToText(runs: GatedRun[], fill: Fill, links: TextLinks): string {
   return runs
     .map((run) => {
       const label = fill.text(run.text);
-      if (links !== true) return label;
+      if (links !== true || (run.gate && label === "")) return label;
       const href = run.marks?.link ? safeUrl(fill.text(run.marks.link)).trim() : "";
       if (!href || href === "#" || href === label) return label || href;
       return label ? `${label} (${href})` : href;
@@ -215,8 +263,8 @@ function markdownToText(markdown: string, links: TextLinks): string {
         const bulleted = replaceListMarkers(unheaded, "bullet", () => "• ");
         const numbered = replaceListMarkers(bulleted, "numbered", (n) => `${n}. `);
         return numbered
-          .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, "$1$2")
-          .replace(/\*([^*]+)\*|_([^_]+)_/g, "$1$2")
+          .replace(/\*\*([^*]+)\*\*/g, "$1")
+          .replace(/\*([^*]+)\*/g, "$1")
           .replace(/`([^`]+)`/g, "$1");
       },
     ),
@@ -257,6 +305,8 @@ function leafToText(block: LeafBlock, fill: Fill, links: TextLinks): string {
     case "image": {
       // Same "[image: alt]" convention as the HTML-to-text path (Gmail parity)
       // so a designed image and a raw <img> read identically in text/plain.
+      // One with no picture isn't in the HTML either.
+      if (!fill.text(block.src).trim()) return "";
       const alt = fill.text(block.alt).replace(/\s+/g, " ").trim();
       const label = alt ? `[image: ${alt}]` : "";
       if (links !== true) return label;
@@ -269,11 +319,17 @@ function leafToText(block: LeafBlock, fill: Fill, links: TextLinks): string {
     case "spacer":
       return "";
     case "markdown":
-      return markdownToText(fill.text(block.markdown), links);
+      return readUnderscores(
+        markdownToText(fill.text(markUnderscores(block.markdown)), links),
+        NO_EMPHASIS_TAGS,
+      );
     case "code":
       return fill.text(block.code);
     case "html": {
-      const markup = fill.markup(normalizeVariableHrefs(block.html));
+      const source = normalizeVariableHrefs(block.html);
+      if (!fill.checkOnly && fill.markupPrinted)
+        return filledMarkupText(fill.markupPrinted(source), htmlToPlainText);
+      const markup = fill.markup(source);
       // A check reads only what the tags reported (Fill.checkOnly).
       if (fill.checkOnly) return markup;
       // A preview's marks (annotate.ts) go before the markup becomes text,
@@ -290,8 +346,8 @@ function simpleImageText(block: ImageBlock, fill: Fill, links: TextLinks): strin
   const alt = fill.text(block.alt).replace(/\s+/g, " ").trim();
   const target = block.href ? safeUrl(fill.text(block.href)).trim() : "";
   const link = links === true && target && target !== "#" ? target : "";
-  // An empty placeholder (no picture, no words, no link) leaves nothing.
-  if (!block.src.trim() && !alt && !link) return "";
+  // One with no picture isn't in the HTML either.
+  if (!fill.text(block.src).trim()) return "";
   const label = alt ? `[image: ${alt}]` : "[image]";
   return link ? `${label} (${link})` : label;
 }
@@ -331,12 +387,21 @@ function nodeToParts(
   return text ? [text] : [];
 }
 
+/** "Acme ·" and "· 1 Main St" without the dot; "·" alone is nothing. */
+function trimHangingDot(part: string): string {
+  const start = part.startsWith("·") ? part.slice(1).trimStart() : part;
+  return start.endsWith("·") ? start.slice(0, -1).trimEnd() : start;
+}
+
 // Our footer tokens, not the customer's data: always legacy.
 function fragmentToText(fragment: ComponentFragment, vars: Vars): string[] {
   const fill = legacyFill(vars);
-  return normalizeMarketingFooterFragment(fragment).blocks.flatMap((block) =>
-    nodeToParts(block, fill),
-  );
+  // As in the HTML: a company line with no address loses its hanging " · ",
+  // and one with neither goes.
+  return normalizeMarketingFooterFragment(fragment)
+    .blocks.flatMap((block) => nodeToParts(block, fill))
+    .map(trimHangingDot)
+    .filter(Boolean);
 }
 
 /**
@@ -401,7 +466,7 @@ export function renderToText(
     return tidy(parts.filter(Boolean).join("\n\n"));
   }
 
-  if (addFooter) {
+  if (addFooter && !fill.checkOnly) {
     const footerVars: Vars = {
       company_name: "",
       company_address: "",
@@ -433,9 +498,8 @@ export function renderToText(
 // The footer decision for a text part rendered on its own (no HTML decision
 // handed over): the same rule, on the body rendered without a logic session.
 function textAddsFooter(doc: EmailDocument, variables: Vars, options: TextRenderOptions): boolean {
-  const mode = effectiveUnitpostFooter(doc);
-  if (mode === "always") return true;
-  if (mode === "auto" && !documentMentionsUnsubscribeToken(doc)) return true;
+  if (effectiveUnitpostFooter(doc) === "auto" && !documentMentionsUnsubscribeToken(doc))
+    return true;
   let added = true;
   renderToHtml(doc, variables, {
     footerVars: options.footerVars,
@@ -452,7 +516,7 @@ export function unitpostFooterText(options: {
   footerVars?: Record<string, string>;
 }): string {
   return renderToText(
-    EmailDocumentSchema.parse({ category: "marketing", unitpostFooter: "always" }),
+    EmailDocumentSchema.parse({ category: "marketing", unitpostFooter: "auto" }),
     {},
     {
       marketingFooter: options.marketingFooter,
@@ -464,10 +528,9 @@ export function unitpostFooterText(options: {
 
 /**
  * A raw-HTML marketing send (ADR-0269): {{unsubscribe_url}} filled with the
- * recipient's link in both parts, our footer under the HTML unless the
- * caller chose `own` and the HTML links to it (rawMarketingAddsFooter: raw
- * HTML is never judged for visibility), and the text part carrying the link
- * once.
+ * recipient's link in both parts, our footer under the HTML unless it shows
+ * its own link to it (rawMarketingAddsFooter), and the text part carrying the
+ * link once.
  */
 export function prepareRawMarketing(input: {
   html?: string;
@@ -475,28 +538,27 @@ export function prepareRawMarketing(input: {
   unsubscribeUrl: string;
   marketingFooter?: ComponentFragment;
   footerVars?: Record<string, string>;
-  /** The send's `unitpost_footer`: only `own` drops our footer (rawMarketingAddsFooter). */
+  /** The send's `unitpost_footer` (rawMarketingAddsFooter). */
   unitpostFooter?: UnitpostFooterMode;
 }): { html?: string; text?: string; footerAdded: boolean } {
   const url = input.unsubscribeUrl;
   const token = unsubscribeTokenPattern();
   const footerVars = { ...(input.footerVars ?? {}), unsubscribe_url: url };
-  // A link written as entities, percent-encoded or in triple braces fills
-  // like the plain one (normalizeVariableHrefs).
+  // A link written as entities, percent-encoded, in triple braces or as
+  // another tool's tag fills like the plain one (normalizeRawMarketingHrefs).
   const html = input.html
-    ? normalizeVariableHrefs(input.html).replace(token, escapeAttr(url))
+    ? normalizeRawMarketingHrefs(input.html).replace(token, escapeAttr(url))
     : input.html;
   const footerAdded = rawMarketingAddsFooter(html, input.unitpostFooter, url);
   const outHtml =
     html && footerAdded
       ? appendUnitpostFooter(html, { marketingFooter: input.marketingFooter, footerVars })
       : html;
-  let text = input.text?.replace(token, url);
+  let text = input.text && textWithOurUnsubscribeTag(input.text).replace(token, url);
   if (text !== undefined) {
     const tail = rawMarketingTextTail(text, {
       url,
       footerAdded,
-      mode: input.unitpostFooter,
       marketingFooter: input.marketingFooter,
       footerVars,
     });
@@ -509,44 +571,45 @@ export function prepareRawMarketing(input: {
  * What a raw marketing send's own text part gets appended (ADR-0269: the text
  * follows the HTML's footer decision). Core E2E 2026-12-18, F2: a text that
  * already printed the unsubscribe link used to get nothing at all, so a
- * text-only send had no postal address anywhere, even under `always`.
+ * text-only send had no postal address anywhere.
  *
  *   - no unsubscribe link in the text: our footer when the HTML gets it,
  *     otherwise the one "Unsubscribe: <url>" line;
- *   - the text has the link, and our footer is added:
- *       `always` appends the whole footer, as the HTML does;
- *       `auto` (and `own` on a text-only send, where there is no HTML to
- *       find the link in) adds no second unsubscribe link, only the
- *       sender's postal address, when the text doesn't already print it;
- *   - the text has the link and our footer is dropped (`own`, the HTML
- *     links to it): nothing, as the HTML gets nothing.
+ *   - the text has the link, and our footer is added (the HTML has no link of
+ *     its own, or there is no HTML): no second unsubscribe link, only the
+ *     sender's postal address, when the text doesn't already print it;
+ *   - the text has the link and our footer is dropped (the HTML shows its
+ *     own): nothing, as the HTML gets nothing.
  */
 function rawMarketingTextTail(
   text: string,
   input: {
     url: string;
     footerAdded: boolean;
-    mode: UnitpostFooterMode | undefined;
     marketingFooter?: ComponentFragment;
     footerVars: Record<string, string>;
   },
 ): string {
-  if (!text.includes(input.url)) {
+  if (!textLinksTo(text, input.url)) {
     return input.footerAdded
       ? unitpostFooterText({ marketingFooter: input.marketingFooter, footerVars: input.footerVars })
       : `Unsubscribe: ${input.url}`;
   }
   if (!input.footerAdded) return "";
-  // Reached only by a caller that passes `always`: the web's send envelope
-  // carries just "own" today (raw HTML gets our footer under both), so a raw
-  // `always` send arrives here as the default.
-  if (input.mode === "always") {
-    return unitpostFooterText({
-      marketingFooter: input.marketingFooter,
-      footerVars: input.footerVars,
-    });
-  }
   return postalAddressLine(text, input.footerVars);
+}
+
+/**
+ * Is `url` an address of its own in this text? Inside another one
+ * (`https://shop.example/?u=<url>`) it opts nobody out.
+ */
+function textLinksTo(text: string, url: string): boolean {
+  for (let at = text.indexOf(url); at >= 0; at = text.indexOf(url, at + url.length)) {
+    const before = /[^\s<>()[\]"'{}|,;]*$/.exec(text.slice(Math.max(0, at - 500), at))![0];
+    const after = text[at + url.length] ?? "";
+    if (!/[/=?&]/.test(before) && !/[\w/&?=#%-]/.test(after)) return true;
+  }
+  return false;
 }
 
 /**

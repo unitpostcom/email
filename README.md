@@ -62,9 +62,9 @@ const unitpost = new Unitpost(process.env.UNITPOST_API_KEY);
 
 await unitpost.email.send({
   from: "Acme <hello@acme.com>",
-  to: "ada@example.com",
+  to: "eve@example.com",
   subject: "Welcome to Acme",
-  html: render(<WelcomeEmail name="Ada" />),
+  html: render(<WelcomeEmail name="Eve" />),
 });
 ```
 
@@ -73,14 +73,14 @@ await unitpost.email.send({
 ```tsx
 await unitpost.email.send({
   from: "Acme <news@acme.com>",
-  to: "ada@example.com",
+  to: "eve@example.com",
   subject: "What's new in December",
   html: render(<Newsletter />),
   category: "marketing",
 });
 ```
 
-To use your own footer instead, put `<Link href="{{unsubscribe_url}}">Unsubscribe</Link>` in it and send with `unitpost_footer: "own"` as well: Unitpost fills the link per recipient and adds no footer of its own (a 422 if the HTML has no such link). Keep the link visible: Unitpost checks it's there, not that readers can see it. A Design template saved in Unitpost goes further: an Unsubscribe `<Link>` or `<Button>` that shows replaces ours by itself (`unitpostFooter="auto"`). [Which setup fits](https://unitpost.com/docs/unsubscribe).
+To use your own footer instead, put `<Link href="{{unsubscribe_url}}">Unsubscribe</Link>` in it, with your postal address: Unitpost fills the link per recipient and leaves its own footer out. The same goes for a template saved from this HTML. [All the setups](https://unitpost.com/docs/unsubscribe).
 
 Prefer SMTP? Send the same `html` through the [Unitpost SMTP relay](https://unitpost.com/components#unitpost-smtp). Already on another provider? Pass `html` to it. There are copy-paste examples for [Nodemailer](https://unitpost.com/components#nodemailer), [AWS SES](https://unitpost.com/components#aws-ses), [SendGrid](https://unitpost.com/components#sendgrid), [Postmark](https://unitpost.com/components#postmark), [Mailgun](https://unitpost.com/components#mailgun), [Brevo](https://unitpost.com/components#brevo), [Cloudflare Email Service](https://unitpost.com/components#cloudflare), [AutoSend](https://unitpost.com/components#autosend), and [more](https://unitpost.com/components#integrations).
 
@@ -91,7 +91,7 @@ npm install -D esbuild
 npx @unitpost/email dev
 ```
 
-The preview server lists every email in `emails/` (or the folder you pass), reloads when a file changes, and shows each one at desktop and mobile width, in light and dark, with its HTML, plain text and design checks. Preview props come from `Welcome.PreviewProps = { name: "Ada" }`. A `.json` `EmailDocument` previews too. Files and folders starting with `_` are skipped, so keep shared parts there. After `init`, `npm run email:dev` starts the same server.
+The preview server lists every email in `emails/` (or the folder you pass), reloads when a file changes, and shows each one at desktop and mobile width, in light and dark, with its HTML, plain text and design checks. Preview props come from `Welcome.PreviewProps = { name: "Eve" }`. A `.json` `EmailDocument` previews too. Files and folders starting with `_` are skipped, so keep shared parts there. After `init`, `npm run email:dev` starts the same server.
 
 To see an email in a real inbox, set `UNITPOST_API_KEY` and `UNITPOST_FROM` (an address on a verified domain) and use **Send test**.
 
@@ -118,13 +118,15 @@ The HTML is only your email: the library adds no branding, tracking or links of 
 
 **Variables.** `render()` and `renderToHtml()` take an optional second argument that fills `{{tokens}}`. In JSX, write a token as a string, like `{"{{first_name}}"}` or `href="{{cta_url}}"`. Values are HTML-escaped, `javascript:` URLs are dropped, and a token without a value stays as written.
 
-**Template logic.** `<Loop each="order.items" as="item">` repeats its blocks per item, `<Condition if="order.discount_code != blank">` shows them only when the rule holds, and text can hold tags and filters (`{"{{ item.price | money: order.currency }}"}`, `{% if %}`, `{% for %}`). They run when Unitpost renders a saved template: save `printTsx(fromJsx(<Email>…</Email>))` as the template's `tsx` and pass the data as `template.variables`. `render()` and `renderToHtml()` fill flat `{{tokens}}` only, so tags print as written and a Loop's blocks render once; `renderTemplate(text, data)` runs the language on one string. Reference: `templateLanguageGuide()` and https://unitpost.com/docs/dynamic-templates.
+**Template logic.** `<Loop each="order.items" as="item">` repeats its blocks per item, `<Condition if="order.discount_code != blank">` shows them only when the rule holds, and text can hold tags and filters (`{"{{ item.price | money: order.currency }}"}`, `{% if %}`, `{% for %}`). They run when Unitpost renders a saved template: save `printTsx(fromJsx(<Email>…</Email>))` as the template's `tsx` and pass the data as `template.variables`. `render()` and `renderToHtml()` fill flat `{{tokens}}` only, so tags print as written and a Loop's blocks render once; `renderTemplate(text, data)` runs the language on one string. For a Yes/No value write `vip == true`, and `vip != nil` to ask whether it has an answer: `blank` counts a No as empty. Reference: `templateLanguageGuide()` and https://unitpost.com/docs/dynamic-templates.
+
+**Fonts.** The email-safe ones are `FONT_STACKS`. A Google Font from `WEB_FONTS` goes over one of them: `fontFamily={webFontStack("Inter")}` on `<Email>` or a block is `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`, and the HTML gets an `@font-face` rule for each weight the email uses. Apple Mail, Samsung Email and Thunderbird show the font. Gmail, Outlook and Yahoo show the fallback, Outlook for Windows too, which would fall back to Times New Roman on its own. The files come from `www.unitpost.com`, not from Google. Any other font isn't loaded.
 
 **Formatting.** Use `<strong>`, `<em>`, `<u>`, `<a href>` and `<span style>` inside `<Text>`, `<Heading>` and list items. For multi-line `<Markdown>` or `<Code>`, pass a template literal: ``<Markdown>{`…`}</Markdown>``.
 
 ### Without React
 
-Write the same tags as a string and parse them. It's the format the visual editor and agents use, and it needs no build step.
+Write the same tags as a string and parse them. It's the format the visual editor and agents use, and it needs no build step. A `</Code>` or `</Markdown>` that is part of a block's text is written `<\/Code>`.
 
 ```ts
 import { parseTsx, renderToHtml } from "@unitpost/email";
@@ -136,7 +138,7 @@ const doc = parseTsx(`
   </Section>
 `);
 
-const html = renderToHtml(doc, { first_name: "Ada" });
+const html = renderToHtml(doc, { first_name: "Eve" });
 ```
 
 Props are the same as in React. In a string you can also write them in kebab-case (`padding-y`). Paste markup into the [playground](https://unitpost.com/playground) to try it before you install.
@@ -172,15 +174,15 @@ Ready-made sections built from the components: headers, heroes, cards, columns, 
 | Group | Layouts |
 | --- | --- |
 | **[Header](https://unitpost.com/components#layouts-header)** | Brand header · Wordmark header · [Logo header](https://unitpost.com/components#layout-header-logo) · [Logo + links](https://unitpost.com/components#layout-header-logo-nav) |
-| **[Hero](https://unitpost.com/components#layouts-hero)** | Headline hero · Contrast hero · Gradient hero · Status hero · Media hero · [Simple hero](https://unitpost.com/components#layout-hero-simple) · [Image hero](https://unitpost.com/components#layout-hero-image) · [Status hero](https://unitpost.com/components#layout-hero-badge) |
-| **[Content](https://unitpost.com/components#layouts-content)** | Feature section · Icon rows · Stats row · Order summary · Code card · Callout card · Offer card · Event details · [Card](https://unitpost.com/components#layout-content-card) · [Detail rows](https://unitpost.com/components#layout-content-key-value) · [Verification code](https://unitpost.com/components#layout-content-code) · [Quote / callout](https://unitpost.com/components#layout-content-quote) · [Action feature](https://unitpost.com/components#layout-content-action) · [Announcement banner](https://unitpost.com/components#layout-content-announcement) · [Article feature](https://unitpost.com/components#layout-content-article) |
-| **[Columns](https://unitpost.com/components#layouts-columns)** | Product grid · [Split 50/50](https://unitpost.com/components#layout-columns-split) · [Two cards](https://unitpost.com/components#layout-columns-cards) · [Three features](https://unitpost.com/components#layout-columns-features) · [Numbered steps](https://unitpost.com/components#layout-columns-steps) |
+| **[Hero](https://unitpost.com/components#layouts-hero)** | Headline hero · Contrast hero · Gradient hero · Status hero · Media hero · [Simple hero](https://unitpost.com/components#layout-hero-simple) · [Image hero](https://unitpost.com/components#layout-hero-image) · [Label hero](https://unitpost.com/components#layout-hero-badge) |
+| **[Content](https://unitpost.com/components#layouts-content)** | Feature section · Icon rows · Stats row · Order summary · Code card · Callout card · Offer card · Event details · [Card](https://unitpost.com/components#layout-content-card) · [Detail rows](https://unitpost.com/components#layout-content-key-value) · [Verification code](https://unitpost.com/components#layout-content-code) · [Quote / callout](https://unitpost.com/components#layout-content-quote) · [Action feature](https://unitpost.com/components#layout-content-action) · [Announcement](https://unitpost.com/components#layout-content-announcement) · [Article feature](https://unitpost.com/components#layout-content-article) |
+| **[Columns](https://unitpost.com/components#layouts-columns)** | Product grid · [Split 50/50](https://unitpost.com/components#layout-columns-split) · [Bordered cards](https://unitpost.com/components#layout-columns-cards) · [Three features](https://unitpost.com/components#layout-columns-features) · [Simple steps](https://unitpost.com/components#layout-columns-steps) |
 | **[Call to action](https://unitpost.com/components#layouts-call-to-action)** | Contrast CTA · [CTA band](https://unitpost.com/components#layout-cta-band) · [Centered CTA](https://unitpost.com/components#layout-cta-centered) |
 | **[Footer](https://unitpost.com/components#layouts-footer)** | Sign-off · [Simple footer](https://unitpost.com/components#layout-footer-simple) · [Rich footer](https://unitpost.com/components#layout-footer-rich) · [Footer + apps](https://unitpost.com/components#layout-footer-social) |
 
 The themed layouts (unlinked above) are full-bleed bands with their own 32px gutter: use them with `bodyPadding: 0`, and rebuild one in your brand colours with `buildThemedLayout(key, brandPalette({ accent }))`.
 
-Footer layouts don't include an unsubscribe link or postal address. Sending marketing email through Unitpost, you don't need one: we add the workspace footer. To use a footer layout as your own, add `<Link href="{{unsubscribe_url}}">Unsubscribe</Link>` and your postal address to it, and send with `unitpost_footer: "own"` (a Design template: an Unsubscribe link that shows is enough).
+Footer layouts don't include an unsubscribe link or postal address. Sending marketing email through Unitpost, you don't need one: we add the workspace footer. To use a footer layout as your own, add `<Link href="{{unsubscribe_url}}">Unsubscribe</Link>` and your postal address to it: ours is then left out.
 
 ---
 
@@ -193,7 +195,7 @@ import { recipeStarter, lintEmailDesign, renderToHtml } from "@unitpost/email";
 
 const starter = recipeStarter("welcome", { name: "Northwind", accent: "#4f46e5", website: "https://northwind.com" })!;
 const hints = lintEmailDesign(starter.document); // [] — contrast, alt text, links, structure all pass
-const html = renderToHtml(starter.document, { first_name: "Ada" });
+const html = renderToHtml(starter.document, { first_name: "Eve" });
 ```
 
 ## Examples
@@ -214,7 +216,7 @@ They ship in the package too:
 import { getSampleTemplate, renderToHtml, resolveVariables } from "@unitpost/email";
 
 const welcome = getSampleTemplate("welcome")!;
-const { values } = resolveVariables(welcome.design, { first_name: "Ada", product_name: "Acme" });
+const { values } = resolveVariables(welcome.design, { first_name: "Eve", product_name: "Acme" });
 const html = renderToHtml(welcome.design, values);
 ```
 
@@ -228,7 +230,7 @@ const html = renderToHtml(welcome.design, values);
 
 | Area | Exports |
 | --- | --- |
-| React (`@unitpost/email/react`) | `Email`, `Section`, `Row`, `Column`, `Heading`, `Text`, `List`, `Button`, `Link`, `Image`, `Divider`, `Spacer`, `Markdown`, `Code`, `Html`, `render`, `fromJsx` |
+| React (`@unitpost/email/react`) | `Email`, `Section`, `Row`, `Column`, `Heading`, `Text`, `List`, `Button`, `Link`, `Image`, `Divider`, `Spacer`, `Markdown`, `Code`, `Html`, `Loop`, `Condition`, `Branch`, `render`, `fromJsx` |
 | Rendering | `renderToHtml`, `renderToText`, `resolveVariables`, `resolveVariablesWithContact`, `collectVariables`, `documentHasPerRecipientVariables` |
 | Codec | `parseTsx`, `parseTsxDocument`, `printTsx`, `printFragmentTsx`, `htmlToBlocks`, `TsxParseError`, `EMAIL_ELEMENT_ATTRIBUTES` |
 | Editors | `templateEditor`, `convertTemplateDocument`, `TEMPLATE_EDITORS` |
@@ -238,6 +240,7 @@ const html = renderToHtml(welcome.design, values);
 | Samples | `SAMPLE_TEMPLATES`, `getSampleTemplate` |
 | Sanitizer | `sanitizeEmailHtml`, `safeUrl`, `safeImageUrl`, `hasForbiddenHtml` |
 | Helpers | `createBlock`, `createRow`, `regenerateBlockIds`, `emptyDocument`, `safeParseDocument`, `BLOCK_LABELS`, `FONT_STACKS` |
+| Web fonts | `WEB_FONTS`, `webFontStack`, `canonicalFontStack`, `parseWebFontStack`, `withCanonicalFonts` |
 | Styling | `compileClasses`, `cssToUtilities` |
 
 ---

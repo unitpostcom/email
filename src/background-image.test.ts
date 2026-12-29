@@ -135,6 +135,26 @@ describe("Section backgroundImage", () => {
     assert.match(html, /style="width:536px;"/);
   });
 
+  test("a picture section inside another keeps its picture, and only the outer one is an Outlook shape", () => {
+    const inner = heroSection({
+      id: "inner",
+      backgroundColor: "#334455",
+      backgroundImage: { src: "https://images.example.com/inner.jpg" },
+    });
+    const html = renderToHtml(
+      doc([
+        heroSection({ backgroundImage: { src: PHOTO }, children: [inner] }),
+        // The next section is back outside, so it gets its own shape.
+        heroSection({ id: "after", backgroundImage: { src: PHOTO } }),
+      ]),
+    );
+    assert.equal(html.match(/<v:rect/g)?.length, 2);
+    assert.equal(html.match(/<\/v:rect>/g)?.length, 2);
+    assert.doesNotMatch(html, /<v:fill [^>]*inner\.jpg/);
+    assert.match(html, /background-image:url\('https:\/\/images\.example\.com\/inner\.jpg'\)/);
+    assert.match(html, /bgcolor="#334455"/);
+  });
+
   test("repeat tiles; contain fits the whole picture", () => {
     assert.match(
       renderToHtml(doc([heroSection({ backgroundImage: { src: PHOTO, repeat: "repeat" } })])),

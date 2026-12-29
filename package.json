@@ -1,6 +1,6 @@
 {
   "name": "@unitpost/email",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Email component library that works in Outlook, Gmail, and Apple Mail.",
   "license": "MIT",
   "homepage": "https://unitpost.com/email",
@@ -58,6 +58,8 @@
     "golden:update": "UPDATE_GOLDEN=1 node --import tsx --test src/golden.test.ts",
     "preview": "tsx scripts/preview.ts",
     "guide:write": "tsx scripts/write-design-guide.ts",
+    "web-fonts": "tsx scripts/web-fonts.mts && oxfmt src/web-fonts.data.ts",
+    "web-font-names": "tsx scripts/web-font-names.mts && cd ../.. && oxfmt apps/web/src/lib/email/web-font-names.data.ts",
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {

@@ -82,6 +82,31 @@ export function typeName(v: unknown): string {
   return typeof v;
 }
 
+/**
+ * A calendar day rather than an instant (D-11, dates audit 2026-12-19): a
+ * bare ISO day ("2026-09-26"), or a Date contact field's day as it is stored
+ * ("2026-09-26T00:00:00.000Z": a Date field keeps a day at midnight UTC,
+ * which wait-until reads the same way). A day has no zone, so it prints as
+ * that day in every zone; in New York, midnight UTC would print the day
+ * before. An instant, even one at midnight written another way ("…T00:00:00Z",
+ * "+00:00"), keeps its zone.
+ */
+const CALENDAR_DAY_TEXT = /^\d{4}-\d{2}-\d{2}(?:T00:00:00\.000Z)?$/;
+export function isCalendarDay(v: unknown): boolean {
+  return typeof v === "string" && CALENDAR_DAY_TEXT.test(v.trim());
+}
+
+// A Date contact field holds its day as "2026-07-09T00:00:00.000Z", and a
+// condition names it as "2026-07-09": the same day, so they compare as days.
+// As text they never matched ("is", "is on or before"), and "is after" held on
+// the day itself, while a preview with plain sample dates showed the opposite.
+function asDays(a: unknown, b: unknown): [string, string] | null {
+  // Long text isn't a day, and isn't trimmed to find out.
+  if (typeof a !== "string" || typeof b !== "string" || a.length > 40 || b.length > 40) return null;
+  if (!isCalendarDay(a) || !isCalendarDay(b)) return null;
+  return [a.trim().slice(0, 10), b.trim().slice(0, 10)];
+}
+
 // `work`, when given (a render's step count), is told what the comparison
 // reads before it reads it: each element of two lists of one length, and the
 // text a number is read from. Lists of lists cost what they compare, not their
@@ -97,13 +122,18 @@ export function equals(a: unknown, b: unknown, work?: (steps: number) => void): 
     const y = toNumber(b);
     if (x !== null && y !== null) return x === y;
   }
+  // A Yes/No field reached templates as the text "true" / "false" until
+  // 2026-12-22, and `vip == "true"` was the documented way to test one.
+  if (typeof a === "boolean" && typeof b === "string") return String(a) === b;
+  if (typeof b === "boolean" && typeof a === "string") return String(b) === a;
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return false;
     if (work) work(a.length);
     for (let i = 0; i < a.length; i++) if (!equals(a[i], b[i], work)) return false;
     return true;
   }
-  return a === b;
+  const days = asDays(a, b);
+  return days ? days[0] === days[1] : a === b;
 }
 
 // Text is read 64 characters to a step (evaluate.ts TEXT_CHARS_PER_STEP).
@@ -122,8 +152,7 @@ export function compare(a: unknown, b: unknown): number | null {
     (typeof a === "string" || a instanceof SafeString) &&
     (typeof b === "string" || b instanceof SafeString)
   ) {
-    const s = String(a);
-    const t = String(b);
+    const [s, t] = asDays(a, b) ?? [String(a), String(b)];
     return s < t ? -1 : s > t ? 1 : 0;
   }
   return null;

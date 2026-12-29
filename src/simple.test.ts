@@ -3,10 +3,12 @@ import { test } from "node:test";
 
 import { docToTiptap, tiptapToDoc } from "./tiptap";
 import { renderToHtml } from "./render";
+import { renderDocumentMessage } from "./dynamic";
 import { renderToText } from "./text";
 import { parseDocument } from "./schema";
 import {
   designEmailDocument,
+  normalizeSimpleDocument,
   simpleConversionNeedsConfirmation,
   simplifyEmailDocument,
 } from "./simple";
@@ -557,4 +559,247 @@ test("Simple images survive Simple → Design → Simple", () => {
   });
   const again = simplifyEmailDocument(designEmailDocument(doc));
   assert.deepEqual(again.blocks, doc.blocks);
+});
+
+// ---- Loops and conditions (2026-12-25: they were deleted without a word) ----
+
+const orderDesign = (blocks: unknown[]) => parseDocument({ version: 5, language: "v2", blocks });
+const loopOf = (over: object = {}) => ({
+  type: "loop",
+  id: "loop",
+  each: "items",
+  as: "item",
+  max: 2,
+  children: [
+    {
+      type: "row",
+      id: "row",
+      columns: [
+        { type: "column", id: "c1", children: [{ type: "text", id: "t1", text: "{{ item.t }}" }] },
+        { type: "column", id: "c2", children: [{ type: "text", id: "t2", text: "{{ item.p }}" }] },
+      ],
+    },
+  ],
+  ...over,
+});
+const seeAll = {
+  type: "condition",
+  id: "more",
+  branches: [
+    {
+      if: "items.size > 2",
+      children: [
+        { type: "link", id: "all", text: "See all {{ items.size }}", href: "https://s.test/all" },
+      ],
+    },
+  ],
+};
+const say = (id: string, text: string) => ({ type: "text", id, text });
+const items = (n: number) => Array.from({ length: n }, (_, i) => ({ t: `T${i + 1}`, p: `$${i}` }));
+const linesOf = (doc: ReturnType<typeof parseDocument>, data: Record<string, unknown>) =>
+  [
+    ...renderDocumentMessage({ doc, data, html: { showPoweredBy: false } }).html!.matchAll(
+      /<div>(.*?)<\/div>/g,
+    ),
+  ].map((m) => m[1]!.replace(/<[^>]+>/g, ""));
+
+test("a price beside its item starts at the left once it is a line of its own", () => {
+  const cells = (...aligns: string[]) => ({
+    type: "row",
+    id: "row",
+    columns: aligns.map((align, i) => ({
+      type: "column",
+      id: `c${i}`,
+      children: [{ type: "text", id: `t${i}`, text: `Cell ${i}`, align }],
+    })),
+  });
+  const aligned = (block: object) => {
+    const out: string[] = [];
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) return value.forEach(walk);
+      if (!value || typeof value !== "object") return;
+      const line = value as { type?: string; text?: string; align?: string };
+      if (line.type === "text" && line.text) out.push(line.align!);
+      Object.values(value).forEach(walk);
+    };
+    walk(simplifyEmailDocument(orderDesign([block])).blocks);
+    return out;
+  };
+  assert.deepEqual(aligned(cells("left", "right")), ["left", "left"]);
+  assert.deepEqual(aligned(loopOf({ children: [cells("left", "right")] })), ["left", "left"]);
+  // What the author centered, or set at the right on its own, stays.
+  assert.deepEqual(aligned(cells("center", "center")), ["center", "center"]);
+  assert.deepEqual(aligned(cells("right", "right")), ["right", "right"]);
+  assert.deepEqual(aligned(cells("right")), ["right"]);
+  assert.deepEqual(aligned({ type: "text", id: "t", text: "Total", align: "right" }), ["right"]);
+  // A stored Simple email with a row in it is sent as it always was.
+  const stored = { ...orderDesign([cells("left", "right")]), compositionMode: "simple" as const };
+  assert.match(
+    renderDocumentMessage({ doc: stored, data: {}, html: { showPoweredBy: false } }).html!,
+    /text-align:\s*right[^>]*>Cell 1/,
+  );
+});
+
+test("Design to Simple keeps loops and conditions, their children as lines", () => {
+  const simple = simplifyEmailDocument(
+    orderDesign([say("a", "Hello"), loopOf(), seeAll, say("z", "Bye")]),
+  );
+  assert.deepEqual(
+    simple.blocks.map((b) => b.type).filter((t) => t !== "text"),
+    ["loop", "condition"],
+  );
+  const [loop, more] = simple.blocks.filter((b) => b.type !== "text");
+  assert.ok(loop?.type === "loop" && more?.type === "condition");
+  assert.deepEqual([loop.each, loop.as, loop.max], ["items", "item", 2]);
+  assert.equal(more.branches[0]!.if, "items.size > 2");
+  const link = more.branches[0]!.children.at(-1)!;
+  assert.ok(link.type === "text" && link.content?.[0]?.marks?.link === "https://s.test/all");
+});
+
+test("a line that shows is one blank line from the next, one that doesn't leaves no gap", () => {
+  const simple = simplifyEmailDocument(
+    orderDesign([say("a", "Hello"), loopOf(), seeAll, say("z", "Bye")]),
+  );
+  assert.deepEqual(linesOf(simple, { items: items(3) }), [
+    ...["Hello", "", "T1", "$0", "", "T2", "$1", "", "See all 3", "", "Bye"],
+  ]);
+  assert.deepEqual(linesOf(simple, { items: items(1) }), ["Hello", "", "T1", "$0", "", "Bye"]);
+  assert.deepEqual(linesOf(simple, { items: [] }), ["Hello", "", "Bye"]);
+});
+
+test("an item's lines stay together, and one blank line sets it apart (2026-12-25)", () => {
+  const sale = {
+    type: "condition",
+    id: "sale",
+    branches: [{ if: "item.t == 'T1'", children: [say("s1", "On sale"), say("s2", "Today")] }],
+  };
+  const lines = (children: object[], around = true) =>
+    linesOf(
+      simplifyEmailDocument(
+        orderDesign([
+          ...(around ? [say("a", "Hello")] : []),
+          loopOf({ children }),
+          ...(around ? [] : [say("z", "Bye")]),
+        ]),
+      ),
+      { items: items(2) },
+    );
+  const [name, price] = [say("t", "{{ item.t }}"), say("p", "{{ item.p }}")];
+  const both = ["T1", "On sale", "Today", "$0", "", "T2", "$1"];
+  assert.deepEqual(lines([name, sale, price]), ["Hello", "", ...both]);
+  assert.deepEqual(lines([name, sale, price], false), [...both, "", "Bye"]);
+  // An item that opens with a condition still stands apart when it shows nothing.
+  assert.deepEqual(lines([sale, name]), ["Hello", "", "On sale", "Today", "T1", "", "T2"]);
+  assert.deepEqual(lines([sale]), ["Hello", "", "On sale", "", "Today"]);
+  // A list inside a list: each inner item apart, its lines together.
+  const inner = loopOf({
+    id: "in",
+    as: "sub",
+    children: [say("st", "{{ sub.t }}"), say("sp", "x")],
+  });
+  assert.deepEqual(lines([name, inner]), [
+    ...["Hello", "", "T1", "", "T1", "x", "", "T2", "x"],
+    ...["", "T2", "", "T1", "x", "", "T2", "x"],
+  ]);
+});
+
+test("a blank line is never first, last or doubled, whatever shows (2026-12-25)", () => {
+  const text = (id: string) => say(id, id.toUpperCase());
+  const when = (id: string, ...children: object[]) => ({
+    type: "condition",
+    id,
+    branches: [{ if: id, children }],
+  });
+  const each = loopOf({ children: [say("t", "{{ item.t }}")] });
+  for (const blocks of [
+    [text("a"), each],
+    [text("a"), when("vip", text("b"))],
+    [text("a"), when("vip", text("b")), when("gold", text("c"), text("d"))],
+    [when("vip", text("b")), when("gold", text("c")), text("z")],
+    [each, when("vip", text("b")), text("z")],
+    [text("a"), when("vip", each, text("b")), text("z")],
+    [text("a"), when("vip", when("gold", text("c")), text("b"))],
+    [{ type: "section", id: "s", children: [text("a"), when("vip", text("b")), text("z")] }],
+  ])
+    for (const [vip, gold, n] of [
+      [true, true, 2],
+      [true, false, 0],
+      [false, true, 1],
+      [false, false, 0],
+    ] as const) {
+      const design = orderDesign(blocks);
+      const why = JSON.stringify([vip, gold, n, blocks]);
+      const stored = parseDocument({ ...design, compositionMode: "simple" });
+      const section = blocks[0]!.type === "section";
+      for (const doc of [simplifyEmailDocument(design), ...(section ? [stored] : [])]) {
+        const lines = linesOf(doc, { vip, gold, items: items(n) });
+        assert.ok(lines[0] !== "" && lines.at(-1) !== "", why);
+        assert.doesNotMatch(lines.join("|"), /\|\|\|/, why);
+        assert.equal(
+          lines.filter((line) => line === "").length,
+          lines.filter(Boolean).length - 1,
+          why,
+        );
+      }
+    }
+});
+
+const withoutIds = (blocks: unknown) =>
+  JSON.parse(JSON.stringify(blocks, (key, value) => (key === "id" ? undefined : value)));
+
+test("a loop over list items stays one list, numbered through", () => {
+  const list = { type: "list", id: "l", ordered: true, items: [{ text: "{{ item.t }}" }] };
+  const simple = simplifyEmailDocument(
+    orderDesign([say("a", "Your items:"), loopOf({ children: [list] }), say("z", "Bye")]),
+  );
+  const html = renderDocumentMessage({
+    doc: simple,
+    data: { items: items(2) },
+    html: { showPoweredBy: false },
+  }).html!;
+  assert.equal(html.match(/<ol/g)?.length, 1);
+  assert.equal(html.match(/<li/g)?.length, 2);
+  const again = simplifyEmailDocument(designEmailDocument(simple));
+  assert.deepEqual(withoutIds(again.blocks), withoutIds(simple.blocks));
+});
+
+test("Design to Simple keeps a loop inside a section, and an empty branch before Otherwise", () => {
+  const simple = simplifyEmailDocument(
+    orderDesign([
+      { type: "section", id: "s", children: [loopOf({ children: [say("t", "{{ item.t }}")] })] },
+      {
+        type: "condition",
+        id: "c",
+        branches: [
+          { if: "vip", children: [{ type: "spacer", id: "gap", height: 20 }] },
+          { children: [say("o", "Join us")] },
+        ],
+      },
+      // Nothing to show whatever the data: it goes.
+      { type: "condition", id: "e", branches: [{ if: "vip", children: [] }] },
+    ]),
+  );
+  assert.deepEqual(
+    simple.blocks.map((b) => b.type).filter((t) => t !== "text"),
+    ["loop", "condition"],
+  );
+  assert.ok(!linesOf(simple, { items: items(1), vip: true }).includes("Join us"));
+  assert.ok(linesOf(simple, { items: items(1), vip: false }).includes("Join us"));
+});
+
+test("saving a Simple email keeps a loop that came inside a section", () => {
+  const { doc } = normalizeSimpleDocument(
+    parseDocument({
+      version: 5,
+      language: "v2",
+      compositionMode: "simple",
+      blocks: [
+        { type: "section", id: "s", children: [loopOf({ children: [say("t", "{{ item.t }}")] })] },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    doc.blocks.map((b) => b.type),
+    ["loop"],
+  );
 });

@@ -59,6 +59,10 @@ export const DARK_HIDE_CLASS = "ee-dm-hide";
 export const DARK_SHOW_CLASS = "ee-dm-show";
 // The managed footer's fine print (company · address): muted in both themes.
 export const DARK_MUTED_CLASS = "ee-dm-muted";
+// Our default near-black button, which the dark card would swallow: it turns
+// light, its label dark (render.ts swapsInDarkMode).
+export const DARK_BUTTON_CLASS = "ee-dm-btn";
+export const DARK_BUTTON_LABEL_CLASS = "ee-dm-btn-label";
 
 /**
  * A bg- utility behind a variant (sm:, hover:, …): it applies only at some
@@ -152,9 +156,13 @@ const safe = (c: string) => c.replace(/[^#a-zA-Z0-9(),.%/\s-]/g, "");
 /**
  * The <style> rules for dark mode ("" when the theme opted out). `muted` adds
  * the fine-print rule, only for an email whose managed footer sits on the card
- * (render.ts), so every other email's CSS stays as it was.
+ * (render.ts), so every other email's CSS stays as it was. So does `button`,
+ * for one with a button that swaps.
  */
-export function darkModeCss(theme: Theme, opts: { muted?: boolean } = {}): string {
+export function darkModeCss(
+  theme: Theme,
+  opts: { muted?: boolean; button?: boolean } = {},
+): string {
   if (!darkModeEnabled(theme)) return "";
   const p = darkPalette(theme);
   const bg = `background-color:${safe(p.backgroundColor)} !important;`;
@@ -164,6 +172,8 @@ export function darkModeCss(theme: Theme, opts: { muted?: boolean } = {}): strin
   const muted = opts.muted
     ? `color:${safe(parseColor(p.textColor) && parseColor(p.bodyColor) ? mutedOn(p.textColor, p.bodyColor) : p.textColor)} !important;`
     : "";
+  const button = `background-color:${safe(p.textColor)} !important;`;
+  const label = `color:${safe(p.bodyColor)} !important;`;
   return [
     `:root{color-scheme:light dark;supported-color-schemes:light dark;}`,
     `@media (prefers-color-scheme:dark){`,
@@ -174,6 +184,7 @@ export function darkModeCss(theme: Theme, opts: { muted?: boolean } = {}): strin
     `.${DARK_HIDE_CLASS}{display:none !important;}`,
     `.${DARK_SHOW_CLASS}{display:inline !important;}`,
     muted ? `.${DARK_MUTED_CLASS}{${muted}}` : "",
+    opts.button ? `.${DARK_BUTTON_CLASS}{${button}}.${DARK_BUTTON_LABEL_CLASS}{${label}}` : "",
     `}`,
     // Outlook.com dark mode marks recoloured nodes with these attributes.
     `[data-ogsb] .${DARK_BG_CLASS}{${bg}}`,
@@ -183,5 +194,8 @@ export function darkModeCss(theme: Theme, opts: { muted?: boolean } = {}): strin
     `[data-ogsc] .${DARK_HIDE_CLASS}{display:none !important;}`,
     `[data-ogsc] .${DARK_SHOW_CLASS}{display:inline !important;}`,
     muted ? `[data-ogsc] .${DARK_MUTED_CLASS}{${muted}}` : "",
+    opts.button
+      ? `[data-ogsb] .${DARK_BUTTON_CLASS}{${button}}[data-ogsc] .${DARK_BUTTON_LABEL_CLASS}{${label}}`
+      : "",
   ].join("");
 }

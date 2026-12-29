@@ -7,7 +7,7 @@ import { fitImportedHtml, isWholeEmailHtml } from "./html-import";
 import { renderToHtml } from "./render";
 import { BRAND_THEME } from "./samples";
 import { EmailDocumentSchema, type EmailDocument } from "./schema";
-import { lineLogicBlocks } from "./simple-text";
+import { convertedLogicBlocks } from "./line-logic";
 import {
   designEmailDocument,
   normalizeSimpleDocument,
@@ -113,7 +113,7 @@ function codeToDesign(doc: EmailDocument): TemplateConversion {
     // prints a Loop or a Condition block) come back as those blocks: each
     // block's text is read on its own, so a tag left on a line of its own
     // would never close.
-    blocks: usesTemplateLogic(doc) ? lineLogicBlocks(imported.blocks) : imported.blocks,
+    blocks: usesTemplateLogic(doc) ? convertedLogicBlocks(imported.blocks) : imported.blocks,
   });
   const warnings = [
     `Rebuilt ${plural(imported.rebuilt, "part")} of the HTML as components; their inline styling (fonts, spacing, backgrounds) wasn't kept.`,
@@ -137,7 +137,7 @@ function toSimple(doc: EmailDocument): TemplateConversion {
   const report = normalizeSimpleDocument(
     EmailDocumentSchema.parse({ ...doc, compositionMode: "simple" }),
   );
-  return { doc: simplifyEmailDocument(doc), warnings: report.changes };
+  return { doc: simplifyEmailDocument(doc, { keepLines: true }), warnings: report.changes };
 }
 
 /**

@@ -20,10 +20,9 @@
 // as a warning instead of shipping as literal markup. Variables ({{first_name}})
 // are kept as text — the renderer interpolates them.
 
+import { canonicalFontStack } from "./web-fonts";
 import {
-  ConditionBlockSchema,
   EmailDocumentSchema,
-  LoopBlockSchema,
   ImageBlockSchema,
   ListBlockSchema,
   TextBlockSchema,
@@ -33,6 +32,7 @@ import {
   type InlineRun,
 } from "./schema";
 import { newBlockId } from "./blocks";
+import { FOR_DEFAULT_LIMIT, lineLogicBlocks, LOOP_DEFAULT_MAX } from "./line-logic";
 import { decodeCharacterReferences, escapeCharacterReferences } from "./entities";
 import {
   hasMarkdownLinkStart,
@@ -45,8 +45,6 @@ import {
   type TagMatch,
 } from "./linear-scans";
 import { renderSimpleHtml } from "./render-simple";
-import { readForHead, readTagLine } from "./logic-scans";
-import { LIMITS } from "./template-language/limits";
 import {
   SIMPLE_EMAIL_MAX_CHARS,
   SIMPLE_EMAIL_THEME,
@@ -75,7 +73,7 @@ export const SIMPLE_TEXT_GUIDE = [
   "- Lines: one line per line; a blank line between paragraphs (blank lines are the ONLY spacing).",
   '- Lists: "- " (or "* ") bullets and "1. " numbers, one item per line.',
   '- Inline: <b>bold</b>, <i>italic</i>, <u>underline</u>, <s>strike</s>, <a href="https://…">link</a>, <br> for a line break inside a line.',
-  `- Colour / highlight / size / font: <span style="color:#cc0000; background-color:#fff3a0; font-size:${SIMPLE_TEXT_SIZES.large}px; font-family:Georgia">…</span>. Sizes snap to Gmail's Small ${SIMPLE_TEXT_SIZES.small}px / Normal / Large ${SIMPLE_TEXT_SIZES.large}px / Huge ${SIMPLE_TEXT_SIZES.huge}px; fonts: Arial, Helvetica, Verdana, Tahoma, Trebuchet MS, Georgia, Times New Roman, Courier New. A title is just <b><span style="font-size:${SIMPLE_TEXT_SIZES.huge}px">…</span></b> on its own line.`,
+  `- Colour / highlight / size / font: <span style="color:#cc0000; background-color:#fff3a0; font-size:${SIMPLE_TEXT_SIZES.large}px; font-family:Georgia">…</span>. Sizes snap to Gmail's Small ${SIMPLE_TEXT_SIZES.small}px / Normal / Large ${SIMPLE_TEXT_SIZES.large}px / Huge ${SIMPLE_TEXT_SIZES.huge}px; fonts: Arial, Helvetica, Verdana, Tahoma, Trebuchet MS, Georgia, Times New Roman, Courier New, or a Google Font by name (Inter, Playfair Display…; Gmail and Outlook show its fallback). A title is just <b><span style="font-size:${SIMPLE_TEXT_SIZES.huge}px">…</span></b> on its own line.`,
   '- Alignment: wrap ONE whole line in <div style="text-align:center">…</div> (or right).',
   '- Images: <img src="/img/{id}" alt="…" width="400"> alone on its own line (optionally inside <a href>); src is a library /img/{id} or an https:// URL.',
   "- {{variables}} anywhere, e.g. Hi {{first_name}},",
@@ -166,7 +164,7 @@ function marksFromStyle(style: string, warn: Warn): InlineMark {
       const size = snapSimpleTextSize(n);
       if (size != null) marks.fontSize = size;
     } else if (prop === "font-family") {
-      const font = simpleFontStack(value);
+      const font = simpleFontStack(canonicalFontStack(value));
       if (font) marks.fontFamily = font;
       else warn(`Removed the font "${value}" — it isn't in the font menu.`);
     } else if (prop === "font-weight") {
@@ -488,150 +486,6 @@ export function parseSimpleText(text: string, options: SimpleTextOptions = {}): 
     blocks: out,
   });
   return { doc, warnings: [...warnings] };
-}
-
-// ----- TEMPLATE LOGIC ACROSS LINES (language v2) -------------------------------
-// Each line of a Simple email is its own block, and a block's tags are read on
-// their own. So a loop or a condition written across lines, the way Liquid is
-// usually written,
-//
-//   {% for item in order.items %}
-//   {{ item.quantity }} × {{ item.title }}
-//   {% endfor %}
-//
-// becomes what the editor shows for those lines: a Loop block (or a Condition
-// block, with a branch per {% elsif %} / {% else %}) holding the lines between,
-// and the tag lines go. A tag line must hold the tag alone, unformatted. What a
-// block can't say ({% case %}, a loop's {% else %}, offset:, reversed, a range)
-// is left as written, and the save names the tag that isn't closed.
-
-// Tag lines are read without backtracking regexes (logic-scans.ts): a line can
-// hold a long run of spaces.
-const OPEN_KEYWORDS = ["for", "if", "unless"] as const;
-const TAG_CLOSE_RE = /^\{%-?\s*end(for|if|unless)\s*-?%\}$/;
-const TAG_ELSE_RE = /^\{%-?\s*else\s*-?%\}$/;
-const TAG_OTHER_RE = /^\{%-?\s*(when|case|endcase)\b/;
-// A Loop block with no max shows 20; a {% for %} with no limit shows up to 100.
-const LOOP_DEFAULT_MAX = LIMITS.defaultRepeatItems;
-const FOR_DEFAULT_LIMIT = LIMITS.maxItemsPerLoop;
-
-// The tag a line holds alone, or null.
-function loneTag(block: Block): string | null {
-  if (block.type !== "text") return null;
-  if (block.content?.some((r) => r.marks && Object.keys(r.marks).length)) return null;
-  const t = block.text.trim();
-  if (!t.startsWith("{%") || !t.endsWith("%}")) return null;
-  // One tag: no other tag or {{ }} inside it.
-  if (t.indexOf("%}") !== t.length - 2 || t.lastIndexOf("{%") !== 0 || t.includes("{{")) {
-    return null;
-  }
-  return t;
-}
-
-type LineFrame =
-  | { kind: "for"; parent: Block[]; children: Block[]; each: string; as: string; max?: number }
-  | {
-      kind: "if" | "unless";
-      parent: Block[];
-      branches: { if?: string; children: Block[] }[];
-    };
-
-// The lines with each tag-line pair turned into a Loop or a Condition block;
-// the lines unchanged when a tag can't be (see above). Code → Design uses it
-// too: a Loop block printed as `{% for … limit: N %}` comes back a Loop.
-export function lineLogicBlocks(blocks: Block[]): Block[] {
-  const top: Block[] = [];
-  let out = top;
-  const stack: LineFrame[] = [];
-  for (const block of blocks) {
-    const tag = loneTag(block);
-    if (tag === null) {
-      out.push(block);
-      continue;
-    }
-    const frame = stack[stack.length - 1];
-    const open = readTagLine(tag, OPEN_KEYWORDS);
-    if (open) {
-      const head = open.head.trim();
-      if (open.keyword === "for") {
-        const m = readForHead(head);
-        // reversed, offset: and ranges (1..5) have no Loop setting: as written.
-        if (!m || /\s(reversed|offset:)|\.\./.test(m[1])) return blocks;
-        const limit = m[2] === undefined ? FOR_DEFAULT_LIMIT : Number(m[2]);
-        if (limit < 1 || limit > FOR_DEFAULT_LIMIT) return blocks;
-        const next: LineFrame = {
-          kind: "for",
-          parent: out,
-          children: [],
-          each: m[1].trim(),
-          as: m[0],
-          max: limit,
-        };
-        stack.push(next);
-        out = next.children;
-      } else {
-        const cond = open.keyword === "unless" ? `not (${head})` : head;
-        const next: LineFrame = {
-          kind: open.keyword,
-          parent: out,
-          branches: [{ if: cond, children: [] }],
-        };
-        stack.push(next);
-        out = next.branches[0]!.children;
-      }
-      continue;
-    }
-    const elsif = readTagLine(tag, ["elsif"]);
-    if (elsif) {
-      if (!frame || frame.kind !== "if") return blocks;
-      const last = frame.branches[frame.branches.length - 1]!;
-      if (last.if === undefined) return blocks;
-      const branch = { if: elsif.head.trim(), children: [] as Block[] };
-      frame.branches.push(branch);
-      out = branch.children;
-      continue;
-    }
-    if (TAG_ELSE_RE.test(tag)) {
-      // A loop's {% else %} (shown when the list is empty) has no block form.
-      if (!frame || frame.kind === "for") return blocks;
-      const last = frame.branches[frame.branches.length - 1]!;
-      if (last.if === undefined) return blocks;
-      const branch = { children: [] as Block[] };
-      frame.branches.push(branch);
-      out = branch.children;
-      continue;
-    }
-    const close = TAG_CLOSE_RE.exec(tag);
-    if (close) {
-      if (!frame || frame.kind !== close[1]) return blocks;
-      stack.pop();
-      out = frame.parent;
-      const built =
-        frame.kind === "for"
-          ? LoopBlockSchema.safeParse({
-              type: "loop",
-              id: newBlockId(),
-              each: frame.each,
-              as: frame.as,
-              max: frame.max,
-              children: frame.children,
-            })
-          : ConditionBlockSchema.safeParse({
-              type: "condition",
-              id: newBlockId(),
-              branches: frame.branches,
-            });
-      // One its block can't hold (a list or condition over 1,000 characters,
-      // an item name over 40, more than 10 branches) is left as written too.
-      // It threw, and a save answered 500.
-      if (!built.success) return blocks;
-      out.push(built.data);
-      continue;
-    }
-    if (TAG_OTHER_RE.test(tag)) return blocks;
-    out.push(block);
-  }
-  return stack.length ? blocks : top;
 }
 
 /** parseSimpleText without the warnings. */

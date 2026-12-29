@@ -10,6 +10,7 @@ import { checkDocumentLogic } from "./document-logic";
 import { CORPUS_RENDER, V1_CORPUS, type CorpusInputs } from "./fixtures/template-corpus";
 import { parseDocument, type EmailDocument } from "./schema";
 import { parseSimpleText, simpleDocumentText } from "./simple-text";
+import { withMarkBeforeGuard } from "./fixtures/mark-before-guard";
 import { renderTemplateForSend } from "./template-send";
 import { hasLogicBlocks, hasNewLogic, readV1Content, upgradeToLogic } from "./upgrade";
 
@@ -50,6 +51,11 @@ function send(
 
 // ---- A. Templates written before template logic ------------------------------
 
+// Changed on purpose since the golden was taken: an email with its own
+// unsubscribe link no longer gets our footer under it (ADR-0269, owner
+// 2026-12-22). Every other template still sends the same bytes.
+const ONE_FOOTER = "marketing email linking unsubscribe in the body #0";
+
 test("A1. every stored v1 template sends exactly what dev sent before M1", () => {
   let compared = 0;
   for (const c of V1_CORPUS) {
@@ -60,13 +66,21 @@ test("A1. every stored v1 template sends exactly what dev sent before M1", () =>
       assert.ok(expected, `${key}: no dev render pinned (rerun the dev golden script)`);
       const r = send(c.doc, c.subject, d, { fromName: c.fromName });
       assert.equal(r.language, "v1", key);
+      if (key === ONE_FOOTER) {
+        const url = String(d.provided!.unsubscribe_url).replaceAll("&", "&amp;");
+        assert.equal(r.outcome, "rendered", key);
+        assert.equal(r.html!.split(`href="${url}"`).length - 1, 1, r.html);
+        assert.equal(hash(r.subject), expected.subject, key);
+        compared++;
+        return;
+      }
       if (r.outcome !== "rendered") {
         assert.deepEqual({ outcome: r.outcome, missing: [...r.missing].sort() }, expected, key);
       } else {
         assert.deepEqual(
           {
             outcome: r.outcome,
-            html: hash(r.html),
+            html: hash(withMarkBeforeGuard(r.html ?? "")),
             text: hash(r.text),
             subject: hash(r.subject),
             fromName: c.fromName === undefined ? null : hash(r.fromName),

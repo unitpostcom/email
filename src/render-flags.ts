@@ -9,3 +9,10 @@
  * other caller (template reads, previews, sends) is unchanged.
  */
 export const LINKED_FALLBACK_FOOTER_ONLY = Symbol("unitpost.linkedFallbackFooterOnly");
+
+/**
+ * A marketing email as it read before 2026-12-22, when our footer could stand
+ * under the email's own unsubscribe link. Only for recognising a template read
+ * from before then (the API's withoutSentBackRead); no send passes it.
+ */
+export const WITH_OUR_FOOTER_TOO = Symbol("unitpost.withOurFooterToo");

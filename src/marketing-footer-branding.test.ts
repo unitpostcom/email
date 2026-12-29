@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { contrastRatio } from "./color";
 import { parseDocument } from "./schema";
 import { renderToHtml } from "./render";
 import {
   buildMarketingFooterFragment,
+  fitMarketingFooter,
   readableOn,
   resolveShowPoweredBy,
 } from "./marketing-footer-branding";
@@ -67,8 +69,37 @@ test("preview and tokens modes share the same accent on the link block", () => {
   assert.ok(b && b.type === "link");
   if (a?.type === "link" && b?.type === "link") {
     assert.equal(a.color, b.color);
-    assert.equal(a.color, readableOn(accent, "#ffffff", 3));
+    // Made readable per email: on white it darkens, on a dark email it stays.
+    const linkOn = (card: string) => {
+      const band = fitMarketingFooter(tokens, card).blocks[0];
+      return band?.type === "section" ? band.children.find((c) => c.type === "link") : undefined;
+    };
+    const color = (card: string) => (linkOn(card) as { color?: string } | undefined)?.color;
+    assert.equal(color("#ffffff"), readableOn(accent, "#ffffff", 3));
+    assert.equal(color("#18181b"), accent);
   }
+});
+
+test("on a dark email with no footer color, the unsubscribe link is lifted until it reads", () => {
+  const link = (brand: Parameters<typeof buildMarketingFooterFragment>[0], card: string) => {
+    const band = fitMarketingFooter(buildMarketingFooterFragment(brand, "tokens"), card).blocks[0];
+    const child = band?.type === "section" && band.children.find((c) => c.type === "link");
+    return (child as { color: string }).color;
+  };
+  for (const card of ["#000000", "#0d0d0f", "#18181b", "#1e3a8a"])
+    for (const accent of [null, "#2563eb", "#166534", "#111111", "#7c2d12"]) {
+      const color = link({ brandAccentColor: accent }, card);
+      assert.ok((contrastRatio(color, card) ?? 0) >= 4.5, `${accent} on ${card}: ${color}`);
+    }
+  // Still blue, not white.
+  assert.notEqual(link({}, "#0d0d0f"), "#ffffff");
+  // A footer color the workspace picked keeps its link as it was.
+  assert.equal(
+    link({ brandFooterBgColor: "#18181b", brandAccentColor: "#2563eb" }, "#000000"),
+    "#2563eb",
+  );
+  // White emails: unchanged.
+  assert.equal(link({}, "#ffffff"), "#2563eb");
 });
 
 test("brandFontFamily is baked onto footer text and link blocks", () => {
@@ -124,4 +155,15 @@ test("resolveShowPoweredBy: customers suppress only when entitled + opted out", 
     }),
     true,
   );
+});
+
+test("a three-digit colour is judged like its six-digit spelling", () => {
+  assert.equal(readableOn("#18181b", "#000"), "#ffffff");
+  assert.equal(readableOn("#777", "#fff", 3), "#777");
+  const footer = (bg: string) =>
+    JSON.stringify(buildMarketingFooterFragment({ brandFooterBgColor: bg }, "tokens")).replace(
+      /"#0{3}(?:0{3})?"/g,
+      '"black"',
+    );
+  assert.equal(footer("#000"), footer("#000000"));
 });

@@ -4,6 +4,106 @@ Notable changes to `@unitpost/email`. A change to the HTML a published document 
 
 ## Unreleased
 
+## 0.12.0
+
+Changes the HTML that rendering produces for some documents, and a few types, so it needs a version (breaking). Rendered HTML changes for:
+
+- a marketing document with its own unsubscribe link in an Html, Markdown or Image block (or with `unitpostFooter: "always"`), which now renders without Unitpost's footer;
+- a template that tests a contact's boolean value in a condition or gives it a `default`, or compares a Date field with a day: another branch may show;
+- every render with `showPoweredBy: true`: the "Sent with Unitpost" row has new markup and looks the same. Without it, our 61 sample templates and 70 section layouts render byte for byte as in 0.11.0.
+
+What your code may have to change:
+
+- `effectiveUnitpostFooter` returns `"auto"` or `"own"`, never `"always"`.
+- The design-lint rule `unsubscribe-link-not-ours` is now `unsubscribe-link-hidden` (`DesignHintRule`), and `footer-in-body` is a `fix`, not a `check`.
+- `parseTsxDocument` returns more `warnings`: every unknown or invalid attribute, every unknown element, and a component inside raw HTML, up to 12. If you treat a warning as a failure, expect new ones.
+
+### Added
+
+- `parseTsxDocument` notes a JS string in braces (`{"Hi there"}`), which is sent as typed, and a CSS name where a prop is meant (`padding-top`).
+- `checkDocumentLogic` returns `comparisons`: every comparison of a field with a written value, and the block it is in.
+- `lintEmailDesign` flags text whose own color can't be read on the dark card when `darkMode` is `"auto"`: dark mode changes the theme's colors only.
+- `lintEmailDesign` flags a table drawn as two columns (`paired-columns`): labels in one, values in the other slip out of step when a line wraps on a phone. Lines of one table, a Row each, no longer count as sections sitting too close.
+- `annotate` takes `words` (conditions and loops said in plain English) and `asLaidOut` (marks that take no room, for a card that must lay out as the email does).
+- `hasUnsubscribeLink` takes `shown` (only a link a reader can see) and `behind` (the color it sits on). `appendPoweredBy` and `appendPoweredByText` take `always`, for HTML that may quote the mark without carrying it.
+- An `{% if %}`, `{% unless %}` or `{% case %}` may open and close around styled words in a text line: `{% if offer %} <strong>{{ offer }}</strong>{% endif %}`. It was refused before. A `{% for %}` across styles still is.
+- Text takes `backgroundColor` and `borderRadius`; Column takes `verticalAlign` (`top`, `middle`, `bottom`). Unset, both render as before.
+- `checkDynamicTemplate`: what a recipient is missing for a template, and the error of a render that fails on values they have.
+- `sanitizeEmailHtml` takes `templateTags`, for a template being saved.
+- `conditionRowsToExpression` and `expressionToConditionRows` take `kindOf`, each field's kind: "is known" on a boolean field is written `!= nil`, since `blank` counts false as empty. Without it they write and read what they did. `fieldsComparedWithNil` lists the fields a condition compares with `nil`.
+- `documentLogicMistakes`: logic that parses but can't do what it says, like `<Branch if="Otherwise">`, `plan == "pro" or "max"` or `{{ first_name or "there" }}`, with what to write. `LOGIC_MISTAKES` is the list, and the language guide prints it.
+- A syntax error on another language's spelling (`{% elseif %}`, `&&`, `{{#if}}`, `? :`) says what to write. The error's `code` is unchanged.
+
+- `printedTags(doc, { subject })` lists another tool's merge tags in an email (`*|FNAME|*`, `%FIRST_NAME%`, `[[first_name]]`, `{first_name}`), which print as written, with what to write here. `documentLogicMistakes` names them too. It also finds another tool's date codes (`date: "MMMM D"`), which our `date` filter prints as letters.
+- `leftoverNotes(doc)` says what a layout left in an email that a reader would see: links that go nowhere, gray pictures, sample text.
+- `loopCutNotes(doc)` names each Loop with no `max` whose list in the sample data is longer than the 20 items it shows. A render says the same in `warnings` for its real data.
+- `inlineTagNote(parts)` finds a `{{ tag }}` in an email sent without a template, where nothing fills it.
+- `sanitizeEmailHtml` takes `keepBody`: the cleaned `<body>` tag, with its `style`, `bgcolor`, `text`, `class`, `id`, `dir` and `lang`, wraps the result. It takes `bodyTextOn` too: the color an Html block sits on, so a text color that wouldn't read there is left out. `htmlBlockSurfaces(doc)` gives that color for each Html block.
+- Colors are read as names (`navy`), `hsl()` and `rgb()` with spaces too, wherever contrast, dark mode or an imported background needs one.
+
+- Google Fonts. A stack made of a font from `WEB_FONTS` and an email-safe fallback (`webFontStack("Inter")`, `'Inter', Arial, Helvetica, sans-serif`) loads the font: `renderToHtml` adds an `@font-face` rule for each weight the email uses, and a rule that gives Outlook for Windows the fallback. The files come from `www.unitpost.com`, never from Google. A document without one renders byte for byte as before. So does `Inter, Arial, sans-serif`, until `canonicalFontStack` or `withCanonicalFonts(doc)` rewrites it.
+- `EmailBrand` (name, accent, heading and body font, logo) and what starts in it: `brandTheme` for a new email, `brandCopy` for a gallery design signed by the brand, `withBrandLook`, `brandLayout` and `newButtonLook`. Text and button labels reach 4.5:1 on what they sit on. `emailFontFor(name)` gives the nearest font an email can load.
+- `theme.headingFontFamily` (`headingFontFamily` / `heading-font-family` on `<Email>`): a font for headings.
+- `fontNotLoadedNote(stack)` and the design-lint rule `font-not-loaded` name a font readers won't get.
+- `removedStylesheetsNote(html)` says that a stylesheet loaded with `<link>` or `@import` is removed, and what to write instead.
+- `transactionalOptOutNote({ html, text })` says when an email sent as transactional has an unsubscribe link.
+- `unsubscribeLinkProblem(doc)` and `rawUnsubscribeLinkProblem({ html, text })` say what is wrong with a marketing email's unsubscribe link: it goes to a page of the sender's, nobody can see it, or the tag is text or inside another address.
+- `LOOP_SEE_ALL`: how to show part of a list and link to the rest. The language guide prints it.
+- `!` in a `className`: `sm:!text-left` (or `sm:text-left!`) wins over the block's own inline style on phones. A plain `sm:` rule can't, since an email's styles are inline. A class with `!` was ignored before.
+
+### Changed
+
+- **One unsubscribe footer, never two (ADR-0269, amended).** Any link to `{{unsubscribe_url}}` that readers can see replaces our footer: a Button or Link block, linked text, an image, Markdown, or an `<a href>` in an Html block or raw HTML. Before, only the components counted, and an email with its link in HTML went out with two footers. `unitpostFooter: "always"` is accepted and means `"auto"`; `"own"` counts any `<a href>` to the token, seen or not. A document without the field reads as `"auto"`.
+- The "Poster hero" and "Offer card" layouts, and the gallery designs that use them, fit a 360px phone: less padding inside the cards, and a 38px poster title (was 44px).
+- The "Order summary" and "Detail rows" layouts, and the gallery designs that use them, have a Row per line, so a label that wraps on a phone keeps its value beside it. "Logo + links" and "Footer + apps" stay side by side on phones, and "Byline" gives its link more room.
+- `ContactData` values may be booleans, and stay booleans in a template: `{% if vip %}` is false for `false`. A boolean equals its own text, so `vip == "true"` still works. `vip == blank` is true for `false`; `vip == nil` is true only without a value.
+
+- `font-family` in a `<span style>` or a link's style sets the words' font, in JSX and `parseTsx`, and `printTsx` prints it. It was dropped without a word, so an email that has one renders differently.
+- `font-size` in a `<span style>` or a link's style, in px, sets the words' size, in JSX and `parseTsx`, and `printTsx` prints it. It was dropped without a word, so an email that has one renders differently.
+- In a marketing document, a link whose whole address is another tool's unsubscribe tag (`*|UNSUB|*`, `%unsubscribe_url%`, `{% unsubscribe_link %}`…), or `{{unsubscribe_url}}` with `https://` before it or a filter that changes nothing, renders as `{{unsubscribe_url}}`. It was a dead link with Unitpost's footer under it.
+- `sanitizeEmailHtml` keeps what an email's text inherits from its `<body>` (font, color, line height, letter and word spacing, alignment, direction) on a `<div class="ee-body-style">` around the content. It was dropped with the tag, so text without a style of its own came out in the client's default font and black.
+- The marketing footer built without a footer color (`brandFooterBgColor`) takes the email's own background, with its text and link readable on it. It was white under a dark email. A color you set stays, and an email on white renders as before. `buildMarketingFooterFragment` leaves the band without a background then; `renderToHtml` fills it, and `fitMarketingFooter(fragment, background)` does the same for a preview.
+- Under raw HTML, the marketing footer reads the page color from the email's `<style>` too (`body { background: #111827 }`), not only from `<body>` itself. Such an email got a white band.
+- The marketing footer is a third shorter: 16px above and below (was 32) and 4px between its lines (was 12). Same lines, same words.
+- `unitpostFooter: "own"` doesn't count a link nobody could click: nothing between `<a>` and `</a>`, or a plain `display:none`. Saving, publishing or sending with only such a link is refused; a link that only looks hidden still counts.
+- With dark mode on, a button in our default near-black turns light on the dark card, where it all but disappeared. A button in any other color stays as it is.
+- `lintEmailDesign` counts a link to a made-up `.example` site as a placeholder, like one to `example.com`.
+- `<Column width="25%">` is 25. It was read as 50 without a word. A width outside 1 to 100 is still ignored, now with a note.
+
+- The pictures of the Image hero and Article feature layouts fill a 600 px email's column (552 px, were 480), so they line up with the layouts around them. Layouts no longer share a name: Label hero, Bordered cards and Simple steps are the plain ones.
+- A sans Google Font starts over the reader's system font instead of Arial: `webFontStack("Inter")`, and `Inter` written alone. A stack that names its fallback keeps it, so saved documents render as before.
+- The sample templates greet and name other people (Eve, Max, Mia, Leo and so on), in their `sampleValues` and in a few signatures. Nothing else in them changed.
+- "Sent with Unitpost", and a layout still carrying the sample logo, load the new logo from a new address (`unitpost-logo-192.png`). Emails already sent keep the old picture at its old address. `isDefaultLogo(src)` knows both.
+- `convertTemplateDocument` to `"simple"` sets a Loop's items apart by one blank line, with the lines of an item together, and leaves no double gap where a Loop or a Condition shows nothing. A line that stood at the right of another column (a price) starts at the left, unless the whole row does.
+
+### Fixed
+
+- A `{% if %}` or `{% for %}` around some `<li>` of a `<List>` was left out without a word, so words for some readers reached everyone. `parseTsx` refuses it now and says how to write it, and `convertTemplateDocument` to `"design"` keeps such an HTML list as HTML. Words in a `<List>` outside an item, still left out, are named in `warnings` and by `checkCode`.
+- A `<` in a condition (`{% if price <= 20 %}`) keeps its place in `parseTsx`, whatever comes after it.
+- A condition compares a Date field with a day (`2026-07-09`) as days. The field holds its day at midnight UTC, and as text `==` and `<=` missed the day itself while `>` held on it. A date with any other time compares as before.
+- A render with `annotate` shows what is sent in five more cases: an Html block's `style`, `href` or other attribute that holds a variable or a tag, an unsubscribe link inside an `{% if %}` that comes out empty, a numbered list in a Simple email's Loop, and a Simple image with nothing to show. Sends were right.
+- `convertTemplateDocument` to `"simple"` turns `{% for %}` and `{% if %}` lines into Loop and Condition blocks, as to `"design"`. Before, the tags were left on lines of their own and never closed.
+- "Sent with Unitpost" keeps its place and its size under an email whose own CSS styles every link, image or paragraph.
+- `sanitizeDesignHtml` keeps template tags whole inside attribute values: quotes in `alt="{% if plan == "pro" %}…"` are written `&quot;`, and a `style` that holds a tag is kept instead of dropped.
+- `collectDocumentWarnings` no longer says "Unsafe HTML removed" about an HTML block whose attributes only hold template tags.
+- `checkDocumentLogic` names the `contact.custom_fields` path in a text block instead of blaming its formatting.
+
+- `printTsx` escapes a `"` in the address of a link inside a text. `{{ name | default: "you" }}` was cut at the quote when the code was read back.
+- `parseTsx` takes what a `<Code>` or `<Markdown>` holds as written. A `<` in it, as in `a < b`, hid the closing tag, and line breaks between tags became spaces. A `</Code>` or `</Markdown>` in the text prints as `<\/Code>` and reads back; it ended the block. Raw HTML with a comment that never ends prints with its `-->`, so the blocks after it stay.
+- Messages about a template's logic say what helps: a tag cut in two by bold or a link is named, a filter is suggested only when the name is close (`shout` no longer gets `sort`), and another tool's own page (`*|ARCHIVE|*`) isn't answered with a variable.
+- `printedTags` finds another tool's tag in lower case too (`%first_name%`), not only `%FIRST_NAME%`. Prices and encoded addresses (`50% off and 20% more`, `%20`) are still left alone.
+- A Loop named `unsubscribe_url` could take an Unsubscribe button somewhere else and leave Unitpost's footer out. The name is refused, and the footer comes back.
+- An unsubscribe link hidden by a rule in `@media all` or `screen`, by `<font color>`, by a move off the page or by a see-through color doesn't count as one readers can see.
+- The plain-text footer has no hanging "·" when the workspace has a name and no address.
+- A Markdown block renders `_italic_` and `__bold__`. They printed with their underscores. Only the author's own marks count, not underscores in code or in a filled-in value.
+- An Image block with no `src` is left out of a Simple email as well. Its alt text and link went out alone.
+- The plain-text version of a Markdown block keeps underscores inside words: a code like `SAVE_20_NOW` lost them. Turning a Design email into a Simple one kept the same mistake and could rename a tag: `{{ first_name }}` became `{{ firstname }}`.
+- HTML whose tags nest without end, or whose closing tags match nothing, is cleaned and turned into text in time that grows with its length. It grew with the square of it: 512 KB took 6 to 12 s. HTML with more than 1,000 tags open at once keeps its text and loses the tags beyond that depth; everything else comes out as before.
+- A Section with a `background-image` inside another one no longer nests one Outlook shape in another, which Outlook can't draw. The inner section shows its `background-color` in Outlook for Windows, and its picture everywhere else. HTML changes only for such a pair.
+- A Loop or a Condition inside a Section of a Simple document is kept, by `normalizeSimpleDocument` and in a render. It was left out.
+- The preview server's test send works with an `UNITPOST_API_KEY` that ends in a line break. A key that can't be sent gives a plain message; the key itself is no longer in it.
+- `parseTsx` keeps an HTML `<section>…</section>` in lower case as raw HTML. It became an empty `<Section>`, and what it held was lost. An empty one is still a `<Section>`.
+
 ## 0.11.0
 
 Additions only. A document that uses none of them renders the HTML it rendered in 0.10.1.
@@ -84,6 +184,7 @@ Publishes when this version reaches `main` (`publish-email.yml`). It includes 0.
 ## 0.8.0
 
 Publishes when this version reaches `main` (`publish-email.yml`). **Breaking:** the HTML of every document differs from 0.7.0, in up to four places, and nowhere else; no plain-text part changed:
+
 - a `word-break` declaration on the body and footer cells, on headings and on column cells (every golden render changed);
 - around the markup of each Html block, a `<div class="ee-html" style="word-break:normal">` (in `golden.json`, the one parity fixture with an Html block, and the two author-HTML renders added for it);
 - the frame `style` of each image with a set width, and its link's when the image is linked (78 of the 138 golden renders at the time: 47 samples, 30 layouts, 1 parity fixture). Images without a width render byte-for-byte as before;
@@ -96,8 +197,9 @@ Publishes when this version reaches `main` (`publish-email.yml`). **Breaking:** 
   - **Headings and column cells keep whole words** (`word-break:normal`). Measured on the kit with the rule applied everywhere:
     - display headings broke mid-word ("DOUBL/E" in `hero-poster` at 375px);
     - narrow side-by-side columns shrank below their longest word ("check/out", "24,1/80"), in emails that fit before.
-    
+
     A heading's or column's own custom CSS can still set `break-word`; the system emails do this where they print a domain into a heading.
+
   - **An author's own HTML keeps its word breaking.** An Html block's markup sits in a `word-break:normal` div of its own (`class="ee-html"`, inside any wrapper the block had). Without it, an author's table with no set widths broke its short cells mid-word, on desktop too: an exported invoice went "Descri/ption", "Qua/ntity" and "$1,29/9.00", and a React Email row "$12,480.00", in Chromium and WebKit at 600 and 800px (found before release, 2026-12-06). That covers every Code template and every template imported by Migration, each stored as one Html block, an Html block in a Design email, and a workspace's own footer HTML. With the div, all of them lay out exactly as on 0.7.0, measured in both engines at 375, 600 and 800px. An Html block whose own custom CSS sets `word-break` gets no div, so the author's choice reaches their markup, as before. `golden.json` pins a receipt as an Html block and as a whole Code email.
   - **Measured on our own blocks, 0.7.0 + the image fix against this change:** 302 renders (61 samples light and dark, 70 layouts, 51 system emails with normal and long values, 8 long-string cases; none holds an Html block, which the point above covers).
     - Desktop: 906 screenshots at 600, 800 and 1280px are pixel-identical.

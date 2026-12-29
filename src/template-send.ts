@@ -25,6 +25,7 @@ import type {
   RenderOptions as LogicOptions,
   TemplateErrorJSON,
 } from "./template-language";
+import { LIMITS } from "./template-language/limits";
 import { interpolate } from "./util";
 
 // Names the system owns in v2 data: a caller value under them is replaced.
@@ -86,7 +87,7 @@ export function buildTemplateData(input: {
   contactTags?: readonly string[];
   contactCommerce?: Readonly<Record<string, unknown>>;
 }): Record<string, unknown> {
-  const contact: Record<string, string | number> = {};
+  const contact: Record<string, string | number | boolean> = {};
   for (const [k, v] of Object.entries(input.contact ?? {})) {
     if (v === null || v === undefined || String(v) === "") continue;
     put(contact, k, v);
@@ -223,13 +224,35 @@ export function flattenTemplateVariables(
   return out;
 }
 
-// The clock for a message's second try after a render_timeout.
-const RETRY_RENDER_MS = 1000;
+// A message's second try after a render_timeout has LIMITS.retryRenderMs, 2 s of
+// CPU time (workClock). It was 1 s by the clock, which a busy server passed on
+// emails that render fine, and the recipient's email failed. A render that ended
+// within that second used at most 1 s of CPU, so every email that went out still
+// does. It isn't higher because the thread serves nobody else meanwhile: the
+// steps and the 1 MB size alone would allow 2.4 s on an M-series Mac (2026-12-25;
+// a 95 KB order email takes 26 ms), and more on a slower server.
+
+type CpuProcess = {
+  threadCpuUsage?: () => { user: number; system: number };
+  cpuUsage?: () => { user: number; system: number };
+};
+
+/**
+ * Milliseconds of CPU this thread has used, so time a render spends waiting
+ * for a busy CPU doesn't count. The whole process's where a thread's own isn't
+ * available (Node before 23.9), and the plain clock in a browser.
+ */
+export function workClock(): number {
+  const proc = (globalThis as { process?: CpuProcess }).process;
+  const used = proc?.threadCpuUsage?.() ?? proc?.cpuUsage?.();
+  if (used) return (used.user + used.system) / 1000;
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
 
 // The flat values a workspace footer's tokens fill from, as v1 resolved them
 // (resolveVariablesWithContact): the send's own, then the contact's built-in
 // fields and the fields declared as contact variables, then fallbacks.
-function footerValues(
+export function footerValues(
   doc: EmailDocument,
   provided: Record<string, unknown> | undefined,
   contact: ContactData | undefined,
@@ -265,6 +288,8 @@ export type TemplateSendRender = {
   warnings: string[];
   error?: TemplateErrorJSON;
   skipReason?: string;
+  // The HTML's size, as the 1 MB limit counts it (DocumentMessage.htmlBytes).
+  htmlBytes?: number;
   language: "v1" | "v2";
 };
 
@@ -331,7 +356,7 @@ export function renderTemplateForSend(input: {
     contactTags: input.contactTags,
     contactCommerce: input.contactCommerce,
   });
-  const render = (limits?: { maxRenderMs: number }) =>
+  const render = (retry?: Pick<LogicOptions, "limits" | "clock">) =>
     renderDocumentMessage({
       doc,
       subject: input.subject,
@@ -349,7 +374,7 @@ export function renderTemplateForSend(input: {
       text: input.text,
       logic: {
         ...input.logic,
-        ...(limits ? { limits: { ...input.logic?.limits, ...limits } } : {}),
+        ...retry,
         onMissing: input.preview ? "keep" : "empty",
         ...(input.checkOnly === "logic" ? { checkOnly: true } : {}),
       },
@@ -357,10 +382,17 @@ export function renderTemplateForSend(input: {
   let result = render();
   // The step budget bounds the work a message does whatever the clock says;
   // the clock is its backstop. A pause outside the render (garbage
-  // collection, a throttled CPU) can pass it on an ordinary message, which
-  // the old language never timed, so a timeout gets one more try with more
-  // time before it fails the message (independent review on #2025).
-  if (result.outcome === "render_timeout") result = render({ maxRenderMs: RETRY_RENDER_MS });
+  // collection, a throttled or busy CPU) can pass it on an ordinary message,
+  // which the old language never timed, so a timeout gets one more try that
+  // counts only the CPU time it uses. Whether an email goes out then depends
+  // on the email, not on how busy the server is, and the check agrees with
+  // the send (independent review on #2025; 2026-12-25).
+  if (result.outcome === "render_timeout") {
+    result = render({
+      limits: { ...input.logic?.limits, maxRenderMs: LIMITS.retryRenderMs },
+      clock: workClock,
+    });
+  }
   const missingPaths = result.missing;
   const outcome = result.outcome === "missing_data" && input.preview ? "rendered" : result.outcome;
   return {
@@ -374,35 +406,64 @@ export function renderTemplateForSend(input: {
     warnings: result.warnings,
     error: result.error,
     skipReason: result.skipReason,
+    htmlBytes: result.htmlBytes,
     language: "v2",
   };
 }
 
-const CONTACT_TAGS_PATH = /\bcontact\.tags\b/;
+// A quote as a template's text, the document's JSON or HTML may hold it.
+const QUOTE = /\\?["']|&(?:quot|apos|#0*3[49]|#x0*2[27]);/.source;
+
+/** `contact.<name>`, also spelled `contact["<name>"]`. */
+const contactPath = (name: "tags" | "commerce"): RegExp =>
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- `name` is one of the two literals of its type; no template text or request value reaches the pattern.
+  new RegExp(`\\bcontact(?:\\.|\\[\\s*(?:${QUOTE}))${name}\\b`);
+
+const CONTACT_TAGS_PATH = contactPath("tags");
+
+/** The texts a message has beside its document: the subject and the From name. */
+type MessageTexts = readonly (string | null | undefined)[];
+
+const mentions = (path: RegExp, doc: EmailDocument, texts: MessageTexts): boolean =>
+  usesTemplateLogic(doc) &&
+  (texts.some((text) => path.test(text ?? "")) || path.test(JSON.stringify(doc)));
 
 /**
  * Whether a v2 template may read the recipient's tags (`contact.tags`), so a
- * send loads them only for one that does. Over-inclusive on purpose (a
- * mention anywhere in the document or subject): loading them for nothing
- * costs one read; missing them would print an empty list.
+ * send loads them only for one that does. `texts` is every text that renders
+ * with the document: the subject and the From name. Over-inclusive on purpose
+ * (a mention anywhere in them): loading the tags for nothing costs one read;
+ * missing them would print an empty list, and take a condition's other branch.
  */
-export function templateReadsContactTags(doc: EmailDocument, subject?: string | null): boolean {
-  if (!usesTemplateLogic(doc)) return false;
-  return CONTACT_TAGS_PATH.test(subject ?? "") || CONTACT_TAGS_PATH.test(JSON.stringify(doc));
+export function templateReadsContactTags(doc: EmailDocument, ...texts: MessageTexts): boolean {
+  return mentions(CONTACT_TAGS_PATH, doc, texts);
 }
 
-const CONTACT_COMMERCE_PATH = /\bcontact\.commerce\b/;
+const CONTACT_COMMERCE_PATH = contactPath("commerce");
 
 /**
  * Whether a v2 template may read the recipient's shopping totals
  * (`contact.commerce.*`), so a send loads them only for one that does.
  * Over-inclusive, as templateReadsContactTags is.
  */
-export function templateReadsContactCommerce(doc: EmailDocument, subject?: string | null): boolean {
+export function templateReadsContactCommerce(doc: EmailDocument, ...texts: MessageTexts): boolean {
+  return mentions(CONTACT_COMMERCE_PATH, doc, texts);
+}
+
+// `"now" | date`, `'today' | date`, with the quote as HTML may hold it, and the
+// filters that count from today. Not the word in the copy: "Shop now" and
+// "Today only" read no clock (toDate takes the exact words).
+const READS_CLOCK = new RegExp(`(?:${QUOTE})(?:now|today)(?:${QUOTE})|\\bdays_(?:until|since)\\b`);
+
+/**
+ * Whether a template may read the time it renders at, so a check of a later
+ * send belongs to that send's time. `extra` is what else can hold the word: the
+ * From name, fallback values. Over-inclusive, as templateReadsContactTags is: a
+ * quoted "now" in the copy costs one more check when the send time changes.
+ */
+export function templateReadsClock(doc: EmailDocument, ...extra: unknown[]): boolean {
   if (!usesTemplateLogic(doc)) return false;
-  return (
-    CONTACT_COMMERCE_PATH.test(subject ?? "") || CONTACT_COMMERCE_PATH.test(JSON.stringify(doc))
-  );
+  return [doc, ...extra].some((part) => READS_CLOCK.test(JSON.stringify(part ?? "")));
 }
 
 // The send path's guard on the preview/send line (ADR-0275): an `annotate`

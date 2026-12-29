@@ -29,6 +29,7 @@ import {
   type LogicBlock,
 } from "./schema";
 import { newBlockId } from "./blocks";
+import { wordSize } from "./word-size";
 import { isLogicBlock } from "./logic-blocks";
 import { normalizeBorderAttrs } from "./border-attrs";
 import { dedentText } from "./dedent";
@@ -38,14 +39,17 @@ import {
   isWordOrDash,
   matchAtRunStarts,
   scanInlineTokens,
+  outsideListItems,
   scanListItems,
   stripDelimited,
   stripDoctypes,
   stripElements,
   stripTags,
+  stripDelimitedAsciiCi,
 } from "./linear-scans";
 import {
   COLUMN_OUTSIDE_ROW,
+  LOGIC_AROUND_ITEMS,
   ROW_CHILD_NOT_COLUMN,
   ROW_IN_SECTION,
   containerInColumn,
@@ -129,7 +133,8 @@ const KNOWN_TAGS = new Set([...Object.keys(TAG_TO_TYPE), "Branch"]);
 // `logic: false`): the logic tags are then raw HTML, as before M1. The parse
 // is synchronous, so the flag never outlives the call.
 let logicTagsOn = true;
-function resolveKnownTag(tag: string): string | null {
+/** Internal, for code-tree.ts (public.ts doesn't export it). */
+export function resolveKnownTag(tag: string): string | null {
   if (!logicTagsOn && LOGIC_TAGS.has(tag)) return null;
   if (KNOWN_TAGS.has(tag)) return tag;
   const match = [...KNOWN_TAGS].find(
@@ -138,8 +143,137 @@ function resolveKnownTag(tag: string): string | null {
   return match ?? null;
 }
 
+/** Our name for the tag that opens here, or null when it is HTML. */
+export function componentOf(open: { tag: string; html?: true }): string | null {
+  return open.html ? null : resolveKnownTag(open.tag);
+}
+
+// What a parse couldn't use, in plain words (parseTsxDocument's `warnings`).
+// A dropped attribute or an element we don't have changes the email without a
+// word, and an unsubscribe link inside one is lost with it (2026-12-22: an
+// `<Else>` that isn't ours). Set for one synchronous parse, as logicTagsOn is.
+let notes: Set<string> | null = null;
+
+// Asked for each HTML <section> or <row> whether it keeps what it holds
+// (parseTsxDocument's `htmlSections`). Set for one synchronous parse too.
+let keepsSection: ((html: string) => boolean) | null = null;
+const MAX_NOTES = 12;
+
+const IF_WORDS = /^(?:if|else|elseif|elsif|elif|otherwise|when|unless|switch|case|default|show)$/i;
+const LOOP_WORDS = /^(?:for|foreach|each|repeat|map)$/i;
+// Written as a component (<Link>), not as HTML (<link>).
+const isComponentTag = (tag: string) => /^[A-Z]/.test(tag);
+
+function noteElement(tag: string, inside?: string): void {
+  if (!notes || !isComponentTag(tag)) return;
+  if (inside) {
+    if (resolveKnownTag(tag) && inside !== "Email")
+      notes.add(
+        INLINE_BEARING.has(inside) && (tag === "Condition" || tag === "Loop")
+          ? `<${tag}> inside <${inside}> does nothing: everyone gets its words. ${
+              inside === "List"
+                ? `Put a <List> of those items inside the <${tag}>.`
+                : `Write ${tag === "Loop" ? "{% for … %}…{% endfor %}" : "{% if … %}…{% endif %}"} there.`
+            }`
+          : INLINE_BEARING.has(inside)
+            ? `<${tag}> inside <${inside}> was read as plain words; write inline HTML there, like <a href="…">.`
+            : `<${tag}> inside <${inside}> was kept as raw HTML, so it isn't a block; move it out${isComponentTag(inside) ? "" : ", or use <Section>"}.`,
+      );
+    return;
+  }
+  if (resolveKnownTag(tag)) return;
+  const instead = IF_WORDS.test(tag)
+    ? ' Write <Condition><Branch if="…">…</Branch><Branch>…</Branch></Condition>.'
+    : LOOP_WORDS.test(tag)
+      ? ' Write <Loop each="order.items" as="item">…</Loop>.'
+      : tag === "Html"
+        ? " Write the HTML itself, without <Html>."
+        : "";
+  notes.add(
+    tag === "Email"
+      ? "<Email> wasn't the outermost element, so everything in it was kept as raw HTML; remove what comes before it."
+      : `<${tag}> isn't an element here; it was kept as raw HTML.${instead}`,
+  );
+}
+
+// The attributes a block was written with and doesn't have.
+function noteAttributes(raw: Record<string, unknown>, invalid: ReadonlySet<string>, used: object) {
+  if (!notes) return;
+  const tag = TYPE_TO_TAG[raw.type as keyof typeof TYPE_TO_TAG];
+  for (const key of Object.keys(raw)) {
+    // A refused value whose place a default took is in `used` too.
+    if (!tag || (key in used && !invalid.has(key)) || key === "key" || PROTECTED_KEYS.has(key))
+      continue;
+    const name = camelToKebab(key);
+    notes.add(
+      invalid.has(key)
+        ? `<${tag}> \`${name}\` value isn't valid; it was ignored.${spacingHint(key, raw[key])}`
+        : `<${tag}> has no \`${name}\` attribute; it was ignored.${key === "style" || key === "css" ? " Use `custom-css`." : spacingHint(key, raw[key])}`,
+    );
+  }
+}
+
+/** A column's width is its share of the row, so `width="25%"` is 25. */
+function percentWidth(width: unknown): { width?: number } {
+  const percent = typeof width === "string" ? /^\s*(\d{1,3}(?:\.\d+)?)\s*%\s*$/.exec(width) : null;
+  return percent ? { width: Number(percent[1]) } : {};
+}
+
+// {"Hi"}, {" "}, {`<table>…`} and {/* a note */} are how React says it. Here
+// the words are the content, so the braces go out with the email; only <Code>
+// reads them. An attribute's `={"…"}` is fine, and `{{ "x" | upper }}` is ours.
+const JSX_STRING = /(?<![={]\s*)\{\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`]*`)\s*\}(?!\})/;
+const JSX_NOTE_OPEN = /(?<![={]\s*)\{\s*\/\*/g;
+const JSX_NOTE_END = /\s*\}(?!\})/y;
+
+// The first {/* … */}. By hand: a regex reads on to the end from every "{/*"
+// that isn't closed, 7 seconds for 400 KB of them (review of #2244).
+function firstJsxNote(code: string): { index: number; text: string } | null {
+  JSX_NOTE_OPEN.lastIndex = 0;
+  for (let open = JSX_NOTE_OPEN.exec(code); open; open = JSX_NOTE_OPEN.exec(code)) {
+    const close = code.indexOf("*/", JSX_NOTE_OPEN.lastIndex);
+    if (close < 0) return null;
+    // Every opener before this close ends at it too.
+    JSX_NOTE_END.lastIndex = JSX_NOTE_OPEN.lastIndex = close + 2;
+    if (JSX_NOTE_END.test(code))
+      return { index: open.index, text: code.slice(open.index, JSX_NOTE_END.lastIndex) };
+  }
+  return null;
+}
+
+function noteJsxStrings(code: string): void {
+  const words = stripDelimitedAsciiCi(code, "<code", "</code>");
+  const string = JSX_STRING.exec(words);
+  const note = firstJsxNote(words);
+  const found = note && !(string && string.index < note.index) ? note.text : string?.[0];
+  if (!found) return;
+  const short = found.length > 24 ? `${found.slice(0, 20)}…}` : found;
+  notes?.add(
+    `\`${short.replace(/\s+/g, " ")}\` is sent as typed, braces included; write the words or HTML without \`{…}\`.`,
+  );
+}
+
+// `padding-top={8}` and `padding="8px 4px"` are how CSS says it; here one
+// attribute holds the sides.
+function spacingHint(key: string, value: unknown): string {
+  const m = /^(padding|margin)(Top|Right|Bottom|Left|X|Y)?$/.exec(key);
+  if (!m) return "";
+  const read = Number.parseInt(String(value), 10);
+  const n = Number.isNaN(read) ? 8 : read;
+  const side = m[2]?.toLowerCase();
+  const sides =
+    !side || side === "y"
+      ? `top: ${n}, bottom: ${n}`
+      : side === "x"
+        ? `left: ${n}, right: ${n}`
+        : `${side}: ${n}`;
+  return ` Write \`${m[1]}={{ ${sides} }}\` (a side left out is 0).`;
+}
+
 // Leaf tags whose inner text maps to a `text` prop.
 const TEXT_BEARING = new Set(["Text", "Heading", "Button", "Link"]);
+// Leaf tags whose inner markup is read as inline HTML.
+const INLINE_BEARING = new Set(["Text", "Heading", "List"]);
 
 // Attribute names use kebab-case in TSX (e.g. margin-bottom) but camelCase in
 // the JSON model (marginBottom). Convert between them.
@@ -162,6 +296,11 @@ function escapeInline(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+// An attribute in it: a `"`, as in {{ name | default: "you" }}, would end it.
+function escapeInlineAttr(s: string): string {
+  return escapeInline(s).replace(/"/g, "&quot;");
+}
+
 // True when any run carries marks (so it must be printed as inline HTML).
 function runsHaveMarks(runs: InlineRun[] | undefined): boolean {
   return Boolean(runs && runs.some((r) => r.marks));
@@ -182,13 +321,12 @@ function printInlineRuns(runs: InlineRun[]): string {
       const styles: string[] = [];
       if (m.color) styles.push(`color: ${m.color}`);
       if (m.background) styles.push(`background-color: ${m.background}`);
+      if (m.fontFamily) styles.push(`font-family: ${m.fontFamily.replace(/"/g, "'")}`);
+      if (m.fontSize) styles.push(`font-size: ${m.fontSize}px`);
       if (m.link != null && m.underline === false) styles.push("text-decoration: none");
-      if (m.link != null) {
-        const style = styles.length ? ` style="${styles.join("; ")}"` : "";
-        html = `<a href="${escapeInline(m.link)}"${style}>${html}</a>`;
-      } else if (styles.length) {
-        html = `<span style="${styles.join("; ")}">${html}</span>`;
-      }
+      const style = styles.length ? ` style="${escapeInlineAttr(styles.join("; "))}"` : "";
+      if (m.link != null) html = `<a href="${escapeInlineAttr(m.link)}"${style}>${html}</a>`;
+      else if (style) html = `<span${style}>${html}</span>`;
       return html;
     })
     .join("");
@@ -196,8 +334,10 @@ function printInlineRuns(runs: InlineRun[]): string {
 
 // Parse a fragment of inline HTML back into runs. Tolerant: unknown tags are
 // stripped (their text is kept). Recognizes strong/b, em/i, u, a[href], span,
-// and reads color / background-color from inline style attributes.
-function parseInlineRuns(html: string): InlineRun[] {
+// and reads color / background-color / font-family / font-size from inline style
+// attributes. `fonts: false` leaves the font and its size out: HTML being
+// imported names them on every span, and the design has its own.
+function parseInlineRuns(html: string, { fonts = true } = {}): InlineRun[] {
   type Active = NonNullable<InlineRun["marks"]>;
   const runs: InlineRun[] = [];
   const stack: Active[] = [];
@@ -258,9 +398,9 @@ function parseInlineRuns(html: string): InlineRun[] {
       // `<a href='…'>` and unquoted hrefs lost their link when a template
       // moved from Code to Design (link-safety audit A4, 2026-12-15).
       mark.link = attrOf(` ${attrs ?? ""}`, "href") ?? "";
-      readStyle(attrs ?? "", mark);
+      readStyle(attrs ?? "", mark, fonts);
     } else if (tag === "span") {
-      readStyle(attrs ?? "", mark);
+      readStyle(attrs ?? "", mark, fonts);
     }
     // Push even an empty mark so the matching close tag pops correctly.
     stack.push(mark);
@@ -269,17 +409,22 @@ function parseInlineRuns(html: string): InlineRun[] {
   return runs;
 }
 
-function readStyle(attrs: string, mark: NonNullable<InlineRun["marks"]>) {
-  const style = /style\s*=\s*"([^"]*)"/.exec(attrs);
+function readStyle(attrs: string, mark: NonNullable<InlineRun["marks"]>, fonts: boolean) {
+  const style = /style\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(attrs);
   if (!style) return;
-  for (const decl of style[1].split(";")) {
+  // Decoded first: a browser writes a quoted font as `&quot;`, which has a `;`.
+  for (const decl of decodeInline(style[1] ?? style[2] ?? "").split(";")) {
     const [k, v] = decl.split(":");
     if (!k || !v) continue;
     const key = k.trim().toLowerCase();
     const val = v.trim();
     if (key === "color") mark.color = val;
     else if (key === "background-color" || key === "background") mark.background = val;
-    else if (key === "text-decoration" && val.toLowerCase() === "none" && mark.link != null)
+    else if (key === "font-family" && fonts) mark.fontFamily = val;
+    else if (key === "font-size" && fonts) {
+      const size = wordSize(val);
+      if (size) mark.fontSize = size;
+    } else if (key === "text-decoration" && val.toLowerCase() === "none" && mark.link != null)
       mark.underline = false;
   }
 }
@@ -395,10 +540,14 @@ function lenientParse<T>(
   // caller's schema for unknown types.
   const target = concreteSchemaFor(raw, schema) as typeof schema;
   let candidate: Record<string, unknown> = raw;
+  const invalid = new Set<string>();
   // Bounded retries — at most one drop per own key, plus a final attempt.
   for (let attempt = 0; attempt <= Object.keys(raw).length + 1; attempt++) {
     const result = target.safeParse(candidate);
-    if (result.success) return result.data as T;
+    if (result.success) {
+      noteAttributes(raw, invalid, result.data as object);
+      return result.data as T;
+    }
     // Collect the TOP-LEVEL prop names the failing issues point at. A nested
     // object prop (border/margin/padding) reports its bad leaf deeper in the
     // path; we drop the whole top-level prop, which is the safe granular unit
@@ -412,7 +561,10 @@ function lenientParse<T>(
       const key = issue.path.find(
         (seg): seg is string => typeof seg === "string" && ownKeys.has(seg),
       );
-      if (key && !PROTECTED_KEYS.has(key)) badKeys.add(key);
+      if (key && !PROTECTED_KEYS.has(key)) {
+        badKeys.add(key);
+        invalid.add(key);
+      }
     }
     if (badKeys.size === 0) {
       // The failure is structural / on a protected key — not something we can
@@ -433,13 +585,15 @@ function lenientParse<T>(
 // Tokenizer
 // ---------------------------------------------------------------------------
 
-type Token =
+export type Token =
   | {
       kind: "open";
       tag: string;
       attrs: Record<string, unknown>;
       selfClose: boolean;
       raw: string;
+      /** A name of ours that is HTML's own here (markHtmlContainers, isHeadLink). */
+      html?: true;
     }
   | { kind: "close"; tag: string; raw: string }
   | { kind: "text"; value: string; raw: string };
@@ -449,7 +603,7 @@ type Token =
 // `border={{ style: "solid" }}`), skipping over braces inside quoted strings
 // so a literal "}" in a color/string value can't close the expression early.
 // Returns -1 if unbalanced (caller falls back to treating the rest as text).
-function findBalancedBraceEnd(input: string, openIdx: number): number {
+export function findBalancedBraceEnd(input: string, openIdx: number): number {
   let depth = 0;
   let quote: '"' | "'" | null = null;
   for (let i = openIdx; i < input.length; i++) {
@@ -555,11 +709,183 @@ function parseAttrs(raw: string): Record<string, unknown> {
   return attrs;
 }
 
-function tokenize(input: string): Token[] {
+// Blocks whose content is text, tags and all.
+type TextTag = "Code" | "Markdown";
+const holdsText = (tag: string): tag is TextTag => tag === "Code" || tag === "Markdown";
+const CONTAINER_TAGS = new Set(["Section", "Row", "Column", "Condition", "Branch", "Loop"]);
+
+// A block's text ends at the first `</Code>`, so one that is part of the text is
+// written `<\/Code>`, and one that has a backslash gets one more. Reading takes
+// one off.
+const TEXT_CLOSE = /<(\\*)(\/\s*(?:Code|Markdown)\s*>)/g;
+const toBlockText = (text: string) => text.replace(TEXT_CLOSE, "<\\$1$2");
+const fromBlockText = (text: string) =>
+  text.replace(TEXT_CLOSE, (_, slashes: string, close: string) => `<${slashes.slice(1)}${close}`);
+
+// Where `pattern` comes next, from a place on; Infinity when it doesn't. Asked
+// for places in order, it reads each stretch of the input once.
+function nextMatch(input: string, pattern: RegExp): (from: number) => number {
+  let asked = 0;
+  let found = -1;
+  return (from) => {
+    if (from < asked || from > found) {
+      asked = pattern.lastIndex = from;
+      found = pattern.exec(input)?.index ?? Infinity;
+    }
+    return found;
+  };
+}
+
+/** What stands before `at` on its line when that is only spaces, else null. */
+function indentBefore(input: string, at: number): string | null {
+  let from = at;
+  while (from > 0 && (input[from - 1] === " " || input[from - 1] === "\t")) from--;
+  return from === 0 || input[from - 1] === "\n" ? input.slice(from, at) : null;
+}
+
+// Where the `</tag>` of a text block starts, from its opening tag and its text
+// on; -1 when it has none. One inside a comment is only words, unless the text
+// just shows a `<!--` and the `-->` is some later block's.
+function textBlockEnds(input: string): (tag: TextTag, open: number, from: number) => number {
+  const comment = nextMatch(input, /<!--/g);
+  const commentEnd = nextMatch(input, /-->/g);
+  const opening = nextMatch(input, /<[a-z!]/gi);
+  const closing = nextMatch(input, /<\//g);
+  const own = {
+    Code: { opens: nextMatch(input, /<Code[\s/>]/g), closes: nextMatch(input, /<\/\s*Code\s*>/g) },
+    Markdown: {
+      opens: nextMatch(input, /<Markdown[\s/>]/g),
+      closes: nextMatch(input, /<\/\s*Markdown\s*>/g),
+    },
+  };
+  return (tag, open, from) => {
+    const { opens, closes } = own[tag];
+    // Read once: a long one is looked at for every comment in the text.
+    let indent: string | null | undefined;
+    for (let at = from; ;) {
+      const close = closes(at);
+      if (close === Infinity) return -1;
+      const start = comment(at);
+      if (start > close) return close;
+      const end = commentEnd(start + 4);
+      if (end === Infinity) return close;
+      const after = end + 3;
+      if (close < end) {
+        // A tag opens between the two: that `-->` is another block's.
+        if (opening(close + 2) < end) return close;
+        const next = closes(after);
+        if (next === Infinity) return close;
+        // Another block of this kind opens before the next `</tag>`, which is
+        // then that one's: when the tag around this block closes in between, or
+        // `</tag>` stands right under its `<tag>`, where we print it (a line of
+        // the text is further in).
+        if (opens(after) < next) {
+          if (closing(close + 2) < end) return close;
+          if (indent === undefined) indent = indentBefore(input, open);
+          if (indent !== null && indentBefore(input, close) === indent) return close;
+        }
+      }
+      at = after;
+    }
+  };
+}
+
+// `<section>` in lower case is HTML's own. Read as our <Section> it came out
+// empty and its words were lost, so one that holds something, and is closed, is
+// raw HTML; `<row>` the same. An empty one stays ours, and so does one that
+// nothing closes, which is refused.
+function markHtmlContainers(tokens: Token[]): Token[] {
+  const open = new Map<string, { at: Token; seen: number }[]>([
+    ["section", []],
+    ["row", []],
+  ]);
+  let seen = 0;
+  for (const t of tokens) {
+    const around = t.kind === "text" ? undefined : open.get(t.tag.toLowerCase());
+    if (around && t.kind === "close") {
+      const { at, seen: before } = around.pop() ?? { at: t, seen };
+      if (at.kind === "open" && at.tag === t.tag && !KNOWN_TAGS.has(t.tag) && seen > before)
+        at.html = true;
+    }
+    if (!isBlankText(t)) seen++;
+    if (around && t.kind === "open" && !t.selfClose) around.push({ at: t, seen });
+  }
+  return tokens;
+}
+
+// HTML's own `<link rel="stylesheet" href="…">`: it loads a file and shows
+// nothing, and nothing closes it. Read as our <Link> it was refused, or showed
+// "Link text" in the email. Only a `rel` no link to click has.
+const LOADS_A_FILE =
+  /(?:^|\s)(?:stylesheet|preconnect|dns-prefetch|preload|prefetch|modulepreload|icon)(?:\s|$)/i;
+function isHeadLink(tag: string, attrs: Record<string, unknown>, raw: string): boolean {
+  if (tag === "Link" || tag.toLowerCase() !== "link") return false;
+  const key = Object.keys(attrs).find((name) => name.toLowerCase() === "rel");
+  if (key === undefined) return false;
+  // Without quotes, as a minifier writes it, only the name is an attribute here.
+  const rel = attrs[key] === true ? raw.match(/\srel\s*=\s*([^\s"'{}<>/]+)/i)?.[1] : attrs[key];
+  return typeof rel === "string" && LOADS_A_FILE.test(rel);
+}
+
+/** Internal, for code-tree.ts (public.ts doesn't export it). */
+/**
+ * Where the `{% … %}` or `{{ … }}` opened at `open` ends, when a "<" in it
+ * compares (`{% if price <= 20 %}`); -1 when markup starts in it or nobody
+ * closed it. Stops at the next "{", so reading a whole email stays linear.
+ */
+function templateTagEnd(input: string, open: number): number {
+  const close = input[open + 1] === "%" ? "%}" : "}}";
+  let letter = false;
+  for (let i = open + 2; i < input.length; i++) {
+    const ch = input[i];
+    if (ch === "{" || (ch === ">" && letter)) return -1;
+    if (ch === "<") {
+      const next = input[i + 1] ?? "";
+      if (next === "/" || next === "!") return -1;
+      letter ||= /[A-Za-z]/.test(next);
+    }
+    if (ch === close[0] && input[i + 1] === close[1]) return i + 2;
+  }
+  return -1;
+}
+
+/** The first "<" at or after `from` that isn't a comparison in a template tag. */
+function nextBracket(input: string, from: number): number {
+  for (;;) {
+    const lt = input.indexOf("<", from);
+    if (lt === -1) return -1;
+    const text = input.slice(from, lt);
+    const brace = text.lastIndexOf("{");
+    const open = text[brace + 1] === "%" ? brace : text[brace - 1] === "{" ? brace - 1 : -1;
+    const end = open < 0 ? -1 : templateTagEnd(input, from + open);
+    if (end <= lt) return lt;
+    from = end;
+  }
+}
+
+/** A text's comparisons as we print them, so its markup is read without them. */
+function escapeComparisons(text: string): string {
+  let out = "";
+  let from = 0;
+  for (let i = text.indexOf("{"); i !== -1; i = text.indexOf("{", i + 1)) {
+    if (i < from || (text[i + 1] !== "%" && text[i + 1] !== "{")) continue;
+    const end = templateTagEnd(text, i);
+    if (end === -1) continue;
+    out += text.slice(from, i) + text.slice(i, end).replaceAll("<", "&lt;");
+    from = end;
+  }
+  return out + text.slice(from);
+}
+
+export function tokenize(input: string): Token[] {
   const tokens: Token[] = [];
+  // The text or raw HTML element being read. The parser takes it whole, so a
+  // <Code> in it is only words.
+  let whole: { tag: string; known: boolean; depth: number } | null = null;
+  const textEnd = textBlockEnds(input);
   let i = 0;
   while (i < input.length) {
-    const lt = input.indexOf("<", i);
+    const lt = nextBracket(input, i);
     if (lt === -1) {
       pushText(tokens, input.slice(i));
       break;
@@ -586,24 +912,49 @@ function tokenize(input: string): Token[] {
     const inner = input.slice(lt + 1, gt).trim();
 
     if (inner.startsWith("/")) {
-      tokens.push({ kind: "close", tag: inner.slice(1).trim(), raw: rawTag });
+      const tag = inner.slice(1).trim();
+      tokens.push({ kind: "close", tag, raw: rawTag });
+      if (whole && (whole.known ? tag : tag.toLowerCase()) === whole.tag && --whole.depth === 0)
+        whole = null;
     } else {
       const selfClose = inner.endsWith("/");
       const body = selfClose ? inner.slice(0, -1).trim() : inner;
       const sp = body.search(/\s/);
       const tag = sp === -1 ? body : body.slice(0, sp);
       const attrsRaw = sp === -1 ? "" : body.slice(sp);
+      const attrs = parseAttrs(attrsRaw);
+      const headLink = isHeadLink(tag, attrs, rawTag);
       tokens.push({
         kind: "open",
         tag,
-        attrs: parseAttrs(attrsRaw),
-        selfClose,
+        attrs,
+        selfClose: selfClose || headLink,
         raw: rawTag,
+        ...(headLink ? { html: true } : {}),
       });
+      if (selfClose || headLink) {
+        // Nothing inside.
+      } else if (whole) {
+        if (!whole.known && tag.toLowerCase() === whole.tag) whole.depth++;
+      } else if (holdsText(tag)) {
+        // One text, exactly as written: read as tags, the "<" of `a < b` took
+        // in everything up to the next ">", </Code> too, and the line breaks
+        // between two tags were lost.
+        const end = textEnd(tag, lt, gt + 1);
+        if (end !== -1) {
+          pushText(tokens, input.slice(gt + 1, end));
+          i = end;
+          continue;
+        }
+      } else {
+        const known = resolveKnownTag(tag);
+        if (!(known ? CONTAINER_TAGS.has(known) : tag.toLowerCase() === "email"))
+          whole = { tag: known ? tag : tag.toLowerCase(), known: known !== null, depth: 1 };
+      }
     }
     i = gt + 1;
   }
-  return tokens;
+  return markHtmlContainers(tokens);
 }
 
 // The `>` that closes the tag opening at `lt`. In a real tag (`<Name`, `</`)
@@ -691,6 +1042,7 @@ function attrsToBlock(tag: string, attrs: Record<string, unknown>, text: string 
       base.code = text;
     } else if (type === "list" && attrs.items == null) {
       base.items = parseListItems(text);
+      checkBetweenItems(text);
     }
   }
   return base as unknown as Block;
@@ -699,7 +1051,7 @@ function attrsToBlock(tag: string, attrs: Record<string, unknown>, text: string 
 // <List> inner content is one <li>…</li> per item (the printer's shape; also
 // what people naturally type in Code mode). Each item is parsed like a Text
 // block's inner content: inline HTML becomes runs, plain text stays plain.
-// Anything outside <li> tags is ignored.
+// Anything outside <li> tags is left out: see checkBetweenItems.
 function parseListItems(inner: string): Array<{ text: string; content?: InlineRun[] }> {
   const items: Array<{ text: string; content?: InlineRun[] }> = [];
   // Each body of /<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/gi (a linear scan).
@@ -713,6 +1065,23 @@ function parseListItems(inner: string): Array<{ text: string; content?: InlineRu
     }
   }
   return items;
+}
+
+/** The words and tags of a list that stand outside its items, or "". */
+function wordsOutsideItems(inner: string): string {
+  const between = stripDelimited(outsideListItems(inner), "<!--", "-->");
+  return stripTags(between.replaceAll("<", " <")).replace(/\s+/g, " ").trim();
+}
+
+// A condition around some items decides who gets them, so the email isn't read
+// without it: "members only" reached everyone (release tests 2026-12-28).
+function checkBetweenItems(inner: string): void {
+  const words = wordsOutsideItems(inner);
+  if (!words) return;
+  if (logicTagsOn && words.includes("{%")) throw new TsxParseError(LOGIC_AROUND_ITEMS);
+  notes?.add(
+    `Words in <List> outside an item were left out: "${words.length > 60 ? `${words.slice(0, 60)}…` : words}". Put each item in <li>…</li>.`,
+  );
 }
 
 // Lift the optional <Email> document element off the token stream: its
@@ -755,23 +1124,36 @@ export function parseTsx(code: string, base?: EmailDocument): EmailDocument {
 }
 
 /**
- * parseTsx plus what the <Email> document element couldn't use (an unknown
- * attribute, an invalid theme value), in plain words — for callers that report
- * back (the API, MCP, Ask Unit). Block-level props are lenient as in parseTsx.
+ * parseTsx plus what it couldn't use, in plain words: an unknown or invalid
+ * attribute (on <Email> or a block), an element we don't have, a component
+ * inside raw HTML. For callers that report back (the API, MCP, Ask Unit).
  */
 export function parseTsxDocument(
   code: string,
   base?: EmailDocument,
   // `logic: false`: a body for template language v1, where <Loop>,
   // <Condition> and <Branch> are kept as raw HTML, as they were before M1.
-  options: { logic?: boolean } = {},
+  // `htmlSections`: whether an HTML <section> or <row> keeps what it holds
+  // (left out: it does). One that doesn't is read as our container, which
+  // comes out empty, as it did before it was read as HTML.
+  options: { logic?: boolean; htmlSections?: (html: string) => boolean } = {},
 ): { doc: EmailDocument; warnings: string[] } {
-  if (options.logic !== false) return parseTsxBody(code, base);
-  logicTagsOn = false;
+  logicTagsOn = options.logic !== false;
+  notes = new Set();
+  keepsSection = options.htmlSections ?? null;
   try {
-    return parseTsxBody(code, base);
+    const { doc, warnings } = parseTsxBody(code, base);
+    noteJsxStrings(code);
+    const all = [...warnings, ...notes];
+    const rest = all.length - MAX_NOTES;
+    return {
+      doc,
+      warnings: rest > 0 ? [...all.slice(0, MAX_NOTES), `And ${rest} more like these.`] : all,
+    };
   } finally {
     logicTagsOn = true;
+    notes = null;
+    keepsSection = null;
   }
 }
 
@@ -804,7 +1186,7 @@ function parseTsxBody(
       idx++;
       continue;
     }
-    if (!resolveKnownTag(tok.tag)) {
+    if (!componentAt(tokens, idx)) {
       const raw = consumeRawElement(tokens, idx);
       pushHtmlBlock(blocks, raw.html);
       idx = raw.next;
@@ -898,6 +1280,7 @@ function pushHtmlLeaf(children: (LeafBlock | LogicBlock)[], raw: string) {
 function consumeRawElement(tokens: Token[], start: number): { html: string; next: number } {
   const open = tokens[start];
   if (open.kind !== "open") return { html: open.raw, next: start + 1 };
+  noteElement(open.tag);
   if (open.selfClose) return { html: open.raw, next: start + 1 };
 
   const tag = open.tag.toLowerCase();
@@ -906,7 +1289,8 @@ function consumeRawElement(tokens: Token[], start: number): { html: string; next
   let i = start + 1;
   while (i < tokens.length && depth > 0) {
     const t = tokens[i];
-    html += t.kind === "text" ? t.raw : t.raw;
+    html += t.raw;
+    if (t.kind === "open") noteElement(t.tag, open.tag);
     if (t.kind === "open" && !t.selfClose && t.tag.toLowerCase() === tag) {
       depth++;
     } else if (t.kind === "close" && t.tag.toLowerCase() === tag) {
@@ -915,6 +1299,20 @@ function consumeRawElement(tokens: Token[], start: number): { html: string; next
     i++;
   }
   return { html, next: i };
+}
+
+// Our name for the tag at `i`, or null when it's HTML or a closing tag.
+function componentAt(tokens: Token[], i: number): string | null {
+  const t = tokens[i];
+  if (t.kind !== "open") return null;
+  if (t.html && keepsSection && t.tag.toLowerCase() !== "link") {
+    const noted = notes;
+    notes = null;
+    const { html } = consumeRawElement(tokens, i);
+    notes = noted;
+    if (!keepsSection(html)) delete t.html;
+  }
+  return componentOf(t);
 }
 
 function consumeElement(tokens: Token[], start: number): { block: Block; next: number } {
@@ -975,7 +1373,7 @@ function consumeNode(
         i++;
         continue;
       }
-      if (t.kind === "close" || !resolveKnownTag(t.tag)) {
+      if (!componentAt(tokens, i)) {
         const raw = consumeRawElement(tokens, i);
         pushHtmlChild(children, raw.html);
         i = raw.next;
@@ -1046,6 +1444,7 @@ function consumeNode(
           type: "column",
           id: typeof open.attrs.id === "string" ? open.attrs.id : newBlockId(),
           ...normalizeBorderAttrs("column", open.attrs),
+          ...percentWidth(open.attrs.width),
           children,
         });
         return { block, next: i + 1 };
@@ -1057,7 +1456,7 @@ function consumeNode(
         i++;
         continue;
       }
-      if (t.kind === "close" || !resolveKnownTag(t.tag)) {
+      if (!componentAt(tokens, i)) {
         const raw = consumeRawElement(tokens, i);
         pushHtmlLeaf(children, raw.html);
         i = raw.next;
@@ -1108,11 +1507,13 @@ function consumeNode(
       // makes the print→parse round-trip an exact identity.
       const resolved = resolveKnownTag(open.tag);
       const type = resolved ? TAG_TO_TYPE[resolved] : undefined;
-      const content = type === "markdown" || type === "code" ? dedentText(text) : text.trim();
+      const lines = type === "markdown" || type === "code" ? dedentText(text) : text.trim();
+      const content = holdsText(open.tag) ? fromBlockText(lines) : escapeComparisons(lines);
       const block = attrsToBlock(open.tag, open.attrs, content || null);
       return { block, next: i + 1 };
     }
     text += t.raw;
+    if (t.kind === "open" && INLINE_BEARING.has(open.tag)) noteElement(t.tag, open.tag);
     i++;
   }
   throw new TsxParseError(`Unclosed <${open.tag}>.`);
@@ -1164,7 +1565,7 @@ function consumeLogicChildren(
       i++;
       continue;
     }
-    if (t.kind === "close" || !resolveKnownTag(t.tag)) {
+    if (!componentAt(tokens, i)) {
       const raw = consumeRawElement(tokens, i);
       pushHtml(raw.html);
       i = raw.next;
@@ -1415,6 +1816,36 @@ function printAttrs(block: Record<string, unknown>): string {
   return parts.length ? " " + parts.join(" ") : "";
 }
 
+const HAS_COMPONENT = new RegExp(`<(?:${[...KNOWN_TAGS].join("|")})[\\s/>]`);
+
+// Raw HTML with a `<!--` that no `-->` ends would take the blocks after it with
+// it when it is read back. A browser ends such a comment by itself: right away
+// (`<!-->`), at `--!>`, with the <style> it stands in, or with the block. It is
+// printed ended there, so the email that is sent looks the same.
+function withCommentsEnded(html: string): string {
+  // A component of ours typed into it is read as one: with the comment ended it
+  // could take the next block, where the code was refused.
+  if (html.includes("<!--") && HAS_COMPONENT.test(html)) return html;
+  let out = html;
+  // Each round ends one comment and reads the block again: ten are enough.
+  for (let round = 0; round < 10; round++) {
+    const last = out.lastIndexOf("<!--");
+    if (last === -1 || out.includes("-->", last + 4)) break;
+    const { kind, raw } = tokenize(out).at(-1)!;
+    if (kind !== "text" || !raw.startsWith("<!--") || raw.includes("-->", 4)) break;
+    const before = out.slice(0, out.length - raw.length);
+    const tags = stripDelimited(before, "<!--", "-->");
+    const holder = [...tags.matchAll(/<(\/?)(style|script|title|textarea)\b/gi)].at(-1);
+    const end =
+      holder?.[1] === ""
+        ? new RegExp(`(?=</${holder[2]}\\b)`, "i").exec(raw)
+        : /(?<=^<!--)-?>|--!>/.exec(raw);
+    if (!end) return `${out} -->`;
+    out = `${before}${raw.slice(0, end.index)}-->${raw.slice(end.index + end[0].length)}`;
+  }
+  return out;
+}
+
 function printBlock(block: Block | ColumnBlock, indent: string): string {
   if (block.type === "condition" || block.type === "loop") return printLogicBlock(block, indent);
   const tag = TYPE_TO_TAG[block.type];
@@ -1447,9 +1878,9 @@ function printBlock(block: Block | ColumnBlock, indent: string): string {
   if (paired) {
     let content =
       block.type === "markdown"
-        ? block.markdown
+        ? toBlockText(block.markdown)
         : block.type === "code"
-          ? block.code
+          ? toBlockText(block.code)
           : block.type === "list"
             ? block.items
                 .map(
@@ -1466,7 +1897,7 @@ function printBlock(block: Block | ColumnBlock, indent: string): string {
                 escapeTsxText((rec.text as string) ?? "").replace(/\n/g, "<br />")
               : escapeTsxText((rec.text as string) ?? "");
     // Text/Heading with inline formatting print their runs as inline HTML so
-    // marks (bold/link/color/highlight) round-trip through code mode.
+    // marks (bold/link/color/highlight/font) round-trip through code mode.
     if ((block.type === "text" || block.type === "heading") && runsHaveMarks(block.content)) {
       content = printInlineRuns(block.content as InlineRun[]);
     }
@@ -1482,7 +1913,7 @@ function printBlock(block: Block | ColumnBlock, indent: string): string {
   if (block.type === "html") {
     // Raw HTML is emitted verbatim (no component wrapper). Re-parsing it will
     // re-collect it into an html block, so this round-trips.
-    return block.html
+    return withCommentsEnded(block.html)
       .split("\n")
       .map((line) => `${indent}${line}`)
       .join("\n");
@@ -1627,7 +2058,7 @@ function inlineBlockProps(inner: string): { text: string; content?: InlineRun[] 
     .trim();
   if (!/<[a-zA-Z]/.test(html))
     return { text: decodeInline(html).replace(INVISIBLE, "").replace(/\s+/g, " ").trim() };
-  const runs = parseInlineRuns(html)
+  const runs = parseInlineRuns(html, { fonts: false })
     .map((r) => ({ ...r, text: r.text.replace(INVISIBLE, "") }))
     .filter((r) => r.text);
   const text = runs
@@ -1783,6 +2214,12 @@ export function htmlToBlocks(html: string): HtmlImportResult {
           }),
         );
     } else if (tag === "ul" || tag === "ol") {
+      // A List block holds only items: a condition around one, a list in a list
+      // that has one, or loose words stay as they are, in HTML.
+      if (wordsOutsideItems(inner) || (/<[uo]l\b/i.test(inner) && inner.includes("{%"))) {
+        keep(raw.html);
+        continue;
+      }
       const items = parseListItems(inner);
       if (items.length)
         add(BlockSchema.parse({ type: "list", id: newBlockId(), ordered: tag === "ol", items }));

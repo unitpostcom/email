@@ -177,6 +177,28 @@ test("sendTest: without UNITPOST_API_KEY / UNITPOST_FROM it explains what to set
   assert.match(result.ok ? "" : result.error, /UNITPOST_API_KEY/);
 });
 
+test("sendTest: a key's line break at the end is taken off, and the key never shows up in an error", async () => {
+  const mail = { to: "a@b.co", subject: "s", html: "<p>x</p>", text: "x" };
+  const env = { UNITPOST_FROM: "hi@acme.test", UNITPOST_BASE_URL: "http://127.0.0.1:1" };
+  let seen: string | null = null;
+  const spy = (async (_url: string, init: RequestInit) => {
+    seen = new Headers(init.headers).get("authorization");
+    return new Response("{}", { status: 200 });
+  }) as unknown as typeof fetch;
+  await sendTest(mail, { ...env, UNITPOST_API_KEY: "up_FAKEKEY\r\n" } as NodeJS.ProcessEnv, spy);
+  assert.equal(seen, "Bearer up_FAKEKEY");
+
+  // The real fetch names the whole header value in its own error (nothing
+  // listens on port 1).
+  for (const key of ["up_FAKE\nKEY", "up_FAKE\0KEY", "\u201cup_FAKEKEY\u201d"]) {
+    const result = await sendTest(mail, { ...env, UNITPOST_API_KEY: key } as NodeJS.ProcessEnv);
+    assert.equal(result.ok, false);
+    const error = result.ok ? "" : result.error;
+    assert.match(error, /can't be sent/);
+    assert.doesNotMatch(error.replace("UNITPOST_API_KEY", ""), /FAKE|KEY/);
+  }
+});
+
 test("dev server: an edit to an email tells the page to reload", { timeout: 10_000 }, async () => {
   const res = await fetch(server.url + "/events");
   const reader = res.body!.getReader();

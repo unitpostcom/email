@@ -20,6 +20,7 @@ import {
 } from "./ast";
 import { TemplateError, type SourceLocation } from "./errors";
 import { LIMITS } from "./limits";
+import { syntaxHint } from "./mistakes";
 
 type Tok =
   | { t: "ident"; v: string }
@@ -165,6 +166,17 @@ export class ExprParser {
   }
   finish(): void {
     if (!this.atEnd()) {
+      // `{{ first name }}`: the field's label, where its key goes. Not
+      // `plan is pro`, a condition in words.
+      const name = this.source.trim();
+      if (
+        /^[a-z_]\w*(?: +[a-z_]\w*)+$/i.test(name) &&
+        !/ (?:is|not|equals|in|has|like|then) |^not /i.test(name)
+      ) {
+        this.fail(
+          `A name can't have a space in it: write ${name.toLowerCase().replace(/ +/g, "_")}, not ${name}.`,
+        );
+      }
       const t = this.peek();
       this.fail(`Unexpected "${"v" in t ? t.v : ""}" in "${this.source}".`);
     }
@@ -314,19 +326,49 @@ export class ExprParser {
 }
 
 export function parseCondition(source: string, loc: SourceLocation): Expr {
-  const p = new ExprParser(source, loc);
-  if (p.atEnd()) p.fail("This tag needs a condition.");
-  const e = p.condition();
-  p.finish();
-  return checkDepth(e, loc);
+  return withHint(source, "condition", loc, () => {
+    const p = new ExprParser(source, loc);
+    if (p.atEnd()) p.fail("This tag needs a condition.");
+    const e = p.condition();
+    p.finish();
+    return checkDepth(e, loc);
+  });
 }
 
 export function parseOutput(source: string, loc: SourceLocation): Expr {
-  const p = new ExprParser(source, loc);
-  if (p.atEnd()) p.fail("{{ }} is empty: put a value inside, like {{ first_name }}.");
-  const e = p.condition();
-  p.finish();
-  return checkDepth(e, loc);
+  return withHint(source, "output", loc, () => {
+    const p = new ExprParser(source, loc);
+    if (p.atEnd()) p.fail("{{ }} is empty: put a value inside, like {{ first_name }}.");
+    const e = p.condition();
+    p.finish();
+    return checkDepth(e, loc);
+  });
+}
+
+// A source that doesn't parse is refused as before; when it looks like another
+// language's syntax, the message also says what to write (mistakes.ts).
+function withHint(
+  source: string,
+  where: "output" | "condition",
+  loc: SourceLocation,
+  parse: () => Expr,
+): Expr {
+  try {
+    return parse();
+  } catch (err) {
+    if (!(err instanceof TemplateError) || err.code !== "syntax_error") throw err;
+    // Another tag after the start of this one: its own end is missing, and it
+    // was read up to the next tag's. (`{{ … }}` in a condition has a hint.)
+    const code = source.replace(/"[^"]*"|'[^']*'/g, "");
+    if ((where === "output" ? /\S\s*\{[{%]/ : /\S\s*\{%/).test(code)) {
+      const [open, close] = where === "output" ? ["{{", "}}"] : ["{%", "%}"];
+      throw new TemplateError(err.code, `"${open}" is never closed with "${close}".`, {
+        location: loc,
+      });
+    }
+    const hint = syntaxHint(source, where);
+    throw hint ? new TemplateError(err.code, err.message + hint, { location: loc }) : err;
+  }
 }
 
 function tooDeep(loc: SourceLocation): never {

@@ -12,6 +12,8 @@ import { renderToHtml } from "./render";
 import { parseDocument } from "./schema";
 import { renderTemplateForSend } from "./template-send";
 import { renderToText } from "./text";
+import { cpuNow } from "./testing/cpu-now";
+import { ownUnsubscribeLinkTracker } from "./unsubscribe-link";
 
 const HTML = `<html><body>
 <style>.a{color:red}</style>
@@ -162,6 +164,7 @@ test("Fill.checkOnly: an HTML block is filled but not sanitized or turned into t
 test("logic-only check: at least 5 times cheaper than the full check on an HTML block", () => {
   const big = parseDocument({
     language: "v2",
+    category: "marketing",
     blocks: [{ type: "html", id: "h", html: HTML.repeat(20) }],
   });
   const input = {
@@ -173,14 +176,77 @@ test("logic-only check: at least 5 times cheaper than the full check on an HTML 
     text: {},
   };
   const time = (checkOnly: true | "logic") => {
-    for (let i = 0; i < 5; i++) renderTemplateForSend({ ...input, checkOnly });
-    const started = performance.now();
-    for (let i = 0; i < 40; i++) renderTemplateForSend({ ...input, checkOnly });
-    return performance.now() - started;
+    const started = cpuNow();
+    for (let i = 0; i < 10; i++) renderTemplateForSend({ ...input, checkOnly });
+    return cpuNow() - started;
   };
-  const full = time(true);
-  const logic = time("logic");
+  // The fastest of several turns: a pause of the machine lands in some of them,
+  // and one in a single logic-only turn (about 1 ms) failed this on CI
+  // (2026-12-22: 65 ms against the usual 3).
+  let full = Infinity;
+  let logic = Infinity;
+  for (let turn = 0; turn < 10; turn++) {
+    full = Math.min(full, time(true));
+    logic = Math.min(logic, time("logic"));
+  }
   assert.ok(logic * 5 < full, `full ${full.toFixed(1)} ms, logic-only ${logic.toFixed(1)} ms`);
+});
+
+// 2026-12-23: to see whether the email's own unsubscribe link shows, the check
+// read the whole HTML block again for each person, and took 3 times as long.
+// The guard above still passed: the full check was that much slower.
+test("logic-only check: the email's own unsubscribe link costs next to nothing", () => {
+  const own = '<a href="{{ unsubscribe_url }}">Unsubscribe</a>';
+  const ask = (html: string) => ({
+    doc: parseDocument({
+      language: "v2",
+      category: "marketing", // only marketing email gets our footer, or needs a link
+      blocks: [{ type: "html", id: "h", html }],
+    }),
+    subject: "x",
+    provided: { unsubscribe_url: "https://u.example/x" },
+    contact: { first_name: "Ada" },
+    html: {},
+    text: {},
+    checkOnly: "logic" as const,
+  });
+  const rows = '<tr><td class="p" style="margin:0"><b>Item</b> <i>one</i></td></tr>'.repeat(400);
+  const [withLink, without] = [ask(`${HTML}${rows}`), ask(`${HTML.replaceAll(own, "")}${rows}`)];
+  const time = (input: typeof withLink) => {
+    const started = cpuNow();
+    for (let i = 0; i < 20; i++) renderTemplateForSend(input);
+    return cpuNow() - started;
+  };
+  let [a, b] = [Infinity, Infinity];
+  for (let turn = 0; turn < 12; turn++) {
+    a = Math.min(a, time(withLink));
+    b = Math.min(b, time(without));
+  }
+  assert.ok(a < b * 2, `with the link ${a.toFixed(2)} ms, without ${b.toFixed(2)} ms`);
+});
+
+test("logic-only check: the tracker doesn't read the HTML, but a label's tags still run", () => {
+  const url = "https://u.example/x";
+  const doc = parseDocument({
+    language: "v2",
+    blocks: [
+      { type: "html", id: "h", html: '<a href="{{unsubscribe_url}}">Unsubscribe</a>' },
+      { type: "button", id: "b", text: "{{ stop_label }}", href: "{{unsubscribe_url}}" },
+    ],
+  });
+  const [block, button] = doc.blocks;
+  const ran: string[] = [];
+  const visit = (checkOnly: boolean, b: unknown, html: string) => {
+    const tracker = ownUnsubscribeLinkTracker(doc, url);
+    tracker.visit(b, { text: (s) => (ran.push(s), "Stop"), checkOnly }, html);
+    return tracker.shown;
+  };
+  // HTML with no link in it: a send sees that, a check doesn't look.
+  assert.equal(visit(false, block, "<p>Hi</p>"), false);
+  assert.equal(visit(true, block, "<p>Hi</p>"), true);
+  assert.deepEqual(ran, []);
+  assert.equal(visit(true, button, ""), true);
+  assert.deepEqual(ran, ["{{ stop_label }}"]);
 });
 
 // ---------------------------------------------------------------------------

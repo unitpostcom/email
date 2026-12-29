@@ -249,6 +249,14 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
         description: "Width as a percentage (1–100) of the parent Row.",
       },
       {
+        name: "vertical-align",
+        type: "enum",
+        values: ["top", "middle", "bottom"],
+        default: "top",
+        description:
+          "Where the content sits when a column beside it is taller, like a price next to a photo.",
+      },
+      {
         name: "background-color",
         type: "color",
         description: "Fill color behind the column.",
@@ -359,7 +367,7 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
     group: "Content",
     snippet: `<Text>Hi {{first_name}}, thanks for signing up.</Text>`,
     details:
-      'Inner content may include inline HTML for formatting: <strong>, <em>, <u>, <a href>, and <span style> (color / background-color). These round-trip through the visual editor. A pill label (a badge such as "NEW" or a date) is a short Text with custom-css="display:inline-block; padding:4px 10px; border-radius:999px; background-color:#f5f5f4"; set text-align on its Column or Section to place it.',
+      'Inner content may include inline HTML for formatting: <strong>, <em>, <u>, <a href>, and <span style> (color / background-color / font-family / font-size in px). These round-trip through the visual editor. A pill label (a badge such as "NEW" or a date) is a short Text with custom-css="display:inline-block; padding:4px 10px; border-radius:999px; background-color:#f5f5f4"; set text-align on its Column or Section to place it. A fill as wide as its Column needs no CSS: background-color, border-radius and padding.',
     props: [
       {
         name: "align",
@@ -394,6 +402,17 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
         name: "letter-spacing",
         type: "number",
         description: "Letter spacing (tracking) in px.",
+      },
+      {
+        name: "background-color",
+        type: "color",
+        description:
+          "Fill behind the whole line. Give it padding so the words don't touch the edge.",
+      },
+      {
+        name: "border-radius",
+        type: "number",
+        description: "Rounds the fill (px). Outlook for Windows shows square corners.",
       },
     ],
   },
@@ -532,7 +551,7 @@ export const COMPONENT_CATALOG: readonly ComponentDoc[] = [
     slug: "image",
     summary: "A responsive image, optionally wrapped in a link.",
     group: "Media",
-    snippet: `<Image src="https://www.unitpost.com/web-app-manifest-192x192.png" alt="Logo" width={120} />`,
+    snippet: `<Image src="https://www.unitpost.com/unitpost-logo-192.png" alt="Logo" width={120} />`,
     props: [
       {
         name: "src",
@@ -782,7 +801,13 @@ export const EMAIL_ELEMENT_DOC: DocumentElementDoc = {
       name: "font-family",
       type: "string",
       default: THEME_DEFAULTS.fontFamily,
-      description: "Default font stack (email-safe fonts, with fallbacks).",
+      description:
+        "Default font stack: an email-safe one, or a Google Font over one, like `'Inter', Arial, Helvetica, sans-serif`. Gmail and Outlook show the fallback.",
+    },
+    {
+      name: "heading-font-family",
+      type: "string",
+      description: "Font stack for headings. Unset, they use `font-family`.",
     },
     {
       name: "text-color",
@@ -826,7 +851,7 @@ export const EMAIL_ELEMENT_DOC: DocumentElementDoc = {
       type: "enum",
       values: ["auto", "always", "own"],
       description:
-        '"auto" (default for new templates): our footer unless the email has an Unsubscribe link or button to {{unsubscribe_url}} that readers can see. "always": ours too. "own": never ours; the email links to {{unsubscribe_url}} and keeps that link visible. Unset, an email that mentions {{unsubscribe_url}} reads as "always".',
+        '"auto" (default): our footer unless the email has a link to {{unsubscribe_url}} that readers can see. "own": never ours; the email links to {{unsubscribe_url}} and keeps that link visible. "always" is accepted and means "auto".',
     },
   ],
 };

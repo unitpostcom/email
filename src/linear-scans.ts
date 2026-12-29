@@ -814,7 +814,23 @@ export function stripElements(html: string, names: readonly string[]): string {
  * this one's, so when this one finds no ">" or no "</li>", no later one can.
  */
 export function scanListItems(inner: string): string[] {
-  const out: string[] = [];
+  return listItemSpans(inner).map(([, open, close]) => inner.slice(open, close));
+}
+
+/** What a list holds before, between and after the items scanListItems reads. */
+export function outsideListItems(inner: string): string {
+  let out = "";
+  let at = 0;
+  for (const [from, , , to] of listItemSpans(inner)) {
+    out += `${inner.slice(at, from)} `;
+    at = to;
+  }
+  return out + inner.slice(at);
+}
+
+/** Each item: its `<li`, its body's start and end, and what follows its `</li>`. */
+function listItemSpans(inner: string): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
   const n = inner.length;
   let from = 0;
   for (;;) {
@@ -837,7 +853,7 @@ export function scanListItems(inner: string): string[] {
       }
     }
     if (close < 0) return out;
-    out.push(inner.slice(open, close));
+    out.push([lt, open, close, close + 5]);
     from = close + 5;
   }
 }
