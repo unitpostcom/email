@@ -4,6 +4,28 @@ Notable changes to `@unitpost/email`. A change to the HTML a published document 
 
 ## Unreleased
 
+## 0.13.0
+
+### Added
+
+- `withOurTags(source)` writes another tool's merge tags as ours where they can mean only one thing: `*|FNAME|*`, `%FIRST_NAME%` and `[[first_name]]` become `{{ first_name }}`. Every other tag stays as written, and `printedTags` names it.
+- `lintEmailDesign` and `leftoverNotes` name every link that goes nowhere in an inbox: `60`, `/shop`, an address without `https://`, also on a picture or in a heading. Before, only the addresses our layouts start with.
+- `lintEmailDesign` names a Code block with nothing in it, which a reader sees as an empty box.
+
+### Changed
+
+- The sample data made for a document without its own fits what it stands for: two products in a loop, `20%` for a discount, `19.90` for a total. Rendered emails aren't affected.
+
+- The sample templates and most section layouts have a new look: black on white, left-aligned, one light card for what the email is about, lists as rows with hairlines, and color only for a state (paid, declined, only 14 left). Their keys and variables are the same. The renderer isn't changed, so a document you saved earlier renders as before; a sample or layout you build from the package now looks different.
+- With a brand color, `withBrandLook`, `brandCopy` and `brandLayout` put it on the buttons and the dark card. The state words keep their green, amber and red.
+- `EMAIL_DESIGN.md` and the design guide describe the new look.
+- `bands.eventDetails`, `iconRows`, `steps` and `linkList` draw hairlines between their rows, and an `iconRows` row takes a `link`.
+
+### Fixed
+
+- With `sanitize-html` 2.19.0 or newer, HTML with more than 1,000 tags open at once lost its text too. It keeps the text again. The limit is now 990 open tags.
+- `engines` and the README say Node 20.19 or newer. They said 18, where the library doesn't load: `sanitize-html` needs an ESM-only parser that Node reads with `require` only from 20.19 on.
+
 ## 0.12.0
 
 Changes the HTML that rendering produces for some documents, and a few types, so it needs a version (breaking). Rendered HTML changes for:

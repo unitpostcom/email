@@ -10,7 +10,7 @@ npm run typecheck
 npm test
 ```
 
-`zod` is a peer dependency (`^4`). Node.js 18+.
+`zod` is a peer dependency (`^4`). Node.js 20.19 or newer.
 
 ## How your pull request lands
 

@@ -1,5 +1,5 @@
 // Transactional samples, second set — the EMAIL_DESIGN.md house style (600px
-// card, bands with their own gutters, one accent per template) composed from
+// card, bands with their own gutters, black on white) composed from
 // the themed band builders in bands.ts plus the extra bands in sample-kit.ts.
 // Every one is a complete, sendable EmailDocument: the gallery previews it,
 // "Add to workspace" clones it, and the codec round-trip test keeps it honest.
@@ -11,28 +11,21 @@ import {
   bands,
   band,
   copy,
-  divider,
   FIRST_NAME,
   h2,
-  h3,
-  icon,
   inputs,
-  link,
-  list,
-  overline,
+  linkBand,
   palette,
   personRow,
-  productLine,
+  productLines,
   progressBar,
   sampleDocument,
   section,
-  small,
   spacer,
   starRow,
   stockAvatar,
   stockSquare,
   stockWide,
-  text,
   timeline,
   type SampleTemplate,
 } from "./sample-kit";
@@ -40,10 +33,10 @@ import {
 const EX = "https://northwind.example";
 
 // ---------------------------------------------------------------------------
-// Order confirmation — e-commerce, terracotta accent, product lines + totals
+// Order confirmation — e-commerce, product lines + totals
 // ---------------------------------------------------------------------------
 const orderConfirmation = (() => {
-  const p = palette("terracotta");
+  const p = palette("ink");
   const brand = { name: "Alder & Finch" };
   return {
     key: "order-confirmation",
@@ -53,8 +46,8 @@ const orderConfirmation = (() => {
     sampleValues: {
       first_name: "Noah",
       order_number: "#A-10482",
-      order_date: "5 Nov 2026",
-      delivery_window: "Mon 9 – Wed 11 Nov",
+      order_date: "Nov 5, 2026",
+      delivery_window: "Nov 9 to 11",
       shipping_address: "14 Harbour Lane, Apt 3, Bristol BS1 4QA",
       order_url: `${EX}/orders/A-10482`,
     },
@@ -70,38 +63,43 @@ const orderConfirmation = (() => {
       ],
       blocks: [
         ...bands.headerWordmark(p, brand, { label: "Order {{order_number}}" }),
-        ...bands.heroStatus(p, {
-          icon: "shopping-bag",
-          overline: "Order confirmed",
+        ...bands.heroHeadline(p, {
           title: "Thanks for your order, {{first_name}}",
-          line: "We're getting it ready now. You'll get another email with tracking the moment it ships.",
+          lead: "We're getting it ready now. You'll get another email with tracking the moment it ships.",
         }),
-        divider(p.border),
-        spacer(18),
+        ...bands.statusCard(p, {
+          name: "Order {{order_number}}",
+          state: "Confirmed",
+          more: "arrives {{delivery_window}}",
+        }),
+        ...bands.buttonBand(p, {
+          cta: { label: "View your order", href: "{{order_url}}" },
+          note: "Wrong address? You can change it there until the parcel ships.",
+        }),
+        spacer(20),
         band([h2("What you ordered", p.ink, { marginBottom: 0 })], { paddingY: 0 }),
-        spacer(6),
-        productLine(p, {
-          image: stockSquare("sneakerTan"),
-          name: "Court sneaker",
-          meta: "Tan · EU 42",
-          price: "$128.00",
-        }),
-        productLine(p, {
-          image: stockSquare("tee"),
-          name: "Linen crew tee",
-          meta: "Sand · M · ×2",
-          price: "$84.00",
-        }),
-        productLine(p, {
-          image: stockSquare("watch"),
-          name: "Field watch",
-          meta: "Steel · 38 mm",
-          price: "$240.00",
-        }),
-        spacer(12),
+        spacer(14),
+        ...productLines(p, [
+          {
+            image: stockSquare("sneakerTan"),
+            name: "Court sneaker",
+            meta: "Tan · EU 42",
+            price: "$128.00",
+          },
+          {
+            image: stockSquare("tee"),
+            name: "Linen crew tee",
+            meta: "Sand · M · ×2",
+            price: "$84.00",
+          },
+          {
+            image: stockSquare("watch"),
+            name: "Field watch",
+            meta: "Steel · 38 mm",
+            price: "$240.00",
+          },
+        ]),
         ...bands.summary(p, {
-          heading: "Order summary",
-          meta: "{{order_date}}",
           lines: [
             { label: "Subtotal", value: "$452.00" },
             { label: "Shipping", value: "Free" },
@@ -109,17 +107,11 @@ const orderConfirmation = (() => {
           ],
           total: { label: "Total charged", value: "$488.16" },
         }),
-        ...bands.eventDetails(p, {
-          title: "Delivery",
+        ...bands.iconRows(p, {
           rows: [
-            { icon: "truck", label: "Arrives", value: "{{delivery_window}}" },
-            { icon: "map-pin", label: "Ships to", value: "{{shipping_address}}" },
-            { icon: "credit-card", label: "Paid with", value: "Visa ending 4421" },
+            { icon: "map-pin", title: "Ships to", line: "{{shipping_address}}" },
+            { icon: "credit-card", title: "Paid with", line: "Visa ending 4421" },
           ],
-        }),
-        ...bands.buttonBand(p, {
-          cta: { label: "View your order", href: "{{order_url}}" },
-          note: "Need to change the address? You can until it ships.",
         }),
         ...bands.signoff(p, {
           help: "Questions about your order? Reply to this email and a real person will help.",
@@ -131,10 +123,10 @@ const orderConfirmation = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// One-time code — indigo, the code big and centred, nothing else to do
+// One-time code — the code big in its card, nothing else to do
 // ---------------------------------------------------------------------------
 const oneTimeCode = (() => {
-  const p = palette("indigo");
+  const p = palette("ink");
   return {
     key: "one-time-code",
     name: "One-time code",
@@ -143,7 +135,7 @@ const oneTimeCode = (() => {
     sampleValues: {
       code: "482 913",
       expiry_minutes: "10",
-      device: "Chrome on macOS · Lisbon, Portugal",
+      device: "Chrome on macOS",
     },
     design: sampleDocument({
       key: "otp",
@@ -153,27 +145,22 @@ const oneTimeCode = (() => {
       variables: inputs("code", "expiry_minutes", "device"),
       blocks: [
         ...bands.headerWordmark(p, { name: "Northwind" }),
-        ...bands.heroStatus(p, {
-          icon: "key-round",
-          overline: "Sign-in code",
-          title: "Here's your code",
-          line: "Enter it on the sign-in screen to continue. It only works once.",
-          tone: "neutral",
+        ...bands.heroHeadline(p, {
+          title: "Your sign-in code",
+          lead: "Enter it on the sign-in screen. It works once, for {{expiry_minutes}} minutes.",
         }),
-        ...bands.codeCard(p, {
-          label: "Your one-time code",
-          code: "{{code}}",
-          note: "Expires in {{expiry_minutes}} minutes",
-        }),
-        ...bands.callout(p, {
-          overline: "Didn't request this?",
-          title: "Someone may have typed your email by mistake",
-          body: "This request came from {{device}}. If that wasn't you, you can ignore this email: nobody can sign in without the code.",
+        ...bands.codeCard(p, { code: "{{code}}" }),
+        ...bands.iconRows(p, {
+          rows: [
+            {
+              icon: "laptop",
+              title: "Asked for on {{device}}",
+              line: "Not you? Ignore this email. Nobody can sign in without the code.",
+            },
+          ],
         }),
         ...bands.signoff(p, {
           help: "Northwind will never ask you for this code by phone or chat.",
-          small:
-            "This is an automated message from Northwind. You're receiving it because someone tried to sign in with this address.",
         }),
       ],
     }),
@@ -181,10 +168,10 @@ const oneTimeCode = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Delivery update — emerald, a timeline of the parcel's progress
+// Delivery update — a timeline of the parcel's progress
 // ---------------------------------------------------------------------------
 const deliveryUpdate = (() => {
-  const p = palette("emerald");
+  const p = palette("ink");
   const brand = { name: "Alder & Finch" };
   return {
     key: "delivery-update",
@@ -194,7 +181,7 @@ const deliveryUpdate = (() => {
     sampleValues: {
       first_name: "Leo",
       order_number: "#A-10482",
-      delivery_window: "today, between 12:00 and 16:00",
+      delivery_window: "today between 12 and 4 PM",
       shipping_address: "14 Harbour Lane, Apt 3, Bristol BS1 4QA",
       track_url: `${EX}/track/1Z999AA10123456784`,
     },
@@ -210,19 +197,26 @@ const deliveryUpdate = (() => {
       blocks: [
         ...bands.headerWordmark(p, brand, { label: "Order {{order_number}}" }),
         ...bands.heroHeadline(p, {
-          overline: "Out for delivery",
-          title: "Arriving {{delivery_window}}",
-          lead: "Hi {{first_name}}, your order is on the van. Someone may need to sign for it.",
-          cta: { label: "Track your parcel", href: "{{track_url}}" },
+          title: "It's on its way",
+          lead: "Hi {{first_name}}, your order arrives {{delivery_window}}. Someone may need to sign for it.",
         }),
-        divider(p.border),
-        spacer(18),
+        ...bands.statusCard(p, {
+          name: "Order {{order_number}}",
+          state: "Out for delivery",
+          more: "1 box",
+        }),
+        ...bands.buttonBand(p, { cta: { label: "Track your parcel", href: "{{track_url}}" } }),
+        spacer(20),
         band([h2("Where it's been", p.ink, { marginBottom: 0 })], { paddingY: 0 }),
-        spacer(4),
+        spacer(14),
         ...timeline(p, [
-          { title: "Order placed", line: "Wed 5 Nov, 09:12", state: "done" },
-          { title: "Packed and shipped", line: "Thu 6 Nov, 17:40 · Bristol depot", state: "done" },
-          { title: "Out for delivery", line: "Today · on the van since 08:05", state: "current" },
+          { title: "Order placed", line: "Thu, Nov 5, 2:20 PM", state: "done" },
+          {
+            title: "Packed and shipped",
+            line: "Fri, Nov 6, 5:40 PM, Bristol depot",
+            state: "done",
+          },
+          { title: "Out for delivery", line: "Today, on the van since 8:05 AM", state: "current" },
           { title: "Delivered", line: "We'll email you when it's at the door", state: "todo" },
         ]),
         spacer(14),
@@ -230,7 +224,6 @@ const deliveryUpdate = (() => {
           title: "Delivery details",
           rows: [
             { icon: "map-pin", label: "Delivering to", value: "{{shipping_address}}" },
-            { icon: "package", label: "Parcels", value: "1 box · 2.4 kg" },
             {
               icon: "clock",
               label: "Can't be in?",
@@ -249,10 +242,10 @@ const deliveryUpdate = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Appointment reminder — teal, the details rows + reschedule link
+// Appointment reminder — the details rows + reschedule link
 // ---------------------------------------------------------------------------
 const appointmentReminder = (() => {
-  const p = palette("teal");
+  const p = palette("ink");
   return {
     key: "appointment-reminder",
     name: "Appointment reminder",
@@ -260,8 +253,8 @@ const appointmentReminder = (() => {
     subject: "Reminder: your appointment on {{appointment_date}}",
     sampleValues: {
       first_name: "Jack",
-      appointment_date: "Thursday 12 November",
-      appointment_time: "10:30 – 11:00",
+      appointment_date: "Thursday, November 12",
+      appointment_time: "10:30 to 11:00 AM",
       practitioner: "Dr Hannah Okafor",
       location: "Parkside Clinic, 22 Elm Row, Edinburgh EH7 4AA",
       calendar_url: `${EX}/appointments/88213/calendar.ics`,
@@ -285,26 +278,33 @@ const appointmentReminder = (() => {
         ),
       ],
       blocks: [
-        ...bands.headerWordmark(p, { name: "Parkside Clinic" }, { label: "Reminder" }),
+        ...bands.headerWordmark(p, { name: "Parkside Clinic" }),
         ...bands.heroHeadline(p, {
-          overline: "Coming up",
           title: "See you on {{appointment_date}}",
           lead: "Hi {{first_name}}, this is a reminder of your appointment. Please arrive five minutes early so we can check you in.",
-          cta: { label: "Add to calendar", href: "{{calendar_url}}" },
         }),
+        ...bands.statusCard(p, {
+          name: "{{appointment_time}}",
+          state: "Confirmed",
+          more: "with {{practitioner}}",
+        }),
+        ...bands.buttonBand(p, { cta: { label: "Add to calendar", href: "{{calendar_url}}" } }),
         ...bands.eventDetails(p, {
-          title: "Your appointment",
+          title: "Before you come",
           rows: [
-            { icon: "calendar", label: "Date", value: "{{appointment_date}}" },
-            { icon: "clock", label: "Time", value: "{{appointment_time}}" },
-            { icon: "user", label: "With", value: "{{practitioner}}" },
             { icon: "map-pin", label: "Where", value: "{{location}}" },
+            {
+              icon: "clipboard-list",
+              label: "What to bring",
+              value: "A photo ID and any medication you're taking.",
+            },
+            {
+              icon: "calendar-clock",
+              label: "Feeling unwell?",
+              value: "Reschedule online and we'll find you the next free slot.",
+            },
           ],
           link: { label: "Reschedule or cancel →", href: "{{reschedule_url}}" },
-        }),
-        ...bands.callout(p, {
-          title: "Before you come",
-          body: "Bring a photo ID and any medication you're taking. If you feel unwell on the day, reschedule online and we'll find you the next free slot.",
         }),
         ...bands.signoff(p, {
           help: "Running late? Reply to this email or call the front desk on 0131 555 0147.",
@@ -316,10 +316,10 @@ const appointmentReminder = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Payment failed — amber, the facts, what happens next, one fix button
+// Payment failed — the facts, what happens next, one fix button
 // ---------------------------------------------------------------------------
 const paymentFailed = (() => {
-  const p = palette("amber");
+  const p = palette("ink");
   return {
     key: "payment-failed",
     name: "Payment failed",
@@ -330,8 +330,8 @@ const paymentFailed = (() => {
       plan_name: "Pro",
       amount: "$29.00",
       card_last4: "4421",
-      retry_date: "9 Nov 2026",
-      grace_end_date: "15 Nov 2026",
+      retry_date: "Nov 12, 2026",
+      grace_end_date: "Nov 19, 2026",
       update_url: `${EX}/billing/payment-method`,
     },
     design: sampleDocument({
@@ -352,23 +352,16 @@ const paymentFailed = (() => {
         ),
       ],
       blocks: [
-        ...bands.headerWordmark(p, { name: "Lumen" }, { label: "Billing" }),
-        ...bands.heroStatus(p, {
-          icon: "circle-alert",
-          overline: "Payment unsuccessful",
+        ...bands.headerWordmark(p, { name: "Lumen" }),
+        ...bands.heroHeadline(p, {
           title: "Your card was declined",
-          line: "Hi {{first_name}}, we tried to charge {{amount}} for your {{plan_name}} plan and the bank said no. Nothing has changed yet.",
-          tone: "neutral",
+          lead: "Hi {{first_name}}, we tried to charge {{amount}} for your {{plan_name}} plan and the bank said no. Nothing has changed yet.",
         }),
-        ...bands.summary(p, {
-          heading: "Attempted charge",
-          meta: "Attempt 1 of 3",
-          lines: [
-            { label: "Plan", value: "{{plan_name}}" },
-            { label: "Card", value: "Visa ending {{card_last4}}" },
-            { label: "Next retry", value: "{{retry_date}}" },
-          ],
-          total: { label: "Amount due", value: "{{amount}}" },
+        ...bands.statusCard(p, {
+          name: "{{plan_name}} plan, {{amount}}",
+          state: "Declined",
+          tone: "critical",
+          more: "Visa ending {{card_last4}}",
         }),
         ...bands.buttonBand(p, {
           cta: { label: "Update payment method", href: "{{update_url}}" },
@@ -379,17 +372,17 @@ const paymentFailed = (() => {
           rows: [
             {
               icon: "refresh-cw",
-              title: "We'll retry automatically",
-              line: "Once on {{retry_date}}, and again two days later.",
+              title: "We'll try again on {{retry_date}}",
+              line: "And once more two days later.",
             },
             {
-              icon: "hourglass",
+              icon: "calendar-check",
               title: "Your plan stays on until {{grace_end_date}}",
               line: "Nothing is paused and nothing is deleted in the meantime.",
             },
             {
               icon: "circle-help",
-              title: "Common causes",
+              title: "Why it may have failed",
               line: "An expired card, a spending limit, or a bank that wants you to approve the charge.",
             },
           ],
@@ -404,10 +397,10 @@ const paymentFailed = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Usage alert — violet, a real progress bar and the numbers
+// Usage alert — a real progress bar and the numbers
 // ---------------------------------------------------------------------------
 const usageAlert = (() => {
-  const p = palette("violet");
+  const p = palette("ink");
   return {
     key: "usage-alert",
     name: "Usage limit warning",
@@ -420,7 +413,7 @@ const usageAlert = (() => {
       percent_used: "82",
       used: "41,200",
       limit: "50,000",
-      reset_date: "1 Dec 2026",
+      reset_date: "Dec 1, 2026",
       upgrade_url: `${EX}/settings/billing`,
     },
     design: sampleDocument({
@@ -443,27 +436,28 @@ const usageAlert = (() => {
       blocks: [
         ...bands.headerWordmark(p, { name: "Northwind" }, { label: "{{workspace_name}}" }),
         ...bands.heroHeadline(p, {
-          overline: "Usage",
           title: "You're at {{percent_used}}% of your plan",
-          lead: "Hi {{first_name}}, {{workspace_name}} has used {{used}} of its {{limit}} monthly sends. At the current pace you'll hit the limit before it resets on {{reset_date}}.",
+          lead: "Hi {{first_name}}, at the current pace {{workspace_name}} reaches its limit before it resets on {{reset_date}}.",
         }),
-        ...progressBar(p, 82, { label: "Sends this month", value: "{{used}} / {{limit}}" }),
-        spacer(28),
-        ...bands.stats(p, {
-          items: [
-            { value: "{{percent_used}}%", label: "used" },
-            { value: "8,800", label: "left this month" },
-            { value: "11 days", label: "until reset" },
-          ],
-        }),
-        ...bands.callout(p, {
-          overline: "What happens at 100%",
-          title: "Sends queue instead of failing",
-          body: "When the allowance runs out, new sends wait until the reset or until you upgrade. Transactional email keeps a small emergency reserve so sign-in codes and receipts still go out.",
-        }),
+        ...progressBar(p, 82, { label: "Sends this month", value: "{{used}} of {{limit}}" }),
         ...bands.buttonBand(p, {
           cta: { label: "Upgrade {{workspace_name}}", href: "{{upgrade_url}}" },
-          note: "Upgrades apply immediately and are prorated for the rest of the month.",
+          note: "It applies at once. You pay only for the rest of the month.",
+        }),
+        ...bands.iconRows(p, {
+          title: "What happens at 100%",
+          rows: [
+            {
+              icon: "clock",
+              title: "New sends wait",
+              line: "They go out after the reset, or as soon as you upgrade.",
+            },
+            {
+              icon: "shield-check",
+              title: "Codes and receipts still go out",
+              line: "A small reserve is kept for them.",
+            },
+          ],
         }),
         ...bands.signoff(p, {
           help: "Expecting a spike? Reply and we'll raise the limit temporarily.",
@@ -490,7 +484,7 @@ const exportReady = (() => {
       file_name: "contacts-2026-11-05.csv",
       row_count: "128,406",
       file_size: "18.2 MB",
-      expires_at: "12 Nov 2026",
+      expires_at: "Nov 12, 2026",
       download_url: `${EX}/exports/9f2c1a/download`,
     },
     design: sampleDocument({
@@ -512,25 +506,18 @@ const exportReady = (() => {
       ],
       blocks: [
         ...bands.headerWordmark(p, { name: "Northwind" }),
-        ...bands.heroStatus(p, {
-          icon: "download",
-          overline: "Export complete",
+        ...bands.heroHeadline(p, {
           title: "Your {{export_name}} export is ready",
-          line: "Hi {{first_name}}, the file you asked for has finished building. Grab it before the link expires.",
+          lead: "Hi {{first_name}}, the file you asked for has finished building.",
         }),
-        ...bands.summary(p, {
-          heading: "File",
-          meta: "Built today",
-          lines: [
-            { label: "Name", value: "{{file_name}}" },
-            { label: "Rows", value: "{{row_count}}" },
-            { label: "Size", value: "{{file_size}}" },
-          ],
-          total: { label: "Link expires", value: "{{expires_at}}" },
+        ...bands.statusCard(p, {
+          name: "{{file_name}}",
+          state: "Ready",
+          more: "{{row_count}} rows, {{file_size}}",
         }),
         ...bands.buttonBand(p, {
           cta: { label: "Download the file", href: "{{download_url}}" },
-          note: "The link is tied to your account. Anyone else who opens it will be asked to sign in.",
+          note: "The link works until {{expires_at}}, and only for you.",
         }),
         ...bands.signoff(p, {
           help: "Need it again later? Start a new export from the Contacts page any time.",
@@ -542,10 +529,10 @@ const exportReady = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Booking confirmation — navy, a hotel photo, check-in details, total
+// Booking confirmation — a hotel photo, check-in details, total
 // ---------------------------------------------------------------------------
 const bookingConfirmation = (() => {
-  const p = palette("navy");
+  const p = palette("ink");
   return {
     key: "booking-confirmation",
     name: "Booking confirmation",
@@ -555,8 +542,8 @@ const bookingConfirmation = (() => {
       first_name: "Noah",
       property_name: "Crescent House, Lisbon",
       confirmation_code: "KL-7Q2M9",
-      check_in: "Fri 20 Nov",
-      check_out: "Mon 23 Nov",
+      check_in: "Fri, Nov 20",
+      check_out: "Mon, Nov 23",
       guests: "2 adults",
       total: "€612.00",
       manage_url: `${EX}/bookings/KL-7Q2M9`,
@@ -583,16 +570,23 @@ const bookingConfirmation = (() => {
         ...bands.heroMedia(p, {
           image: stockWide("apartment"),
           alt: "{{property_name}}",
-          overline: "Booking confirmed",
           title: "You're off to Lisbon, {{first_name}}",
-          lead: "{{property_name}} is booked. Your host has your arrival time and will send check-in instructions the day before.",
+          lead: "Your host has your arrival time and will send check-in instructions the day before.",
+        }),
+        ...bands.statusCard(p, {
+          name: "{{property_name}}",
+          state: "Booked",
+          more: "{{check_in}} to {{check_out}}, {{guests}}",
+        }),
+        ...bands.buttonBand(p, {
+          cta: { label: "Manage booking", href: "{{manage_url}}" },
+          note: "Free cancellation until 48 hours before check-in.",
         }),
         ...bands.eventDetails(p, {
           title: "Your stay",
           rows: [
-            { icon: "calendar-check", label: "Check-in", value: "{{check_in}} · from 15:00" },
-            { icon: "calendar-x", label: "Check-out", value: "{{check_out}} · by 11:00" },
-            { icon: "users", label: "Guests", value: "{{guests}}" },
+            { icon: "calendar-check", label: "Check-in", value: "{{check_in}}, from 3 PM" },
+            { icon: "calendar-x", label: "Check-out", value: "{{check_out}}, by 11 AM" },
             { icon: "map-pin", label: "Address", value: "Rua da Prata 142, 1100-420 Lisboa" },
           ],
         }),
@@ -606,10 +600,7 @@ const bookingConfirmation = (() => {
           ],
           total: { label: "Total", value: "{{total}}" },
         }),
-        ...bands.buttonBand(p, {
-          cta: { label: "Manage booking", href: "{{manage_url}}" },
-          note: "Free cancellation until 48 hours before check-in.",
-        }),
+        spacer(16),
         ...bands.signoff(p, {
           help: "Questions about the place? Message your host from the booking page and they'll reply within a few hours.",
           signature: "The Keel team",
@@ -620,10 +611,10 @@ const bookingConfirmation = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Support reply — sky, an agent's message quoted with their photo
+// Support reply — an agent's message quoted with their photo
 // ---------------------------------------------------------------------------
 const supportReply = (() => {
-  const p = palette("sky");
+  const p = palette("ink");
   return {
     key: "support-reply",
     name: "Support reply",
@@ -636,7 +627,7 @@ const supportReply = (() => {
       agent_name: "Ivy Shah",
       agent_role: "Support engineer",
       reply_body:
-        "Thanks for the detail. The retries stopped because your endpoint started answering 410 at 02:14, which we treat as 'stop sending'. I've re-enabled the endpoint and replayed the 37 events from that window. Could you confirm they've arrived?",
+        "Thanks for the detail. The retries stopped because your endpoint started answering 410 at 2:14 AM, which we treat as 'stop sending'. I've re-enabled the endpoint and replayed the 37 events from that window. Could you confirm they've arrived?",
       ticket_url: `${EX}/support/tickets/4821`,
     },
     design: sampleDocument({
@@ -662,34 +653,32 @@ const supportReply = (() => {
           { label: "Ticket #{{ticket_id}}" },
         ),
         ...bands.heroHeadline(p, {
-          overline: "New reply",
           title: "{{agent_name}} replied",
           lead: "Hi {{first_name}}, there's an update on your request: {{ticket_subject}}.",
         }),
         personRow(p, {
           image: stockAvatar("portraitWoman2"),
           name: "{{agent_name}}",
-          meta: "{{agent_role}} · just now",
+          meta: "{{agent_role}}",
         }),
         spacer(16),
         band(
           [
-            section([copy("{{reply_body}}", p.body, { marginBottom: 0 })], {
+            section([copy("{{reply_body}}", p.ink, { marginBottom: 0 })], {
               backgroundColor: p.tint,
-              paddingX: 22,
-              paddingY: 18,
-              border: { width: 1, style: "solid", color: p.border, radius: 14 },
+              paddingX: 24,
+              paddingY: 24,
+              border: { radius: bands.CARD_RADIUS },
             }),
           ],
           { paddingY: 0 },
         ),
         ...bands.buttonBand(p, {
           cta: { label: "Reply on the ticket", href: "{{ticket_url}}" },
-          note: "Or just reply to this email. Your answer lands on the same ticket.",
+          note: "Or reply to this email. Your answer lands on the same ticket.",
         }),
         ...bands.signoff(p, {
-          help: "We're here Monday to Friday, 08:00 to 20:00 UTC. Urgent outage? Mark the ticket as urgent and we'll page someone.",
-          small: "Ticket #{{ticket_id}} · {{ticket_subject}}",
+          help: "We're here Monday to Friday, 8 AM to 8 PM UTC. Urgent outage? Mark the ticket as urgent and we'll page someone.",
         }),
       ],
     }),
@@ -697,10 +686,10 @@ const supportReply = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Weekly report — emerald, "your week in numbers" with stats and top items
+// Weekly report — "your week in numbers" with stats and top items
 // ---------------------------------------------------------------------------
 const weeklyReport = (() => {
-  const p = palette("emerald");
+  const p = palette("ink");
   return {
     key: "weekly-report",
     name: "Weekly report",
@@ -709,7 +698,7 @@ const weeklyReport = (() => {
     sampleValues: {
       first_name: "Jack",
       workspace_name: "Northwind Labs",
-      week_label: "27 Oct – 2 Nov",
+      week_label: "Oct 26 to Nov 1",
       sent: "24,180",
       delivery_rate: "99.2%",
       open_rate: "41.7%",
@@ -735,17 +724,17 @@ const weeklyReport = (() => {
       blocks: [
         ...bands.headerWordmark(p, { name: "Northwind" }, { label: "{{week_label}}" }),
         ...bands.heroHeadline(p, {
-          overline: "Weekly report",
           title: "Your week in numbers",
-          lead: "Hi {{first_name}}, here's how {{workspace_name}} did last week compared with the week before.",
+          lead: "Hi {{first_name}}, here's how {{workspace_name}} did last week.",
         }),
         ...bands.stats(p, {
           items: [
-            { value: "{{sent}}", label: "emails sent · +12%" },
-            { value: "{{delivery_rate}}", label: "delivered · +0.3 pts" },
-            { value: "{{open_rate}}", label: "opened · −1.1 pts" },
+            { value: "{{sent}}", label: "emails sent" },
+            { value: "{{delivery_rate}}", label: "delivered" },
+            { value: "{{open_rate}}", label: "opened" },
           ],
         }),
+        ...bands.buttonBand(p, { cta: { label: "Open the dashboard", href: "{{dashboard_url}}" } }),
         ...bands.iconRows(p, {
           title: "What moved",
           rows: [
@@ -757,7 +746,7 @@ const weeklyReport = (() => {
             {
               icon: "mail-check",
               title: "Domain health",
-              line: "All three sending domains verified. No bounces above 0.4%.",
+              line: "All three sending domains verified. Bounces stayed under 0.4%.",
             },
             {
               icon: "triangle-alert",
@@ -767,14 +756,12 @@ const weeklyReport = (() => {
           ],
         }),
         ...bands.callout(p, {
-          overline: "Tip of the week",
-          title: "Send receipts from a separate domain",
-          body: "Keep transactional mail on its own subdomain so a marketing campaign can never drag down receipts and sign-in codes.",
+          title: "Tip: send receipts from their own domain",
+          body: "Then a marketing campaign can never drag down receipts and sign-in codes.",
           link: { label: "Read the guide →", href: `${EX}/guides/sending-domains` },
         }),
-        ...bands.buttonBand(p, { cta: { label: "Open the dashboard", href: "{{dashboard_url}}" } }),
         ...bands.signoff(p, {
-          help: "You get this every Monday. Change the schedule or turn it off in Settings → Notifications.",
+          help: "You get this every Monday. Change the schedule or turn it off in Settings.",
           signature: "The Northwind team",
         }),
       ],
@@ -783,10 +770,10 @@ const weeklyReport = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Document to sign — slate, who sent what and when it's due
+// Document to sign — who sent what and when it's due
 // ---------------------------------------------------------------------------
 const documentToSign = (() => {
-  const p = palette("slate");
+  const p = palette("ink");
   return {
     key: "document-to-sign",
     name: "Document to sign",
@@ -797,7 +784,7 @@ const documentToSign = (() => {
       sender_name: "Eve Marsh",
       sender_company: "Harbor Design",
       document_name: "Master services agreement",
-      due_date: "Fri 14 Nov",
+      due_date: "Fri, Nov 13",
       page_count: "12",
       sign_url: `${EX}/sign/8c1d2f`,
     },
@@ -820,28 +807,29 @@ const documentToSign = (() => {
       ],
       blocks: [
         ...bands.headerWordmark(p, { name: "Inkwell" }),
-        ...bands.heroStatus(p, {
-          icon: "pen-line",
-          overline: "Signature requested",
+        ...bands.heroHeadline(p, {
           title: "{{sender_name}} needs your signature",
-          line: "Hi {{first_name}}, {{sender_name}} at {{sender_company}} sent you a document. Review it and sign in your browser; no account needed.",
-          tone: "neutral",
+          lead: "Hi {{first_name}}, review the document and sign it in your browser. You don't need an account.",
         }),
-        ...bands.eventDetails(p, {
-          title: "Document",
-          rows: [
-            { icon: "file-text", label: "Name", value: "{{document_name}} · {{page_count}} pages" },
-            { icon: "user", label: "From", value: "{{sender_name}}, {{sender_company}}" },
-            { icon: "calendar-clock", label: "Due", value: "{{due_date}}" },
-          ],
+        ...bands.statusCard(p, {
+          name: "{{document_name}}",
+          state: "Due {{due_date}}",
+          tone: "warning",
+          more: "{{page_count}} pages",
         }),
         ...bands.buttonBand(p, {
           cta: { label: "Review and sign", href: "{{sign_url}}" },
-          note: "The link is unique to you. Don't forward this email.",
+          note: "The link is only for you. Don't forward this email.",
         }),
-        ...bands.callout(p, {
-          title: "Not expecting this?",
-          body: "You can decline from the document page and {{sender_name}} will be told. Nothing is signed until you draw or type your signature and confirm.",
+        ...bands.iconRows(p, {
+          rows: [
+            { icon: "user", title: "From {{sender_name}}", line: "{{sender_company}}" },
+            {
+              icon: "circle-help",
+              title: "Not expecting this?",
+              line: "Decline from the document page and {{sender_name}} will be told. Nothing is signed until you confirm.",
+            },
+          ],
         }),
         ...bands.signoff(p, {
           help: "Questions about the contents? Reply to this email and it goes straight to {{sender_name}}.",
@@ -853,10 +841,10 @@ const documentToSign = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Review request — rose, the product, one-tap stars, a review button
+// Review request — the product, one-tap stars, a review button
 // ---------------------------------------------------------------------------
 const reviewRequest = (() => {
-  const p = palette("rose");
+  const p = palette("ink");
   return {
     key: "review-request",
     name: "Review request",
@@ -877,58 +865,21 @@ const reviewRequest = (() => {
       blocks: [
         ...bands.headerWordmark(p, { name: "Alder & Finch" }, { label: "Order {{order_number}}" }),
         ...bands.heroHeadline(p, {
-          overline: "A week in",
           title: "How's the {{product_name}}?",
-          lead: "Hi {{first_name}}, you've had it a week now. A quick rating helps the next person decide, and tells us what to make more of.",
+          lead: "Hi {{first_name}}, you've had it a week now. Your rating helps the next person choose.",
         }),
-        band(
-          [
-            section(
-              [
-                { ...icon("shirt", "soft", { align: "center", marginBottom: 12 }) },
-                text("{{product_name}}", {
-                  align: "center",
-                  fontSize: 17,
-                  fontWeight: "600",
-                  color: p.ink,
-                  marginBottom: 4,
-                }),
-                text("Delivered 9 Nov · Order {{order_number}}", {
-                  align: "center",
-                  fontSize: 13,
-                  color: p.muted,
-                  marginBottom: 0,
-                }),
-              ],
-              {
-                backgroundColor: p.tint,
-                paddingX: 24,
-                paddingY: 22,
-                border: { width: 1, style: "solid", color: p.border, radius: 14 },
-              },
-            ),
-          ],
-          { paddingY: 0 },
-        ),
-        spacer(24),
-        band(
-          [
-            text("Tap a star to rate it", {
-              align: "center",
-              fontSize: 14,
-              fontWeight: "600",
-              color: p.ink,
-              marginBottom: 0,
-            }),
-          ],
-          { paddingY: 0 },
-        ),
-        spacer(12),
+        ...bands.statusCard(p, {
+          name: "{{product_name}}",
+          state: "Delivered",
+          more: "Nov 9",
+          image: { src: stockSquare("sneakerTan"), alt: "{{product_name}}" },
+        }),
+        spacer(28),
+        band([h2("Tap a star to rate it", p.ink, { marginBottom: 0 })], { paddingY: 0 }),
+        spacer(14),
         starRow("{{review_url}}"),
-        spacer(24),
         ...bands.buttonBand(p, {
           cta: { label: "Write a short review", href: "{{review_url}}" },
-          align: "center",
           note: "Two sentences is plenty. Photos are welcome.",
         }),
         ...bands.signoff(p, {
@@ -952,7 +903,7 @@ const passwordChanged = (() => {
     subject: "Your Northwind password was changed",
     sampleValues: {
       first_name: "Zoe",
-      changed_at: "Today at 09:41 UTC",
+      changed_at: "Today at 9:41 AM UTC",
       device: "Chrome on macOS",
       location: "Lisbon, Portugal",
       secure_url: `${EX}/account/security`,
@@ -965,15 +916,13 @@ const passwordChanged = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("changed_at", "device", "location", "secure_url")],
       blocks: [
-        ...bands.headerWordmark(p, { name: "Northwind" }, { label: "Security" }),
-        ...bands.heroStatus(p, {
-          icon: "shield-check",
-          overline: "Password updated",
+        ...bands.headerWordmark(p, { name: "Northwind" }),
+        ...bands.heroHeadline(p, {
           title: "Your password was changed",
-          line: "Hi {{first_name}}, this is a confirmation that the password on your account was changed. If you did this, there's nothing else to do.",
+          lead: "Hi {{first_name}}, if you did this, there's nothing else to do.",
         }),
         ...bands.eventDetails(p, {
-          title: "Change details",
+          title: "The change",
           rows: [
             { icon: "clock", label: "When", value: "{{changed_at}}" },
             { icon: "laptop", label: "Device", value: "{{device}}" },
@@ -981,14 +930,13 @@ const passwordChanged = (() => {
           ],
         }),
         ...bands.callout(p, {
-          overline: "Wasn't you?",
-          title: "Lock your account in one step",
-          body: "Secure your account to reset the password, sign out every other session and review recent activity. Do it from the link below, not from any other email.",
-          link: { label: "Secure my account →", href: "{{secure_url}}" },
+          title: "Wasn't you?",
+          body: "Lock your account now. It resets the password, signs out every other session and shows you what happened.",
         }),
+        ...bands.buttonBand(p, { cta: { label: "Secure my account", href: "{{secure_url}}" } }),
         ...bands.signoff(p, {
           help: "Northwind will never ask for your password by email, phone or chat.",
-          small: "You're receiving this because security notices can't be turned off.",
+          small: "Security notices can't be turned off.",
         }),
       ],
     }),
@@ -1008,7 +956,7 @@ const subscriptionCancelled = (() => {
     sampleValues: {
       first_name: "Noah",
       plan_name: "Pro",
-      access_until: "1 Dec 2026",
+      access_until: "Dec 1, 2026",
       resubscribe_url: `${EX}/settings/billing`,
       export_url: `${EX}/settings/export`,
     },
@@ -1024,22 +972,25 @@ const subscriptionCancelled = (() => {
       blocks: [
         ...bands.headerWordmark(p, { name: "Northwind" }),
         ...bands.heroHeadline(p, {
-          overline: "Cancellation confirmed",
-          title: "Sorry to see you go, {{first_name}}",
-          lead: "Your {{plan_name}} plan is cancelled and you won't be charged again. You keep every {{plan_name}} feature until {{access_until}}.",
+          title: "Your plan is cancelled",
+          lead: "Sorry to see you go, {{first_name}}. You won't be charged again.",
+        }),
+        ...bands.statusCard(p, {
+          name: "{{plan_name}} plan",
+          state: "Active until {{access_until}}",
+          more: "every feature stays on",
+        }),
+        ...bands.buttonBand(p, {
+          cta: { label: "Keep my {{plan_name}} plan", href: "{{resubscribe_url}}" },
+          note: "Changed your mind? Your settings and history are exactly as you left them.",
         }),
         ...bands.iconRows(p, {
-          title: "What happens now",
+          title: "What happens after that",
           rows: [
             {
-              icon: "calendar-check",
-              title: "Until {{access_until}}",
-              line: "Everything works as it does today.",
-            },
-            {
               icon: "package-open",
-              title: "After that",
-              line: "Your workspace moves to the free plan. Templates, contacts and history stay put.",
+              title: "You move to the free plan",
+              line: "Templates, contacts and history stay put.",
             },
             {
               icon: "download",
@@ -1048,15 +999,9 @@ const subscriptionCancelled = (() => {
             },
           ],
         }),
-        band([link("Export my data →", "{{export_url}}", p.accentText)], { paddingY: 0 }),
-        spacer(28),
-        ...bands.ctaContrast(p, {
-          title: "Changed your mind?",
-          line: "Reactivate in one click. Your settings and history are exactly as you left them.",
-          cta: { label: "Keep my {{plan_name}} plan", href: "{{resubscribe_url}}" },
-        }),
+        ...linkBand("Export my data →", "{{export_url}}", p.accentText),
         ...bands.signoff(p, {
-          help: "If something didn't work for you, reply and tell us. We read every one and it changes what we build.",
+          help: "If something didn't work for you, reply and tell us. We read every one.",
           signature: "The Northwind team",
         }),
       ],
@@ -1080,9 +1025,3 @@ export const TRANSACTIONAL_V2: readonly SampleTemplate[] = [
   passwordChanged,
   subscriptionCancelled,
 ];
-
-// Keep the unused-import list honest when a helper is only used by the sibling file.
-void h3;
-void list;
-void overline;
-void small;

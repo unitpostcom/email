@@ -3,8 +3,13 @@
 //
 // Each builder returns one full-bleed band (a <Section> or top-level <Row>)
 // that carries its own 32px side gutter, so an email built from them uses
-// `body-padding={0}` and tinted / contrast / gradient bands reach the card's
-// edges. Every builder takes a BrandPalette, so the same band renders in the
+// `body-padding={0}`.
+//
+// The look is that of our own emails (docs/product/INTERNAL_EMAIL.md §4b):
+// black on white, everything left-aligned, one light card for what the email
+// is about, lists as rows with hairlines, one dark card at most. The only
+// color besides the brand's is the state word (green, amber, red).
+// Every builder takes a BrandPalette, so the same band renders in the
 // neutral ink system or in a workspace's brand colours, and its copy, so a
 // recipe can fill it with words that fit the email type. layouts.ts registers
 // each band (with neutral palette and sample copy) for the editor's Layouts
@@ -31,7 +36,6 @@ import {
   normalizeHex,
   parseColor,
   readableTextOn,
-  rotateHue,
   shadeToContrast,
 } from "./color";
 import {
@@ -51,6 +55,10 @@ export const CARD_BAND_Y = 16;
 /** Content width (px) the bands are drawn for; images inside a band are this minus both gutters. */
 export const BAND_CONTENT_WIDTH = 600;
 const INNER = BAND_CONTENT_WIDTH - 2 * BAND_GUTTER;
+/** Corners: a card or panel, a picture inside a band, a table. */
+export const CARD_RADIUS = 20;
+export const PICTURE_RADIUS = 16;
+const TABLE_RADIUS = 12;
 
 export type BrandPalette = {
   /** Headings and the strongest text. */
@@ -65,15 +73,15 @@ export type BrandPalette = {
   page: string;
   /** Hairlines and dividers. */
   border: string;
-  /** Neutral tinted band (summaries, code cards, stats). */
+  /** The light card: what the email is about, a code, a note. */
   tint: string;
   /** The brand colour: primary button fill. */
   accent: string;
   /** Button label on `accent`. */
   onAccent: string;
-  /** `accent` shaded to read as small text on `surface` (overlines, links). */
+  /** `accent` shaded to read as small text on `surface` (links). */
   accentText: string;
-  /** Very light accent wash (callouts, label pills). */
+  /** Very light accent wash (a pale panel). */
   accentTint: string;
   accentBorder: string;
   /** Contrast band fill (hero, offer, CTA card); also the gradient's solid fallback. */
@@ -85,8 +93,10 @@ export type BrandPalette = {
   /** Button on a contrast band. */
   bandButton: string;
   bandButtonText: string;
-  /** Confirmation green, dark enough for small text on `surface`. */
+  /** The three state colours, dark enough for small text on `surface` and `tint`. They are the only colour of a plain email. */
   success: string;
+  warning: string;
+  critical: string;
 };
 
 export const NEUTRAL_INK = "#18181b";
@@ -117,11 +127,11 @@ export function brandPalette(opts: { accent?: string | null } = {}): BrandPalett
   return {
     ink: NEUTRAL_INK,
     body: "#3f3f46",
-    muted: "#71717a",
+    muted: "#6e6e73",
     surface,
     page: "#f4f4f5",
     border: "#e4e4e7",
-    tint: "#fafafa",
+    tint: "#f7f7f8",
     accent,
     onAccent: readableTextOn(accent),
     accentText: neutral ? NEUTRAL_INK : shadeToContrast(accent, surface, 4.5),
@@ -138,7 +148,9 @@ export function brandPalette(opts: { accent?: string | null } = {}): BrandPalett
           ? NEUTRAL_INK
           : shadeToContrast(band, "#ffffff", 4.5)
         : "#ffffff",
-    success: "#15803d",
+    success: "#086b44",
+    warning: "#7d5600",
+    critical: "#b42328",
   };
 }
 
@@ -240,11 +252,11 @@ const band = (children: B[], extra: B = {}): B =>
  */
 export const upperLabel = (label: string): string =>
   mapOutsideVariables(label, (t) => t.toUpperCase());
+/** The small line over a title, in plain words: the state, the occasion, the section. */
 const overline = (label: string, color: string, extra: B = {}): B =>
-  textBlock(upperLabel(label), {
-    fontSize: 12,
+  textBlock(label, {
+    fontSize: 14,
     fontWeight: "600",
-    letterSpacing: 0.72,
     color,
     marginBottom: 8,
     ...extra,
@@ -252,9 +264,10 @@ const overline = (label: string, color: string, extra: B = {}): B =>
 const h1 = (t: string, color: string, extra: B = {}): B =>
   headingBlock(t, {
     level: 1,
-    fontSize: 28,
-    lineHeight: "1.2",
-    letterSpacing: -0.56,
+    fontSize: 32,
+    fontWeight: "600",
+    lineHeight: "1.15",
+    letterSpacing: -0.7,
     color,
     marginBottom: 12,
     ...extra,
@@ -262,15 +275,16 @@ const h1 = (t: string, color: string, extra: B = {}): B =>
 const h2 = (t: string, color: string, extra: B = {}): B =>
   headingBlock(t, {
     level: 2,
-    fontSize: 22,
+    fontSize: 20,
+    fontWeight: "600",
     lineHeight: "1.3",
-    letterSpacing: -0.44,
+    letterSpacing: -0.3,
     color,
     marginBottom: 12,
     ...extra,
   });
 const lead = (t: string, color: string, extra: B = {}): B =>
-  textBlock(t, { fontSize: 16, lineHeight: "1.6", color, marginBottom: 24, ...extra });
+  textBlock(t, { fontSize: 17, lineHeight: "1.5", color, marginBottom: 24, ...extra });
 const copy = (t: string, color: string, extra: B = {}): B =>
   textBlock(t, { fontSize: 15, lineHeight: "1.6", color, marginBottom: 16, ...extra });
 const pill = (cta: Cta, bg: string, fg: string, extra: B = {}): B => ({
@@ -282,8 +296,10 @@ const pill = (cta: Cta, bg: string, fg: string, extra: B = {}): B => ({
   backgroundColor: bg,
   textColor: fg,
   borderRadius: 9999,
-  innerPaddingX: 24,
-  innerPaddingY: 12,
+  innerPaddingX: 26,
+  innerPaddingY: 14,
+  fontSize: 16,
+  fontWeight: "600",
   marginBottom: 0,
   ...extra,
 });
@@ -312,6 +328,15 @@ const listBlock = (items: string[], color: string, extra: B = {}): B => ({
   marginBottom: 16,
   ...extra,
 });
+/** An icon in the colour of the text: white on a dark card. */
+const lineArt = (p: BrandPalette, name: EmailIconName, extra: B = {}): B =>
+  icon(name, isDark(p.surface) ? "white" : "ink", { width: EMAIL_ICON_SIZE.ink, ...extra });
+/** An icon beside a line of text, level with its first line. */
+const lineIcon = (p: BrandPalette, name: EmailIconName): B =>
+  column([lineArt(p, name, { width: 20 })], 8, {
+    paddingX: 0,
+    customCss: "width: 36px; vertical-align: top",
+  });
 const divider = (color: string): B => ({ type: "divider", id: id(), color, marginBottom: 0 });
 const spacer = (height: number): B => ({ type: "spacer", id: id(), height });
 // Vertical rhythm uses only what TSX can carry (padding-x / padding-y,
@@ -324,19 +349,17 @@ const tight = (children: B[], top: number, bottom: number): B[] => [
   ...(bottom > 0 ? [spacer(bottom)] : []),
 ];
 
+/** A hairline inside the gutter. */
+const rule = (color: string): B[] => [band([divider(color)], { paddingY: 0 })];
+/** A list: a hairline over each row, so one row reads as a list too. */
+const ruled = (p: BrandPalette, rows: B[]): B[] => rows.flatMap((r) => [...rule(p.border), r]);
+
 // ---------------------------------------------------------------- bands --
 
-const labelPill = (label: string, p: BrandPalette): B =>
-  textBlock(label, {
-    align: "right",
-    fontSize: 12,
-    fontWeight: "600",
-    color: p.accentText,
-    marginBottom: 0,
-    customCss: `display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: ${p.accentTint}`,
-  });
+const headerLabel = (label: string, p: BrandPalette): B =>
+  textBlock(label, { align: "right", fontSize: 14, color: p.muted, marginBottom: 0 });
 
-/** Logo + brand name on the left, an optional label pill on the right. Without a logo it is the wordmark header. */
+/** Logo + brand name on the left, an optional plain label on the right. Without a logo it is the wordmark header. */
 export function headerBrand(
   p: BrandPalette,
   brand: BandBrand,
@@ -349,7 +372,7 @@ export function headerBrand(
       [
         textBlock(brand.name, {
           fontSize: brand.logo ? 16 : 18,
-          fontWeight: "700",
+          fontWeight: "600",
           letterSpacing: brand.logo ? -0.16 : -0.36,
           color: p.ink,
           marginBottom: 0,
@@ -385,7 +408,7 @@ export function headerBrand(
     ...(wide ? [] : [name((brand.logo ? 90 : 100) - (label ? 40 : 0))]),
     ...(label
       ? [
-          column([labelPill(label, p)], 40, {
+          column([headerLabel(label, p)], 40, {
             paddingX: 0,
             customCss: "vertical-align: middle; text-align: right",
           }),
@@ -393,11 +416,11 @@ export function headerBrand(
       : []),
   ];
   return [
-    row(columns, { paddingX: BAND_GUTTER, paddingY: 22, columnGap: 0, stackOnMobile: false }),
+    row(columns, { paddingX: BAND_GUTTER, paddingY: 24, columnGap: 0, stackOnMobile: false }),
   ];
 }
 
-/** The brand name as a wordmark (no logo image), with an optional label pill. */
+/** The brand name as a wordmark (no logo image), with an optional plain label. */
 export function headerWordmark(
   p: BrandPalette,
   brand: BandBrand,
@@ -412,12 +435,12 @@ export function heroHeadline(p: BrandPalette, c: HeroCopy): B[] {
   return [
     band(
       [
-        ...(c.overline ? [overline(c.overline, p.accentText)] : []),
+        ...(c.overline ? [overline(c.overline, p.muted)] : []),
         h1(c.title, p.ink),
         lead(c.lead, p.body, c.cta ? {} : { marginBottom: 0 }),
         ...(c.cta ? [pill(c.cta, p.accent, p.onAccent)] : []),
       ],
-      { paddingY: 32 },
+      { paddingY: 28 },
     ),
   ];
 }
@@ -427,7 +450,7 @@ function heroOnBand(p: BrandPalette, c: HeroCopy, extra: B): B[] {
     band(
       [
         ...(c.overline ? [overline(c.overline, p.onBandMuted)] : []),
-        h1(c.title, p.onBand, { fontSize: 32, letterSpacing: -0.64 }),
+        h1(c.title, p.onBand),
         lead(c.lead, p.onBandMuted, c.cta ? {} : { marginBottom: 0 }),
         ...(c.cta ? [pill(c.cta, p.bandButton, p.bandButtonText)] : []),
       ],
@@ -447,25 +470,92 @@ export const heroGradient = (p: BrandPalette, c: HeroCopy): B[] =>
     customCss: `background: ${p.band} linear-gradient(135deg, ${p.band} 0%, ${p.bandTo} 100%)`,
   });
 
+/** The state in its colour, what happened, and one line on what it means. */
 export function heroStatus(
   p: BrandPalette,
-  c: {
-    icon?: EmailIconName;
-    overline: string;
-    title: string;
-    line: string;
-    tone?: "success" | "neutral";
-  },
+  c: { state: string; title: string; line: string; tone?: StateTone },
 ): B[] {
   return [
     band(
       [
-        ...(c.icon ? [icon(c.icon, "soft", { align: "center", marginBottom: 16 })] : []),
-        overline(c.overline, c.tone === "neutral" ? p.muted : p.success, { align: "center" }),
-        h1(c.title, p.ink, { align: "center" }),
-        copy(c.line, p.body, { align: "center", marginBottom: 0 }),
+        overline(c.state, stateColor(p, c.tone ?? "success")),
+        h1(c.title, p.ink),
+        lead(c.line, p.body, { marginBottom: 0 }),
       ],
-      { paddingY: 36 },
+      { paddingY: 28 },
+    ),
+  ];
+}
+
+export type StateTone = "success" | "warning" | "critical" | "neutral";
+const stateColor = (p: BrandPalette, tone: StateTone): string =>
+  tone === "neutral" ? p.muted : p[tone];
+
+/**
+ * The light card: what the email is about by its name (an order, a plan, a
+ * file), and under it how that is: a state of one or two words in its colour,
+ * then a few plain words. A photo of the thing may stand beside them.
+ */
+export function statusCard(
+  p: BrandPalette,
+  c: {
+    name: string;
+    state?: string;
+    tone?: StateTone;
+    more?: string;
+    image?: { src: string; alt: string };
+  },
+): B[] {
+  const runs = [
+    ...(c.state
+      ? [{ text: c.state, marks: { bold: true, color: stateColor(p, c.tone ?? "success") } }]
+      : []),
+    ...(c.more ? [{ text: c.state ? ` · ${c.more}` : c.more }] : []),
+  ];
+  const words = [
+    headingBlock(c.name, {
+      level: 3,
+      fontSize: 20,
+      fontWeight: "600",
+      lineHeight: "1.3",
+      letterSpacing: -0.3,
+      color: p.ink,
+      marginBottom: runs.length ? 4 : 0,
+    }),
+    ...(runs.length
+      ? [
+          {
+            ...textBlock(runs.map((r) => r.text).join(""), {
+              fontSize: 15,
+              lineHeight: "1.45",
+              color: p.body,
+              marginBottom: 0,
+            }),
+            ...(c.state ? { content: runs } : {}),
+          },
+        ]
+      : []),
+  ];
+  return [
+    row(
+      c.image
+        ? [
+            column([imageBlock(c.image.src, c.image.alt, { width: 72, borderRadius: 12 })], 18, {
+              paddingX: 0,
+              customCss: "width: 92px; vertical-align: middle",
+            }),
+            column(words, 82, { paddingX: 0, customCss: "vertical-align: middle" }),
+          ]
+        : [column(words, 100, { paddingX: 0 })],
+      {
+        insetX: BAND_GUTTER,
+        paddingX: 24,
+        paddingY: 24,
+        columnGap: 0,
+        backgroundColor: p.tint,
+        border: { radius: CARD_RADIUS },
+        stackOnMobile: false,
+      },
     ),
   ];
 }
@@ -476,13 +566,13 @@ export function heroMedia(p: BrandPalette, c: HeroCopy & { image?: string; alt: 
       [
         imageBlock(c.image ?? emailPlaceholderUrl("wide"), c.alt, {
           width: INNER,
-          borderRadius: 12,
+          borderRadius: PICTURE_RADIUS,
         }),
       ],
-      24,
+      8,
       0,
     ),
-    ...heroHeadline(p, c).map((b) => ({ ...b, paddingY: 24 })),
+    ...heroHeadline(p, c),
   ];
 }
 
@@ -514,14 +604,14 @@ export function feature(
 ): B[] {
   return [
     band([
-      ...(c.overline ? [overline(c.overline, p.accentText)] : []),
+      ...(c.overline ? [overline(c.overline, p.muted)] : []),
       h2(c.title, p.ink),
       ...(c.image
         ? [
             imageBlock(c.image.src, c.image.alt, {
               width: INNER,
-              borderRadius: 12,
-              marginBottom: 18,
+              borderRadius: PICTURE_RADIUS,
+              marginBottom: 16,
             }),
           ]
         : []),
@@ -534,32 +624,44 @@ export function feature(
   ];
 }
 
-export type IconRow = { icon: EmailIconName; title: string; line: string };
+export type IconRow = { icon: EmailIconName; title: string; line: string; link?: Cta };
 
+/** A list of a few bold words each with the rest under them. The icon says what a line is about. */
 export function iconRows(p: BrandPalette, c: { title?: string; rows: IconRow[] }): B[] {
-  const rows = c.rows.map((r, _i) =>
+  const rows = c.rows.map((r) =>
     row(
       [
-        column([icon(r.icon, "soft")], 12, { paddingX: 0, customCss: "width: 56px" }),
+        lineIcon(p, r.icon),
         column(
           [
-            textBlock(r.title, { fontSize: 16, fontWeight: "600", color: p.ink, marginBottom: 4 }),
-            textBlock(r.line, { fontSize: 15, lineHeight: "1.55", color: p.body, marginBottom: 0 }),
+            textBlock(r.title, {
+              fontSize: 15,
+              fontWeight: "600",
+              lineHeight: "1.4",
+              color: p.ink,
+              marginBottom: 2,
+            }),
+            textBlock(r.line, {
+              fontSize: 15,
+              lineHeight: "1.5",
+              color: p.muted,
+              marginBottom: r.link ? 6 : 0,
+            }),
+            ...(r.link ? [arrowLink(r.link, p.accentText, { fontSize: 15 })] : []),
           ],
-          88,
+          92,
           { paddingX: 0 },
         ),
       ],
-      { paddingX: BAND_GUTTER, paddingY: 10, columnGap: 0, stackOnMobile: false },
+      { paddingX: BAND_GUTTER, paddingY: 14, columnGap: 0, stackOnMobile: false },
     ),
   );
-  // Title → first row: 10 (title margin) + 10 (row padding) = 20; rows 20 apart; last row + spacer = the band's 28.
-  return [
-    ...(c.title ? tight([h2(c.title, p.ink, { marginBottom: 10 })], 28, 0) : [spacer(18)]),
-    ...rows,
-    spacer(18),
-  ];
+  return [...listTitle(p, c.title), ...ruled(p, rows), spacer(14)];
 }
+
+/** The name of a list, over its first hairline. */
+const listTitle = (p: BrandPalette, title?: string): B[] =>
+  title ? tight([h2(title, p.ink, { marginBottom: 14 })], 20, 0) : [spacer(14)];
 
 export function stats(p: BrandPalette, c: { items: { value: string; label: string }[] }): B[] {
   const w = Math.floor(100 / c.items.length);
@@ -570,11 +672,12 @@ export function stats(p: BrandPalette, c: { items: { value: string; label: strin
           [
             headingBlock(s.value, {
               level: 3,
-              fontSize: 28,
-              lineHeight: "1.1",
-              letterSpacing: -0.56,
+              fontSize: 26,
+              fontWeight: "600",
+              lineHeight: "1.15",
+              letterSpacing: -0.5,
               align: "center",
-              color: p.accentText,
+              color: p.ink,
               marginBottom: 4,
             }),
             textBlock(s.label, { fontSize: 13, align: "center", color: p.muted, marginBottom: 0 }),
@@ -584,88 +687,143 @@ export function stats(p: BrandPalette, c: { items: { value: string; label: strin
         ),
       ),
       {
-        paddingX: BAND_GUTTER,
+        insetX: BAND_GUTTER,
+        paddingX: 12,
         paddingY: 24,
         columnGap: 8,
         backgroundColor: p.tint,
+        border: { radius: CARD_RADIUS },
         stackOnMobile: false,
       },
     ),
+    spacer(16),
   ];
 }
 
 export type SummaryLine = { label: string; value: string };
 
 /**
- * A heading, then one Row per line. Never the labels in one column and the
- * values in the other: one label that wraps on a phone then pushes every value
- * below it out of step (a receipt read "Tax … $84.00", 2026-12-23).
+ * A receipt: its name, then a bordered table with one Row per line, closed by
+ * the total on a filled line. Never the labels in one column and the values in
+ * the other: one label that wraps on a phone then pushes every value below it
+ * out of step (a receipt read "Tax … $84.00", 2026-12-23).
  */
 export function summary(
   p: BrandPalette,
-  c: { heading: string; meta?: string; lines: SummaryLine[]; total?: SummaryLine },
+  c: { heading?: string; meta?: string; lines: SummaryLine[]; total?: SummaryLine },
 ): B[] {
-  const line = (l: SummaryLine, strong: boolean) => {
+  const edge = `1px solid ${p.border}`;
+  const line = (l: SummaryLine, i: number, strong: boolean) => {
+    const first = i === 0;
+    const last = strong || (!c.total && i === c.lines.length - 1);
     const look = {
-      fontSize: strong ? 15 : 14,
-      ...(strong ? { fontWeight: "700" } : {}),
-      color: strong ? p.ink : p.body,
-      marginBottom: 10,
+      fontSize: 15,
+      lineHeight: "1.4",
+      ...(strong ? { fontWeight: "600" } : {}),
+      marginBottom: 0,
     };
-    return [textBlock(l.label, look), textBlock(l.value, { align: "right", ...look })];
-  };
-  const pairs = [
-    [
-      overline(c.heading, p.muted, { marginBottom: 12 }),
-      ...(c.meta
-        ? [textBlock(c.meta, { align: "right", fontSize: 12, color: p.muted, marginBottom: 12 })]
-        : []),
-    ],
-    ...c.lines.map((l) => line(l, false)),
-    ...(c.total ? [line(c.total, true)] : []),
-  ];
-  return pairs.map(([label, value], i) =>
-    row(
-      value
-        ? [column([label!], 62, { paddingX: 0 }), column([value], 38, { paddingX: 0 })]
-        : [column([label!], 100, { paddingX: 0 })],
+    const r = TABLE_RADIUS;
+    return row(
+      [
+        column([textBlock(l.label, { ...look, color: strong ? p.ink : p.muted })], 56, {
+          paddingX: 0,
+        }),
+        column([textBlock(l.value, { ...look, align: "right", color: p.ink })], 44, {
+          paddingX: 0,
+        }),
+      ],
       {
-        padding: {
-          top: i === 0 ? 24 : 0,
-          right: BAND_GUTTER,
-          bottom: i === pairs.length - 1 ? 24 : 0,
-          left: BAND_GUTTER,
-        },
+        insetX: BAND_GUTTER,
+        paddingX: 16,
+        paddingY: strong ? 16 : 13,
         columnGap: 8,
-        backgroundColor: p.tint,
         stackOnMobile: false,
+        ...(strong ? { backgroundColor: p.tint } : {}),
+        customCss: `border: ${edge}${first ? "" : "; border-top: 0"}; border-radius: ${first ? `${r}px ${r}px` : "0 0"} ${last ? `${r}px ${r}px` : "0 0"}`,
       },
-    ),
-  );
+    );
+  };
+  return [
+    ...(c.heading
+      ? [
+          spacer(28),
+          row(
+            [
+              column([h2(c.heading, p.ink, { marginBottom: 0 })], c.meta ? 62 : 100, {
+                paddingX: 0,
+                customCss: "vertical-align: middle",
+              }),
+              ...(c.meta
+                ? [
+                    column(
+                      [
+                        textBlock(c.meta, {
+                          align: "right",
+                          fontSize: 14,
+                          color: p.muted,
+                          marginBottom: 0,
+                        }),
+                      ],
+                      38,
+                      { paddingX: 0, customCss: "vertical-align: middle" },
+                    ),
+                  ]
+                : []),
+            ],
+            { paddingX: BAND_GUTTER, paddingY: 0, columnGap: 8, stackOnMobile: false },
+          ),
+          spacer(14),
+        ]
+      : [spacer(12)]),
+    ...c.lines.map((l, i) => line(l, i, false)),
+    ...(c.total ? [line(c.total, c.lines.length, true)] : []),
+    spacer(16),
+  ];
 }
 
-export function codeCard(p: BrandPalette, c: { label: string; code: string; note: string }): B[] {
+/** A code to type, in the middle of the light card. */
+export function codeCard(p: BrandPalette, c: { label?: string; code: string; note?: string }): B[] {
   return [
     band(
       [
         section(
           [
-            textBlock(c.label, { align: "center", fontSize: 13, color: p.muted, marginBottom: 8 }),
+            ...(c.label
+              ? [
+                  textBlock(c.label, {
+                    align: "center",
+                    fontSize: 14,
+                    color: p.muted,
+                    marginBottom: 8,
+                  }),
+                ]
+              : []),
             headingBlock(c.code, {
               level: 2,
               align: "center",
-              fontSize: 34,
-              letterSpacing: 8,
+              fontSize: 40,
+              fontWeight: "600",
+              lineHeight: "1.15",
+              letterSpacing: 4,
               color: p.ink,
               marginBottom: 8,
             }),
-            textBlock(c.note, { align: "center", fontSize: 13, color: p.muted, marginBottom: 0 }),
+            ...(c.note
+              ? [
+                  textBlock(c.note, {
+                    align: "center",
+                    fontSize: 14,
+                    color: p.muted,
+                    marginBottom: 0,
+                  }),
+                ]
+              : []),
           ],
           {
             backgroundColor: p.tint,
-            paddingX: 24,
-            paddingY: 24,
-            border: { width: 1, style: "solid", color: p.border, radius: 12 },
+            paddingX: 16,
+            paddingY: 26,
+            border: { radius: CARD_RADIUS },
           },
         ),
       ],
@@ -684,22 +842,23 @@ export function callout(
       [
         section(
           [
-            ...(c.overline ? [overline(c.overline, p.accentText)] : []),
+            ...(c.overline ? [overline(c.overline, p.muted, { marginBottom: 4 })] : []),
             headingBlock(c.title, {
               level: 3,
-              fontSize: 18,
-              lineHeight: "1.35",
+              fontSize: 17,
+              fontWeight: "600",
+              lineHeight: "1.4",
               color: p.ink,
-              marginBottom: 8,
+              marginBottom: 6,
             }),
             copy(c.body, p.body, { marginBottom: c.link ? 12 : 0 }),
             ...(c.link ? [arrowLink(c.link, p.accentText)] : []),
           ],
           {
-            backgroundColor: p.accentTint,
+            backgroundColor: p.tint,
             paddingX: 24,
-            paddingY: 22,
-            border: { width: 1, style: "solid", color: p.accentBorder, radius: 14 },
+            paddingY: 24,
+            border: { radius: CARD_RADIUS },
           },
         ),
       ],
@@ -717,20 +876,19 @@ export function offer(
       [
         section(
           [
-            ...(c.overline ? [overline(c.overline, p.onBandMuted, { align: "center" })] : []),
+            ...(c.overline ? [overline(c.overline, p.onBandMuted)] : []),
             headingBlock(c.title, {
               level: 2,
-              align: "center",
-              fontSize: 36,
+              fontSize: 34,
+              fontWeight: "600",
               lineHeight: "1.15",
-              letterSpacing: -0.72,
+              letterSpacing: -0.7,
               color: p.onBand,
               marginBottom: 12,
             }),
             ...(c.line
               ? [
                   textBlock(c.line, {
-                    align: "center",
                     fontSize: 15,
                     lineHeight: "1.55",
                     color: p.onBandMuted,
@@ -741,33 +899,29 @@ export function offer(
             ...(c.code
               ? [
                   textBlock(c.code, {
-                    align: "center",
-                    fontSize: 18,
-                    fontWeight: "700",
-                    letterSpacing: 2,
+                    fontSize: 17,
+                    fontWeight: "600",
+                    letterSpacing: 1,
                     color: p.onBand,
                     marginBottom: 20,
-                    customCss: `display: inline-block; padding: 6px 16px; border: 1px dashed ${p.onBandMuted}; border-radius: 8px`,
+                    customCss: `display: inline-block; padding: 7px 16px; border: 1px solid ${mix(p.band, p.onBand, 0.35)}; border-radius: 10px`,
                   }),
                 ]
               : []),
-            pill(c.cta, p.bandButton, p.bandButtonText, { align: "center" }),
+            pill(c.cta, p.bandButton, p.bandButtonText),
           ],
-          // The code pill is inline-block, so the cell centres it.
           {
             backgroundColor: p.band,
-            paddingX: 16,
-            paddingY: 32,
-            border: { radius: 16 },
-            customCss: "text-align: center",
+            paddingX: 32,
+            paddingY: 36,
+            border: { radius: CARD_RADIUS },
           },
         ),
         ...(c.terms
           ? [
               spacer(12),
               textBlock(c.terms, {
-                align: "center",
-                fontSize: 12,
+                fontSize: 13,
                 color: p.muted,
                 marginBottom: 0,
               }),
@@ -779,6 +933,7 @@ export function offer(
   ];
 }
 
+/** The facts of a thing (when, where, with whom): an icon, the fact's name, the fact. */
 export function eventDetails(
   p: BrandPalette,
   c: { title?: string; rows: { icon: EmailIconName; label: string; value: string }[]; link?: Cta },
@@ -786,29 +941,29 @@ export function eventDetails(
   const rows = c.rows.map((r) =>
     row(
       [
-        column([icon(r.icon, "ink")], 8, { paddingX: 0, customCss: "width: 36px" }),
+        lineIcon(p, r.icon),
         column(
           [
-            textBlock(upperLabel(r.label), {
-              fontSize: 12,
+            textBlock(r.label, {
+              fontSize: 15,
               fontWeight: "600",
-              letterSpacing: 0.48,
-              color: p.muted,
+              lineHeight: "1.4",
+              color: p.ink,
               marginBottom: 2,
             }),
-            textBlock(r.value, { fontSize: 15, color: p.ink, marginBottom: 0 }),
+            textBlock(r.value, { fontSize: 15, lineHeight: "1.5", color: p.body, marginBottom: 0 }),
           ],
           92,
           { paddingX: 0 },
         ),
       ],
-      { paddingX: BAND_GUTTER, paddingY: 10, columnGap: 0, stackOnMobile: false },
+      { paddingX: BAND_GUTTER, paddingY: 14, columnGap: 0, stackOnMobile: false },
     ),
   );
   return [
-    ...tight([h2(c.title ?? "Details", p.ink, { marginBottom: 10 })], 28, 0),
-    ...rows,
-    ...(c.link ? tight([arrowLink(c.link, p.accentText)], 10, 28) : [spacer(18)]),
+    ...listTitle(p, c.title ?? "Details"),
+    ...ruled(p, rows),
+    ...(c.link ? tight([arrowLink(c.link, p.accentText)], 8, 16) : [spacer(14)]),
   ];
 }
 
@@ -820,7 +975,7 @@ export function products(p: BrandPalette, c: { items: [ProductTile, ProductTile]
       [
         imageBlock(t.image ?? emailPlaceholderUrl("square"), t.name, {
           width: (INNER - 16) / 2,
-          borderRadius: 10,
+          borderRadius: 12,
           marginBottom: 12,
         }),
         textBlock(t.name, { fontSize: 15, fontWeight: "600", color: p.ink, marginBottom: 2 }),
@@ -830,7 +985,14 @@ export function products(p: BrandPalette, c: { items: [ProductTile, ProductTile]
       50,
       { paddingX: 0 },
     );
-  return [row(c.items.map(tile), { paddingX: BAND_GUTTER, paddingY: 8, columnGap: 16 })];
+  return [
+    row(c.items.map(tile), {
+      paddingX: BAND_GUTTER,
+      paddingY: 8,
+      columnGap: 16,
+      stackOnMobile: false,
+    }),
+  ];
 }
 
 export function ctaContrast(p: BrandPalette, c: { title: string; line?: string; cta: Cta }): B[] {
@@ -841,25 +1003,25 @@ export function ctaContrast(p: BrandPalette, c: { title: string; line?: string; 
           [
             headingBlock(c.title, {
               level: 2,
-              align: "center",
-              fontSize: 22,
-              lineHeight: "1.3",
+              fontSize: 24,
+              fontWeight: "600",
+              lineHeight: "1.25",
+              letterSpacing: -0.4,
               color: p.onBand,
               marginBottom: 8,
             }),
             ...(c.line
               ? [
                   textBlock(c.line, {
-                    align: "center",
                     fontSize: 15,
                     color: p.onBandMuted,
                     marginBottom: 20,
                   }),
                 ]
               : []),
-            pill(c.cta, p.bandButton, p.bandButtonText, { align: "center" }),
+            pill(c.cta, p.bandButton, p.bandButtonText),
           ],
-          { backgroundColor: p.band, paddingX: 24, paddingY: 32, border: { radius: 16 } },
+          { backgroundColor: p.band, paddingX: 32, paddingY: 36, border: { radius: CARD_RADIUS } },
         ),
       ],
       { paddingY: CARD_BAND_Y },
@@ -881,7 +1043,7 @@ export function buttonBand(
         ? [
             textBlock(c.note, {
               align: c.align ?? "left",
-              fontSize: 13,
+              fontSize: 14,
               lineHeight: "1.55",
               color: p.muted,
               marginBottom: 0,
@@ -890,7 +1052,7 @@ export function buttonBand(
         : []),
     ],
     24,
-    28,
+    16,
   );
 }
 
@@ -899,10 +1061,11 @@ export function signoff(
   c: { help: string; signature?: string; small?: string },
 ): B[] {
   return [
-    divider(p.border),
+    spacer(12),
+    ...rule(p.border),
     band([
-      copy(c.help, p.body, { marginBottom: c.signature || c.small ? 12 : 0 }),
-      ...(c.signature ? [copy(c.signature, p.body, { marginBottom: c.small ? 12 : 0 })] : []),
+      copy(c.help, p.body, { marginBottom: c.signature || c.small ? 8 : 0 }),
+      ...(c.signature ? [copy(c.signature, p.muted, { marginBottom: c.small ? 8 : 0 })] : []),
       ...(c.small
         ? [
             textBlock(c.small, {
@@ -921,11 +1084,11 @@ export function signoff(
 //
 // The first screen. Each opener is one repeatable recipe for the email's
 // visual anchor (design-guide.ts EMAIL_OPENERS says which type uses which):
-//   heroBanner    rounded campaign art, then a centred headline
-//   heroPanel     a rounded colour or gradient panel: label pill, big title, art inside
-//   heroPoster    a framed typographic poster, no image needed
+//   heroBanner    rounded campaign art, then the headline
+//   heroPanel     a rounded colour panel: small label, big title, art inside
+//   heroPoster    a big title on a rounded colour panel, no image needed
 //   heroMasthead  a newsletter's fixed nameplate with the issue line
-//   heroSpot      one centred spot image (or icon), title, subtitle, hairline
+//   heroSpot      one round image (or icon), title, subtitle, hairline
 //   heroSplit     a colour band with the headline beside a picture
 //   heroPhoto     a photo bleeding to the card's edges over a colour-matched band
 // Images are cropped to their frame at the source (fixed width and ratio in the
@@ -942,40 +1105,12 @@ const PANEL_INNER = INNER - 64;
 
 const linked = (img: BandImage): B => (img.href ? { href: img.href } : {});
 
-/** A small rounded label (date, issue, state) on any background. Centre it with text-align on the parent. */
-const chip = (label: string, bg: string, fg: string, extra: B = {}): B =>
-  textBlock(label, {
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.24,
-    color: fg,
-    marginBottom: 16,
-    customCss: `display: inline-block; padding: 5px 12px; border-radius: 999px; background-color: ${bg}`,
-    ...extra,
-  });
-
-/** A hairline inside the gutter. */
-const rule = (color: string): B[] => [band([divider(color)], { paddingY: 0 })];
-
-/** `color` darkened until white text passes 4.5:1 on it. */
-const underWhite = (color: string): string =>
-  (contrastRatio(color, "#ffffff") ?? 0) >= 4.5
-    ? normalizeHex(color)
-    : shadeToContrast(color, "#ffffff", 4.5);
-/** `fg` when it reads on `bg`, else `fallback`. */
-const readsOn = (fg: string, bg: string, fallback: string): string =>
-  (contrastRatio(fg, bg) ?? 0) >= 4.5 ? fg : fallback;
-const gradientCss = (from: string, to: string) =>
-  `background: ${from} linear-gradient(135deg, ${from} 0%, ${to} 100%)`;
-
 export type PanelTone = "vivid" | "wash" | "ink";
 
 /**
- * The colours of a panel. `vivid`: the brand band fading into a neighbouring
- * hue, light text. `wash`: a pale two-tone wash of the brand, ink text. `ink`:
- * near-black whatever the brand (events, launches at night), light text.
- * Every gradient starts on its solid colour, which is all Outlook and Yahoo
- * show, and the text passes contrast on both stops.
+ * The colours of a panel, one flat colour each. `vivid`: the brand band, light
+ * text. `wash`: a pale wash of the brand, ink text. `ink`: near-black whatever
+ * the brand (events, launches at night), light text.
  */
 export function panelColors(p: BrandPalette, tone: PanelTone) {
   const neutral = p.accent === NEUTRAL_INK;
@@ -984,59 +1119,44 @@ export function panelColors(p: BrandPalette, tone: PanelTone) {
     // The brand's button stands out on near-black; with no brand, or with one
     // as dark as the panel, it is white.
     const white = (contrastRatio(p.accent, bg) ?? 1) < 1.3;
-    const button = white ? "#ffffff" : p.accent;
-    const buttonText = white ? p.accent : p.onAccent;
     return {
       bg,
-      css: gradientCss(bg, "#27272a"),
       ink: "#ffffff",
       body: "#d4d4d8",
-      chipBg: button,
-      chipFg: buttonText,
-      button,
-      buttonText,
+      button: white ? "#ffffff" : p.accent,
+      buttonText: white ? p.accent : p.onAccent,
     };
   }
   if (tone === "wash") {
-    const bg = neutral ? "#f4f4f5" : mix(p.accent, "#ffffff", 0.86);
-    const to = neutral ? "#e4e4e7" : mix(rotateHue(p.accent, 40), "#ffffff", 0.78);
     return {
-      bg,
-      css: gradientCss(bg, to),
+      bg: neutral ? "#f4f4f5" : mix(p.accent, "#ffffff", 0.88),
       ink: p.ink,
       body: p.body,
-      chipBg: "#ffffff",
-      chipFg: p.accentText,
       button: p.accent,
       buttonText: p.onAccent,
     };
   }
-  const bg = p.band;
-  const to = neutral ? p.bandTo : underWhite(rotateHue(p.band, 40));
   return {
-    bg,
-    css: gradientCss(bg, to),
+    bg: p.band,
     ink: p.onBand,
-    body: readsOn(readsOn(p.onBandMuted, to, p.onBand), bg, p.onBand),
-    chipBg: "#ffffff",
-    chipFg: underWhite(p.band),
+    body: p.onBandMuted,
     button: p.bandButton,
     buttonText: p.bandButtonText,
   };
 }
 
-/** Rounded campaign art inside the gutter, then a centred (or left) headline, line and button. */
+/** Rounded campaign art inside the gutter, then the headline, a line and a button (`align` centres them). */
 export function heroBanner(
   p: BrandPalette,
   c: HeroCopy & { image: BandImage; align?: "left" | "center" },
 ): B[] {
-  const align = c.align ?? "center";
+  const align = c.align ?? "left";
   return [
     ...tight(
       [
         imageBlock(c.image.src, c.image.alt, {
           width: INNER,
-          borderRadius: 16,
+          borderRadius: PICTURE_RADIUS,
           ...linked(c.image),
         }),
       ],
@@ -1045,8 +1165,8 @@ export function heroBanner(
     ),
     band(
       [
-        ...(c.overline ? [overline(c.overline, p.accentText, { align })] : []),
-        h1(c.title, p.ink, { align, fontSize: 32, lineHeight: "1.15", letterSpacing: -0.64 }),
+        ...(c.overline ? [overline(c.overline, p.muted, { align })] : []),
+        h1(c.title, p.ink, { align }),
         lead(c.lead, p.body, { align, ...(c.cta ? {} : { marginBottom: 0 }) }),
         ...(c.cta ? [pill(c.cta, p.accent, p.onAccent, { align })] : []),
       ],
@@ -1056,7 +1176,7 @@ export function heroBanner(
 }
 
 /**
- * A rounded colour panel inside the gutter: a label pill (date, issue, state),
+ * A rounded colour panel inside the gutter: a small label (date, issue, state),
  * a big title, a line, an optional button, and optional art inside the panel
  * (below the words, or above them with `imageFirst` for a date-first event
  * poster). The cover of a monthly update, a digest or a launch.
@@ -1079,12 +1199,10 @@ export function heroPanel(
   const t = panelColors(p, c.tone ?? "vivid");
   const align = c.align ?? "left";
   const words: B[] = [
-    ...(c.label ? [chip(c.label, t.chipBg, t.chipFg)] : []),
+    ...(c.label ? [overline(c.label, t.body, { align })] : []),
     h1(c.title, t.ink, {
       align,
       fontSize: 34,
-      lineHeight: "1.15",
-      letterSpacing: -0.68,
       marginBottom: c.lead || c.cta ? 12 : 0,
     }),
     ...(c.lead ? [lead(c.lead, t.body, { align, marginBottom: c.cta ? 24 : 0 })] : []),
@@ -1103,8 +1221,6 @@ export function heroPanel(
     : c.imageFirst
       ? [{ ...art, marginBottom: 24 }, ...words]
       : [...words, spacer(28), art];
-  const center = align === "center" ? "; text-align: center" : "";
-  // Over a photo the gradient is dropped: a `background:` shorthand would clear the picture.
   const surface = c.photo
     ? {
         backgroundImage: {
@@ -1113,9 +1229,8 @@ export function heroPanel(
           position: "center",
           repeat: "no-repeat",
         },
-        ...(center ? { customCss: "text-align: center" } : {}),
       }
-    : { customCss: `${t.css}${center}` };
+    : {};
   return [
     band(
       [
@@ -1124,7 +1239,7 @@ export function heroPanel(
           ...surface,
           paddingX: 32,
           paddingY: c.photo ? 56 : 36,
-          border: { radius: 20 },
+          border: { radius: CARD_RADIUS },
         }),
       ],
       {
@@ -1136,7 +1251,7 @@ export function heroPanel(
 
 /**
  * A rounded panel inset in the gutter with the words on one side and a picture
- * on the other (Row insetX, 0.6.0): a pill, a big title, a line and a button
+ * on the other (Row insetX, 0.6.0): a small label, a big title, a line and a button
  * beside a product shot or render. Stacks on phones, words first. The cover of
  * a monthly roundup or a launch.
  */
@@ -1158,11 +1273,9 @@ export function heroSplitPanel(
       [
         column(
           [
-            ...(c.label ? [chip(c.label, t.chipBg, t.chipFg)] : []),
+            ...(c.label ? [overline(c.label, t.body)] : []),
             h1(c.title, t.ink, {
               fontSize: 30,
-              lineHeight: "1.15",
-              letterSpacing: -0.6,
               marginBottom: c.lead || c.cta ? 12 : 0,
             }),
             ...(c.lead
@@ -1191,8 +1304,7 @@ export function heroSplitPanel(
         paddingY: 32,
         columnGap: 20,
         backgroundColor: t.bg,
-        customCss: t.css,
-        border: { radius: 20 },
+        border: { radius: CARD_RADIUS },
       },
     ),
     spacer(8),
@@ -1200,9 +1312,9 @@ export function heroSplitPanel(
 }
 
 /**
- * A typographic poster: a big upper-case title centred on the brand band,
- * inside a pale frame with a fine inset rule. Carries the first screen with no
- * image at all: announcements, loyalty, a sale, a statement.
+ * A typographic poster: a big title on a panel in the brand's band
+ * colour. Carries the first screen with no image at all: announcements,
+ * loyalty, a sale, a statement.
  */
 export function heroPoster(
   p: BrandPalette,
@@ -1211,82 +1323,44 @@ export function heroPoster(
     title: string;
     line?: string;
     cta?: Cta;
-    frame?: string;
-    /** A dark, quiet photo or texture behind the poster (Section backgroundImage, 0.6.0); the band colour is the fallback. */ photo?: BandImage;
+    /** A dark, quiet photo or texture behind the poster (Section backgroundImage, 0.6.0); the band colour is the fallback. */
+    photo?: BandImage;
   },
 ): B[] {
-  const frame = c.frame ?? p.accentTint;
-  const inset = section(
-    [
-      ...(c.overline
-        ? [
-            overline(c.overline, p.onBandMuted, {
-              align: "center",
-              letterSpacing: 2.4,
-              marginBottom: 16,
-            }),
-          ]
-        : []),
-      headingBlock(c.title, {
-        level: 1,
-        align: "center",
-        fontSize: 38,
-        lineHeight: "1.05",
-        letterSpacing: -0.76,
-        fontWeight: "800",
-        color: p.onBand,
-        marginBottom: c.line || c.cta ? 16 : 0,
-        customCss: "text-transform: uppercase",
-      }),
-      ...(c.line
-        ? [
-            textBlock(c.line, {
-              align: "center",
-              fontSize: 16,
-              lineHeight: "1.55",
-              color: p.onBandMuted,
-              marginBottom: c.cta ? 28 : 0,
-            }),
-          ]
-        : []),
-      ...(c.cta ? [pill(c.cta, p.bandButton, p.bandButtonText, { align: "center" })] : []),
-    ],
-    {
-      // Little of it: four boxes in a row pad the title, and one long word in
-      // capitals ("WEEKEND") must still fit a 360px phone.
-      paddingX: 8,
-      paddingY: 44,
-      border: { width: 1, style: "solid", color: mix(p.band, p.onBand, 0.35), radius: 10 },
-    },
-  );
   return [
     band(
       [
         section(
           [
-            section([inset], {
-              backgroundColor: p.band,
-              ...(c.photo
-                ? {
-                    backgroundImage: {
-                      src: c.photo.src,
-                      size: "cover",
-                      position: "center",
-                      repeat: "no-repeat",
-                    },
-                  }
-                : {}),
-              paddingX: 12,
-              paddingY: 12,
-              border: { radius: 14 },
+            ...(c.overline ? [overline(c.overline, p.onBandMuted, { marginBottom: 12 })] : []),
+            h1(c.title, p.onBand, {
+              fontSize: 40,
+              lineHeight: "1.1",
+              letterSpacing: -1,
+              marginBottom: c.line || c.cta ? 14 : 0,
             }),
+            ...(c.line ? [lead(c.line, p.onBandMuted, { marginBottom: c.cta ? 28 : 0 })] : []),
+            ...(c.cta ? [pill(c.cta, p.bandButton, p.bandButtonText)] : []),
           ],
-          { backgroundColor: frame, paddingX: 12, paddingY: 12, border: { radius: 22 } },
+          {
+            backgroundColor: p.band,
+            ...(c.photo
+              ? {
+                  backgroundImage: {
+                    src: c.photo.src,
+                    size: "cover",
+                    position: "center",
+                    repeat: "no-repeat",
+                  },
+                }
+              : {}),
+            paddingX: 32,
+            paddingY: 48,
+            border: { radius: CARD_RADIUS },
+          },
         ),
       ],
-      {
-        paddingY: 8,
-      },
+      { paddingY: 8 },
     ),
   ];
 }
@@ -1310,13 +1384,11 @@ export function heroMasthead(
 ): B[] {
   const type = c.serif
     ? { fontFamily: SERIF_STACK, fontWeight: "400", letterSpacing: -1.2 }
-    : { fontWeight: "800", letterSpacing: -1.6 };
+    : { fontWeight: "600", letterSpacing: -1.6 };
   const cell = (t: string, align: "left" | "right") =>
-    textBlock(upperLabel(t), {
+    textBlock(t, {
       align,
-      fontSize: 12,
-      fontWeight: "600",
-      letterSpacing: 0.96,
+      fontSize: 14,
       color: align === "left" ? p.ink : p.muted,
       marginBottom: 0,
     });
@@ -1327,7 +1399,7 @@ export function heroMasthead(
           [
             imageBlock(c.image.src, c.image.alt, {
               width: INNER,
-              borderRadius: 16,
+              borderRadius: PICTURE_RADIUS,
               ...linked(c.image),
             }),
           ],
@@ -1359,7 +1431,7 @@ export function heroMasthead(
       ],
       { paddingY: c.image ? 24 : 32 },
     ),
-    ...rule(p.ink),
+    ...rule(p.border),
     row(
       [
         column([cell(c.issue, "left")], 50, { paddingX: 0 }),
@@ -1372,8 +1444,8 @@ export function heroMasthead(
 }
 
 /**
- * One centred spot (a round or rounded picture, or an icon when there's no
- * art), a big title, a subtitle in the accent (the month, the occasion) and a
+ * One spot (a round or rounded picture, or an icon when there's no
+ * art), a big title, a quiet subtitle (the month, the occasion) and a
  * hairline. A calm cover for monthly letters, welcomes and gentle news.
  */
 export function heroSpot(
@@ -1393,41 +1465,33 @@ export function heroSpot(
     ? [
         imageBlock(c.image.src, c.image.alt, {
           width: size,
-          align: "center",
           borderRadius: c.image.round === false ? 24 : size / 2,
           marginBottom: 24,
           ...linked(c.image),
         }),
       ]
     : c.icon
-      ? [icon(c.icon, "solid", { align: "center", width: 56, marginBottom: 20 })]
+      ? [lineArt(p, c.icon, { width: 32, marginBottom: 20 })]
       : [];
   return [
     band(
       [
         ...visual,
         h1(c.title, p.ink, {
-          align: "center",
           fontSize: 34,
-          lineHeight: "1.15",
-          letterSpacing: -0.68,
           marginBottom: c.subtitle ? 8 : c.lead || c.cta ? 12 : 0,
         }),
         ...(c.subtitle
           ? [
               textBlock(c.subtitle, {
-                align: "center",
                 fontSize: 15,
-                fontWeight: "600",
-                color: p.accentText,
+                color: p.muted,
                 marginBottom: c.lead || c.cta ? 20 : 0,
               }),
             ]
           : []),
-        ...(c.lead
-          ? [lead(c.lead, p.body, { align: "center", marginBottom: c.cta ? 24 : 0 })]
-          : []),
-        ...(c.cta ? [pill(c.cta, p.accent, p.onAccent, { align: "center" })] : []),
+        ...(c.lead ? [lead(c.lead, p.body, { marginBottom: c.cta ? 24 : 0 })] : []),
+        ...(c.cta ? [pill(c.cta, p.accent, p.onAccent)] : []),
       ],
       { paddingY: 36 },
     ),
@@ -1453,8 +1517,8 @@ export function heroSplit(
       [
         column(
           [
-            ...(c.overline ? [overline(c.overline, dark ? p.onBandMuted : p.accentText)] : []),
-            h1(c.title, ink, { fontSize: 30, lineHeight: "1.15", letterSpacing: -0.6 }),
+            ...(c.overline ? [overline(c.overline, dark ? p.onBandMuted : p.muted)] : []),
+            h1(c.title, ink, { fontSize: 30 }),
             lead(c.lead, body, c.cta ? { fontSize: 15 } : { fontSize: 15, marginBottom: 0 }),
             ...(c.cta
               ? [pill(c.cta, dark ? p.bandButton : p.accent, dark ? p.bandButtonText : p.onAccent)]
@@ -1500,12 +1564,8 @@ export function heroPhoto(
     ),
     band(
       [
-        ...(c.overline ? [overline(c.overline, onBand ? p.onBandMuted : p.accentText)] : []),
-        h1(c.title, onBand ? p.onBand : p.ink, {
-          fontSize: 32,
-          lineHeight: "1.15",
-          letterSpacing: -0.64,
-        }),
+        ...(c.overline ? [overline(c.overline, onBand ? p.onBandMuted : p.muted)] : []),
+        h1(c.title, onBand ? p.onBand : p.ink),
         lead(c.lead, onBand ? p.onBandMuted : p.body, c.cta ? {} : { marginBottom: 0 }),
         ...(c.cta
           ? [pill(c.cta, onBand ? p.bandButton : p.accent, onBand ? p.bandButtonText : p.onAccent)]
@@ -1537,18 +1597,16 @@ export function headerCentered(
           : textBlock(brand.name, {
               align: "center",
               fontSize: 20,
-              fontWeight: "800",
+              fontWeight: "600",
               letterSpacing: -0.4,
               color: p.ink,
-              marginBottom: line ? 6 : 0,
+              marginBottom: line ? 4 : 0,
             }),
         ...(line
           ? [
               textBlock(line, {
                 align: "center",
-                fontSize: 12,
-                fontWeight: "600",
-                letterSpacing: 0.48,
+                fontSize: 14,
                 color: p.muted,
                 marginBottom: 0,
               }),
@@ -1607,7 +1665,7 @@ export function contents(
 ): B[] {
   return [
     band([
-      overline(c.title ?? "In this issue", p.accentText, { marginBottom: 12 }),
+      h2(c.title ?? "In this issue", p.ink),
       {
         type: "list",
         id: id(),
@@ -1641,7 +1699,7 @@ export type Story = {
   href: string;
 };
 
-/** Secondary stories: a rounded thumbnail beside an overline, linked title and line, hairlines between. */
+/** Secondary stories: a rounded thumbnail beside a small label, linked title and line, a hairline over each. Stays side by side on phones. */
 export function storyRows(p: BrandPalette, c: { title?: string; items: Story[] }): B[] {
   const one = (s: Story): B =>
     row(
@@ -1653,7 +1711,7 @@ export function storyRows(p: BrandPalette, c: { title?: string; items: Story[] }
         ),
         column(
           [
-            ...(s.overline ? [overline(s.overline, p.accentText, { marginBottom: 6 })] : []),
+            ...(s.overline ? [overline(s.overline, p.muted, { marginBottom: 4 })] : []),
             {
               type: "link",
               id: id(),
@@ -1663,7 +1721,7 @@ export function storyRows(p: BrandPalette, c: { title?: string; items: Story[] }
               color: p.ink,
               underline: false,
               marginBottom: 6,
-              customCss: "font-weight: 700; line-height: 1.35",
+              customCss: "font-weight: 600; line-height: 1.35",
             },
             textBlock(s.line, { fontSize: 14, lineHeight: "1.55", color: p.body, marginBottom: 0 }),
           ],
@@ -1671,16 +1729,16 @@ export function storyRows(p: BrandPalette, c: { title?: string; items: Story[] }
           { paddingX: 0, customCss: "vertical-align: top" },
         ),
       ],
-      { paddingX: BAND_GUTTER, paddingY: 16, columnGap: 20 },
+      { paddingX: BAND_GUTTER, paddingY: 16, columnGap: 20, stackOnMobile: false },
     );
   return [
-    ...(c.title ? tight([h2(c.title, p.ink, { marginBottom: 4 })], 28, 0) : [spacer(12)]),
-    ...c.items.flatMap((s, i) => [...(i > 0 ? rule(p.border) : []), one(s)]),
+    ...(c.title ? tight([h2(c.title, p.ink, { marginBottom: 14 })], 20, 0) : [spacer(12)]),
+    ...c.items.flatMap((s) => [...rule(p.border), one(s)]),
     spacer(12),
   ];
 }
 
-/** A picture on one side, overline + title + paragraph + link on the other; `flip` puts the picture right. Alternate rows for rhythm. */
+/** A picture on one side, small label + title + paragraph + link on the other; `flip` puts the picture right. Alternate rows for rhythm. */
 export function mediaRow(
   p: BrandPalette,
   c: {
@@ -1700,7 +1758,7 @@ export function mediaRow(
   );
   const words = column(
     [
-      ...(c.overline ? [overline(c.overline, p.accentText)] : []),
+      ...(c.overline ? [overline(c.overline, p.muted)] : []),
       headingBlock(c.title, {
         level: 3,
         fontSize: 20,
@@ -1740,7 +1798,7 @@ const gap = (height: number, bg?: string): B =>
     ? section([spacer(height)], { paddingX: 0, paddingY: 0, backgroundColor: bg })
     : spacer(height);
 
-/** Two cards side by side: picture (or icon), overline, title, two lines, a link. Stacks on phones. Optionally on a tinted band. */
+/** Two cards side by side: picture (or icon), small label, title, two lines, a link. Two pictures stay side by side on phones; words alone stack. Optionally on a tinted band. */
 export function cards(
   p: BrandPalette,
   c: { title?: string; items: [Card, Card]; tone?: "tint" },
@@ -1760,8 +1818,8 @@ export function cards(
               }),
             ]
           : []),
-        ...(!k.image && k.icon ? [icon(k.icon, "soft", { marginBottom: 14 })] : []),
-        ...(k.overline ? [overline(k.overline, p.accentText, { marginBottom: 6 })] : []),
+        ...(!k.image && k.icon ? [lineArt(p, k.icon, { marginBottom: 12 })] : []),
+        ...(k.overline ? [overline(k.overline, p.muted, { marginBottom: 4 })] : []),
         headingBlock(k.title, {
           level: 3,
           fontSize: 17,
@@ -1794,6 +1852,8 @@ export function cards(
       paddingX: BAND_GUTTER,
       paddingY: 0,
       columnGap: 20,
+      // A picture as wide as half the card leaves a hole beside it once stacked.
+      ...(c.items.every((k) => k.image) ? { stackOnMobile: false } : {}),
       ...(bg ? { backgroundColor: bg } : {}),
     }),
     gap(bg ? 32 : 28, bg),
@@ -1805,10 +1865,11 @@ export function gallery(p: BrandPalette, c: { images: (BandImage & { caption?: s
   const n = c.images.length;
   const gapPx = 12;
   const w = Math.floor((INNER - gapPx * (n - 1)) / n);
-  const pct = Math.floor(100 / n);
+  // The same share for each: a wider last one stands taller than its neighbours.
+  const pct = 100 / n;
   return [
     row(
-      c.images.map((img, i) =>
+      c.images.map((img) =>
         column(
           [
             imageBlock(img.src, img.alt, {
@@ -1821,7 +1882,7 @@ export function gallery(p: BrandPalette, c: { images: (BandImage & { caption?: s
               ? [textBlock(img.caption, { fontSize: 13, color: p.muted, marginBottom: 0 })]
               : []),
           ],
-          i === n - 1 ? 100 - pct * (n - 1) : pct,
+          pct,
           { paddingX: 0, customCss: "vertical-align: top" },
         ),
       ),
@@ -1832,8 +1893,8 @@ export function gallery(p: BrandPalette, c: { images: (BandImage & { caption?: s
 
 /**
  * A quote that gets its own moment: large type (serif if you like), and who
- * said it with an optional round photo. `tint` sets it on a pale band, `band`
- * on the brand colour, `plain` beside an accent rule.
+ * said it with an optional round photo. `tint` sets it on the light card, `band`
+ * on a card in the brand colour, `plain` beside a rule.
  */
 export function quote(
   p: BrandPalette,
@@ -1889,11 +1950,11 @@ export function quote(
     : null;
   const words = [
     textBlock(tone === "plain" ? c.quote : `“${c.quote}”`, {
-      fontSize: tone === "plain" ? 20 : 24,
-      lineHeight: "1.4",
-      letterSpacing: -0.24,
+      fontSize: 20,
+      lineHeight: "1.45",
+      letterSpacing: -0.2,
       color: ink,
-      marginBottom: c.name ? 20 : 0,
+      marginBottom: c.name && !who ? 16 : 0,
       ...serif,
     }),
     ...(c.name && !who
@@ -1912,20 +1973,40 @@ export function quote(
         section(words, {
           paddingX: 20,
           paddingY: 4,
-          customCss: `border-left: 3px solid ${p.accent}`,
+          customCss: `border-left: 2px solid ${p.ink}`,
         }),
       ],
       { paddingY: who ? 0 : 28 },
     );
     return who ? [spacer(28), ruled, spacer(16), ...who, spacer(28)] : [ruled];
   }
+  // The words, the person and the space under them are three rows of one card.
   const bg = onBand ? p.band : p.tint;
-  return who
-    ? [gap(40, bg), band(words, { paddingY: 0, backgroundColor: bg }), ...who, gap(40, bg)]
-    : [band(words, { paddingY: 40, backgroundColor: bg })];
+  const r = CARD_RADIUS;
+  const slice = (children: B[], paddingY: number, radius: string): B =>
+    row([column(children, 100, { paddingX: 0 })], {
+      insetX: BAND_GUTTER,
+      paddingX: 24,
+      paddingY,
+      columnGap: 0,
+      backgroundColor: bg,
+      stackOnMobile: false,
+      customCss: `border-radius: ${radius}`,
+    });
+  return [
+    spacer(16),
+    ...(who
+      ? [
+          slice(words, 28, `${r}px ${r}px 0 0`),
+          ...who.map((w) => ({ ...w, insetX: BAND_GUTTER, paddingX: 24 })),
+          slice([spacer(4)], 12, `0 0 ${r}px ${r}px`),
+        ]
+      : [slice(words, 28, `${r}px`)]),
+    spacer(16),
+  ];
 }
 
-/** A paid placement, labelled as one: "Together with …", a title, two lines and a link in a dashed card, in the issue's own item format. */
+/** A paid placement, labelled as one: "Together with …", a title, two lines and a link in a bordered card, in the issue's own item format. */
 export function sponsor(
   p: BrandPalette,
   c: { sponsor: string; title: string; body: string; link: Cta; label?: string },
@@ -1949,7 +2030,7 @@ export function sponsor(
           {
             paddingX: 24,
             paddingY: 20,
-            border: { width: 1, style: "dashed", color: p.border, radius: 12 },
+            border: { width: 1, style: "solid", color: p.border, radius: CARD_RADIUS },
           },
         ),
       ],
@@ -1960,26 +2041,25 @@ export function sponsor(
 
 export type LinkItem = { title: string; href: string; summary: string; source: string };
 
-/** Curated links: a large accent numeral, the linked title, one line on why, and the source with its read time. */
+/** Curated links: a quiet number, the linked title, one line on why, and the source with its read time. */
 export function linkList(p: BrandPalette, c: { title?: string; items: LinkItem[] }): B[] {
   const one = (l: LinkItem, n: number): B =>
     row(
       [
         column(
           [
-            textBlock(String(n).padStart(2, "0"), {
-              fontSize: 20,
-              fontWeight: "700",
-              lineHeight: "1.3",
-              letterSpacing: -0.4,
-              color: p.accentText,
+            textBlock(String(n), {
+              fontSize: 17,
+              fontWeight: "600",
+              lineHeight: "1.35",
+              color: p.muted,
               marginBottom: 0,
             }),
           ],
-          10,
+          8,
           {
             paddingX: 0,
-            customCss: "width: 52px; vertical-align: top",
+            customCss: "width: 36px; vertical-align: top",
           },
         ),
         column(
@@ -2003,115 +2083,93 @@ export function linkList(p: BrandPalette, c: { title?: string; items: LinkItem[]
             }),
             textBlock(l.source, { fontSize: 13, color: p.muted, marginBottom: 0 }),
           ],
-          90,
+          92,
           { paddingX: 0, customCss: "vertical-align: top" },
         ),
       ],
-      { paddingX: BAND_GUTTER, paddingY: 12, columnGap: 0, stackOnMobile: false },
+      { paddingX: BAND_GUTTER, paddingY: 14, columnGap: 0, stackOnMobile: false },
     );
   return [
-    ...(c.title ? tight([h2(c.title, p.ink, { marginBottom: 8 })], 28, 0) : [spacer(16)]),
-    ...c.items.map((l, i) => one(l, i + 1)),
-    spacer(16),
+    ...listTitle(p, c.title),
+    ...ruled(
+      p,
+      c.items.map((l, i) => one(l, i + 1)),
+    ),
+    spacer(14),
   ];
 }
 
-/** A label that opens a newsletter section: a tinted bar with an optional icon and the section's name. */
+/** The name of a newsletter section over a hairline, with an optional icon. */
 export function sectionLabel(p: BrandPalette, c: { label: string; icon?: EmailIconName }): B[] {
   return [
+    ...rule(p.border),
     row(
       [
-        ...(c.icon
-          ? [
-              column([icon(c.icon, "ink")], 8, {
-                paddingX: 0,
-                customCss: "width: 36px; vertical-align: middle",
-              }),
-            ]
-          : []),
+        ...(c.icon ? [lineIcon(p, c.icon)] : []),
         column(
           [
-            textBlock(upperLabel(c.label), {
-              fontSize: 13,
-              fontWeight: "700",
-              letterSpacing: 0.9,
+            textBlock(c.label, {
+              fontSize: 17,
+              fontWeight: "600",
+              lineHeight: "1.3",
               color: p.ink,
               marginBottom: 0,
             }),
           ],
           c.icon ? 92 : 100,
-          {
-            paddingX: 0,
-            customCss: "vertical-align: middle",
-          },
+          { paddingX: 0, customCss: "vertical-align: middle" },
         ),
       ],
-      {
-        paddingX: BAND_GUTTER,
-        paddingY: 12,
-        columnGap: 0,
-        backgroundColor: p.tint,
-        stackOnMobile: false,
-      },
+      { paddingX: BAND_GUTTER, paddingY: 16, columnGap: 0, stackOnMobile: false },
     ),
   ];
 }
 
-/** Numbered steps or reasons: a big accent numeral, a title and a line each. Onboarding, how-tos, "three reasons". */
+/** Numbered steps or reasons: a quiet number, a title and a line each. Onboarding, how-tos, "three reasons". */
 export function steps(
   p: BrandPalette,
-  c: { title?: string; items: { title: string; line: string }[]; tone?: "tint" },
+  c: { title?: string; items: { title: string; line: string }[] },
 ): B[] {
-  const bg = c.tone ? p.tint : undefined;
   const one = (s: { title: string; line: string }, n: number): B =>
     row(
       [
         column(
           [
             textBlock(String(n), {
-              fontSize: 30,
-              fontWeight: "800",
-              lineHeight: "1",
-              letterSpacing: -0.6,
-              color: p.accentText,
+              fontSize: 15,
+              fontWeight: "600",
+              lineHeight: "1.4",
+              color: p.muted,
               marginBottom: 0,
             }),
           ],
-          10,
-          {
-            paddingX: 0,
-            customCss: "width: 48px; vertical-align: top",
-          },
+          8,
+          { paddingX: 0, customCss: "width: 36px; vertical-align: top" },
         ),
         column(
           [
-            textBlock(s.title, { fontSize: 16, fontWeight: "700", color: p.ink, marginBottom: 4 }),
-            textBlock(s.line, { fontSize: 15, lineHeight: "1.55", color: p.body, marginBottom: 0 }),
+            textBlock(s.title, {
+              fontSize: 15,
+              fontWeight: "600",
+              lineHeight: "1.4",
+              color: p.ink,
+              marginBottom: 2,
+            }),
+            textBlock(s.line, { fontSize: 15, lineHeight: "1.5", color: p.muted, marginBottom: 0 }),
           ],
-          90,
+          92,
           { paddingX: 0, customCss: "vertical-align: top" },
         ),
       ],
-      {
-        paddingX: BAND_GUTTER,
-        paddingY: 12,
-        columnGap: 0,
-        stackOnMobile: false,
-        ...(bg ? { backgroundColor: bg } : {}),
-      },
+      { paddingX: BAND_GUTTER, paddingY: 14, columnGap: 0, stackOnMobile: false },
     );
   return [
-    gap(c.title ? 28 : 16, bg),
-    ...(c.title
-      ? [
-          band([h2(c.title, p.ink, { marginBottom: 8 })], {
-            paddingY: 0,
-            ...(bg ? { backgroundColor: bg } : {}),
-          }),
-        ]
-      : []),
-    ...c.items.map((s, i) => one(s, i + 1)),
-    gap(16, bg),
+    ...listTitle(p, c.title),
+    ...ruled(
+      p,
+      c.items.map((s, i) => one(s, i + 1)),
+    ),
+    spacer(14),
   ];
 }
 
@@ -2205,7 +2263,7 @@ export function brandSignature(
         textBlock(brand.name, {
           align: opts.align ?? "center",
           fontSize: 48,
-          fontWeight: "800",
+          fontWeight: "600",
           lineHeight: "1",
           letterSpacing: -1.8,
           color: shadeToContrast(p.border, p.surface, 3),
@@ -2234,30 +2292,28 @@ export function headerStrip(
   c: { items: string[]; tone?: "band" | "tint"; radius?: number },
 ): B[] {
   const dark = c.tone !== "tint";
-  const radius = c.radius ?? 16;
+  const radius = c.radius ?? 24;
   return [
     section(
       [
         textBlock(c.items.join(" · "), {
           align: "center",
-          fontSize: 12,
-          fontWeight: "600",
-          letterSpacing: 0.36,
-          color: dark ? p.onBand : p.accentText,
+          fontSize: 13,
+          color: dark ? p.onBand : p.body,
           marginBottom: 0,
         }),
       ],
       {
         paddingX: BAND_GUTTER,
         paddingY: 10,
-        backgroundColor: dark ? p.band : p.accentTint,
+        backgroundColor: dark ? p.band : p.tint,
         ...(radius ? { customCss: `border-radius: ${radius}px ${radius}px 0 0` } : {}),
       },
     ),
   ];
 }
 
-/** Three or four facts that remove a doubt (delivery, returns, warranty, secure checkout): an icon over two or three words each, on a tint. */
+/** Three or four facts that remove a doubt (delivery, returns, warranty, secure checkout): an icon over two or three words each, on the light card. */
 export function trustStrip(
   p: BrandPalette,
   c: { items: { icon: EmailIconName; label: string }[] },
@@ -2265,11 +2321,12 @@ export function trustStrip(
   const n = c.items.length;
   const w = Math.floor(100 / n);
   return [
+    spacer(12),
     row(
       c.items.map((it, i) =>
         column(
           [
-            icon(it.icon, "ink", { align: "center", marginBottom: 8 }),
+            lineArt(p, it.icon, { align: "center", marginBottom: 8 }),
             textBlock(it.label, {
               align: "center",
               fontSize: 13,
@@ -2283,13 +2340,16 @@ export function trustStrip(
         ),
       ),
       {
-        paddingX: BAND_GUTTER,
+        insetX: BAND_GUTTER,
+        paddingX: 12,
         paddingY: 22,
         columnGap: 8,
         backgroundColor: p.tint,
+        border: { radius: CARD_RADIUS },
         stackOnMobile: false,
       },
     ),
+    spacer(16),
   ];
 }
 
@@ -2341,9 +2401,9 @@ export function priceList(p: BrandPalette, c: { title?: string; items: PriceItem
               : []),
             textBlock(it.price, {
               align: "right",
-              fontSize: 17,
+              fontSize: 16,
               fontWeight: "600",
-              color: p.accentText,
+              color: p.ink,
               marginBottom: 0,
             }),
           ],
@@ -2353,11 +2413,7 @@ export function priceList(p: BrandPalette, c: { title?: string; items: PriceItem
       ],
       { paddingX: BAND_GUTTER, paddingY: 14, columnGap: 0, stackOnMobile: false },
     );
-  return [
-    ...(c.title ? tight([h2(c.title, p.ink, { marginBottom: 6 })], 28, 0) : [spacer(14)]),
-    ...c.items.flatMap((it, i) => [...(i > 0 ? rule(p.border) : []), one(it)]),
-    spacer(14),
-  ];
+  return [...listTitle(p, c.title), ...ruled(p, c.items.map(one)), spacer(14)];
 }
 
 export type Review = { quote: string; name: string; meta?: string; stars?: number };
@@ -2370,7 +2426,7 @@ export function reviews(p: BrandPalette, c: { title?: string; items: [Review, Re
         textBlock("★".repeat(Math.max(1, Math.min(5, r.stars ?? 5))), {
           fontSize: 15,
           letterSpacing: 2,
-          color: p.accentText,
+          color: p.ink,
           marginBottom: 8,
         }),
         textBlock(`“${r.quote}”`, {
@@ -2390,7 +2446,7 @@ export function reviews(p: BrandPalette, c: { title?: string; items: [Review, Re
         paddingX: 20,
         paddingY: 20,
         backgroundColor: p.tint,
-        border: { radius: 12 },
+        border: { radius: CARD_RADIUS },
         customCss: "vertical-align: top",
       },
     );

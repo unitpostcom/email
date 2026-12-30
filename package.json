@@ -1,6 +1,6 @@
 {
   "name": "@unitpost/email",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Email component library that works in Outlook, Gmail, and Apple Mail.",
   "license": "MIT",
   "homepage": "https://unitpost.com/email",
@@ -48,7 +48,7 @@
   ],
   "sideEffects": false,
   "engines": {
-    "node": ">=18"
+    "node": ">=20.19"
   },
   "scripts": {
     "build": "tsup",

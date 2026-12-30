@@ -22,7 +22,7 @@ npm install @unitpost/email zod
 npm install @unitpost/email zod
 ```
 
-React and Next.js apps already have `react`. In a plain Node project, install it too. `zod` is a peer dependency. Node 18 or newer.
+React and Next.js apps already have `react`. In a plain Node project, install it too. `zod` is a peer dependency. Node 20.19 or newer.
 
 Or let `init` set the project up: it adds a starter email to `emails/` and an `email:dev` script to `package.json`, then prints the install command for anything missing. It keeps files and scripts that are already there.
 

@@ -259,7 +259,7 @@ register(
       align: "center",
       color: BRAND.ink,
     }),
-    text("Tell the story in a sentence or two — what it is and why it matters.", {
+    text("Tell the story in a sentence or two: what it is and why it matters.", {
       align: "center",
       color: BRAND.body,
     }),
@@ -276,11 +276,10 @@ register(
   "Eyebrow label + headline + copy — confirmations and status updates.",
   () => [
     spacer(8),
-    text("ORDER CONFIRMED", {
+    text("Order confirmed", {
       align: "center",
       fontSize: 13,
       color: BRAND.success,
-      letterSpacing: 1,
       fontWeight: "600",
       marginBottom: 8,
     }),
@@ -289,7 +288,7 @@ register(
       align: "center",
       color: BRAND.ink,
     }),
-    text("We've received your payment — a summary is below for your records.", {
+    text("We've received your payment. Here is what you ordered.", {
       align: "center",
       color: BRAND.muted,
     }),
@@ -315,7 +314,7 @@ register(
           color: BRAND.ink,
         }),
         text(
-          "Use this card to band related details together — order lines, account facts, next steps.",
+          "Use this card for details that belong together: order lines, account facts, next steps.",
           { align: "center", fontSize: 15, color: BRAND.body, marginBottom: 0 },
         ),
       ],
@@ -406,7 +405,7 @@ register(
           color: BRAND.ink,
           marginBottom: 6,
         }),
-        text("— Attribution", { fontSize: 13, color: BRAND.muted, marginBottom: 0 }),
+        text("Name, company", { fontSize: 13, color: BRAND.muted, marginBottom: 0 }),
       ],
       { backgroundColor: BRAND.tint, paddingX: 24, paddingY: 20, border: { radius: 12 } },
     ),
@@ -681,7 +680,7 @@ register(
           color: BRAND.body,
           marginBottom: 0,
           markdown:
-            "**1. First step** — a short line about what to do.\n\n**2. Second step** — a short line about what happens next.\n\n**3. Third step** — a short line about the payoff.",
+            "**1. First step:** what to do.\n\n**2. Second step:** what happens next.\n\n**3. Third step:** what they get.",
         },
       ],
       { backgroundColor: BRAND.tint, paddingX: 28, paddingY: 26, border: { radius: 12 } },
@@ -752,7 +751,7 @@ register(
   () => [
     divider(),
     spacer(4),
-    text("Need a hand? Just reply to this email — a real human will get back to you.", {
+    text("Need a hand? Reply to this email and a person will answer.", {
       align: "center",
       fontSize: 14,
       color: BRAND.muted,
@@ -870,7 +869,7 @@ registerThemed(
   "header-brand",
   "Brand header",
   "Header",
-  "Logo and brand name on the left, a small label pill on the right (issue, date, 'New').",
+  "Logo and brand name on the left, a small gray label on the right (issue, date, 'New').",
   (p, b) => bands.headerBrand(p, b, { label: "October 2026" }),
 );
 registerThemed(
@@ -884,7 +883,7 @@ registerThemed(
   "hero-headline",
   "Headline hero",
   "Hero",
-  "Overline, big headline, one or two lines and a pill button, left-aligned — the default opener for product and marketing email.",
+  "A small label, a big headline, one or two lines and a pill button, left-aligned — the default opener for product and marketing email.",
   (p) =>
     bands.heroHeadline(p, {
       overline: "New",
@@ -923,11 +922,10 @@ registerThemed(
   "hero-status",
   "Status hero",
   "Hero",
-  "A centered status chip, label, headline and line — order confirmed, payment received, booking set.",
+  "The state in its own color over the headline and a line — order confirmed, payment received, booking set.",
   (p) =>
     bands.heroStatus(p, {
-      icon: "circle-check",
-      overline: "Order confirmed",
+      state: "Order confirmed",
       title: "Thanks for your order",
       line: "We've received your payment. Your receipt is below.",
     }),
@@ -949,7 +947,7 @@ registerThemed(
   "content-feature",
   "Feature section",
   "Content",
-  "Overline, section headline, a paragraph, three bullets and a text link — one topic of a launch or newsletter.",
+  "A section headline, a paragraph, three bullets and a text link — one topic of a launch or newsletter.",
   (p) =>
     bands.feature(p, {
       overline: "Feature",
@@ -963,7 +961,7 @@ registerThemed(
   "content-icon-rows",
   "Icon rows",
   "Content",
-  "Three rows of icon + title + line — getting-started steps, what's included, why it matters.",
+  "Three rows of icon + title + line with hairlines between — getting-started steps, what's included, why it matters.",
   (p) =>
     bands.iconRows(p, {
       title: "What you can do next",
@@ -986,7 +984,7 @@ registerThemed(
   "content-stats",
   "Stats row",
   "Content",
-  "Three big numbers with labels on a tinted band — a digest, a year in review, results.",
+  "Three numbers with labels in one light card — a digest, a year in review, results.",
   (p) =>
     bands.stats(p, {
       items: [
@@ -1000,7 +998,7 @@ registerThemed(
   "content-summary",
   "Order summary",
   "Content",
-  "A tinted band of label/value lines with a bold total — receipts, invoices, order and booking summaries.",
+  "A small table of label/value lines with a bold total — receipts, invoices, order and booking summaries.",
   (p) =>
     bands.summary(p, {
       heading: "Order #10421",
@@ -1017,7 +1015,7 @@ registerThemed(
   "content-code-card",
   "Code card",
   "Content",
-  "A big spaced one-time code in a tinted card, with how long it lasts — sign-in and verification.",
+  "A big spaced one-time code in a light card, with how long it lasts — sign-in and verification.",
   (p) =>
     bands.codeCard(p, {
       label: "Your sign-in code",
@@ -1029,7 +1027,7 @@ registerThemed(
   "content-callout",
   "Callout card",
   "Content",
-  "A brand-tinted card with a label, headline, line and link — a 'coming soon', a tip, a side note.",
+  "A light card with a label, headline, line and link — a 'coming soon', a tip, a side note.",
   (p) =>
     bands.callout(p, {
       overline: "Coming soon",
@@ -1042,7 +1040,7 @@ registerThemed(
   "content-offer",
   "Offer card",
   "Content",
-  "A contrast card with the offer as the headline, the code in a pill and a light button — sales and promos.",
+  "A dark card with the offer as the headline, the code in a frame and a light button — sales and promos.",
   (p) =>
     bands.offer(p, {
       overline: "This week only",
@@ -1125,7 +1123,7 @@ registerThemed(
   "hero-banner",
   "Banner hero",
   "Hero",
-  "Rounded campaign art across the email, then a centered headline, line and button: seasonal promos, welcomes, announcements with a mood.",
+  "Rounded campaign art across the email, then a headline, line and button: seasonal promos, welcomes, announcements with a mood.",
   (p) =>
     bands.heroBanner(p, {
       image: wide,
@@ -1139,7 +1137,7 @@ registerThemed(
   "hero-panel",
   "Panel hero",
   "Hero",
-  "A rounded panel in the brand color fading into a neighboring hue: a date pill, a big title, a line and art inside. The cover of a monthly update or digest.",
+  "A rounded panel in the brand color: the date, a big title, a line and art inside. The cover of a monthly update or digest.",
   (p) =>
     bands.heroPanel(p, {
       label: "November 2026",
@@ -1152,7 +1150,7 @@ registerThemed(
   "hero-panel-soft",
   "Soft panel hero",
   "Hero",
-  "The panel hero as a pale two-tone wash of the brand with dark text and the brand button: gentle news, roundups, letters.",
+  "The panel hero in a light tint with dark text and the brand button: gentle news, roundups, letters.",
   (p) =>
     bands.heroPanel(p, {
       tone: "wash",
@@ -1195,7 +1193,7 @@ registerThemed(
   "hero-event",
   "Event poster hero",
   "Hero",
-  "A near-black panel: key art first, then the date, time and place as a pill above the event title and the button. Invites, webinars, save-the-dates.",
+  "A near-black panel: key art first, then the date, time and place above the event title and the button. Invites, webinars, save-the-dates.",
   (p) =>
     bands.heroPanel(p, {
       tone: "ink",
@@ -1210,7 +1208,7 @@ registerThemed(
   "hero-poster",
   "Poster hero",
   "Hero",
-  "A big upper-case title on the brand color in a pale frame with a fine inset rule. Needs no image: sales, loyalty, statements, re-engagement.",
+  "A big title on the brand color with a line and a button. Needs no image: sales, loyalty, statements, re-engagement.",
   (p) =>
     bands.heroPoster(p, {
       overline: "Members only",
@@ -1250,7 +1248,7 @@ registerThemed(
   "hero-spot",
   "Spot hero",
   "Hero",
-  "One round picture centered over a big title, a subtitle in the brand color and a hairline: monthly letters, welcomes, gentle news.",
+  "One round picture over a big title, a quiet subtitle and a hairline: monthly letters, welcomes, gentle news.",
   (p) =>
     bands.heroSpot(p, {
       image: square,
@@ -1318,7 +1316,7 @@ registerThemed(
   "content-story-rows",
   "Story rows",
   "Content",
-  "Secondary stories: a rounded thumbnail beside an overline, a linked title and a line, with hairlines between.",
+  "Secondary stories: a rounded thumbnail beside a small label, a linked title and a line, with hairlines between.",
   (p) =>
     bands.storyRows(p, {
       title: "More this week",
@@ -1344,7 +1342,7 @@ registerThemed(
   "columns-media-row",
   "Media row",
   "Columns",
-  "A picture on one side, an overline, title, paragraph and link on the other. Alternate sides from row to row.",
+  "A picture on one side, a small label, title, paragraph and link on the other. Alternate sides from row to row.",
   (p) =>
     bands.mediaRow(p, {
       image: landscape,
@@ -1358,7 +1356,7 @@ registerThemed(
   "columns-two-cards",
   "Two cards",
   "Columns",
-  "Two cards side by side on a tinted band: picture, overline, title, two lines and a link. Highlights, articles, offers.",
+  "Two cards side by side on a light band: picture, small label, title, two lines and a link. Highlights, articles, offers.",
   (p) =>
     bands.cards(p, {
       title: "Highlights",
@@ -1399,21 +1397,20 @@ registerThemed(
   "content-quote-band",
   "Quote band",
   "Content",
-  "A quote set large on a tinted band, with the person's round photo, name and role. Testimonials, pull quotes, closers.",
+  "A quote set large in a light card, with the person's round photo, name and role. Testimonials, pull quotes, closers.",
   (p) =>
     bands.quote(p, {
       quote: "A short quote that says the thing better than you could.",
       name: "Name Surname",
       role: "Role, Company",
       image: avatar,
-      serif: true,
     }),
 );
 registerThemed(
   "content-sponsor",
   "Sponsor slot",
   "Content",
-  "A paid placement, labelled 'Together with …', in a dashed card: a title, two lines and a link.",
+  "A paid placement, labelled 'Together with …', in an outlined card: a title, two lines and a link.",
   (p) =>
     bands.sponsor(p, {
       sponsor: "Sponsor",
@@ -1426,7 +1423,7 @@ registerThemed(
   "content-link-list",
   "Link list",
   "Content",
-  "Curated links: a big accent numeral, the linked title, one line on why, and the source with its read time.",
+  "Curated links: a numeral, the linked title, one line on why, and the source with its read time.",
   (p) =>
     bands.linkList(p, {
       title: "Worth your time",
@@ -1450,14 +1447,14 @@ registerThemed(
   "content-section-label",
   "Section label",
   "Content",
-  "A tinted bar with an icon and a section's name: opens each section of a long newsletter.",
+  "A hairline, an icon and a section's name: opens each section of a long newsletter.",
   (p) => bands.sectionLabel(p, { label: "This week", icon: "sparkles" }),
 );
 registerThemed(
   "content-steps",
   "Numbered steps",
   "Content",
-  "Big accent numerals with a title and a line each: onboarding steps, a how-to, three reasons.",
+  "Numbered lines with a title and a sentence each, hairlines between: onboarding steps, a how-to, three reasons.",
   (p) =>
     bands.steps(p, {
       title: "Get started",
@@ -1480,7 +1477,7 @@ registerThemed(
   "content-trust-strip",
   "Trust strip",
   "Content",
-  "Three or four facts that remove a doubt (delivery, returns, warranty, secure checkout), an icon over two or three words each.",
+  "Three or four facts that remove a doubt (delivery, returns, warranty, secure checkout) in one light card, an icon over two or three words each.",
   (p) =>
     bands.trustStrip(p, {
       items: [
@@ -1510,7 +1507,7 @@ registerThemed(
   "columns-reviews",
   "Reviews",
   "Columns",
-  "Two short reviews on tinted cards: stars as text, the quote, the name. Real reviews only.",
+  "Two short reviews in light cards: stars as text, the quote, the name. Real reviews only.",
   (p) =>
     bands.reviews(p, {
       title: "What customers say",

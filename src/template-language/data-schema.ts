@@ -602,19 +602,21 @@ function toJsonSchema(node: Node, isRoot = false): JsonSchema {
 }
 
 // Example values shaped by name, so a generated preview reads like a real
-// message ("Eve", "$19.90", a date) rather than "string".
-function exampleOf(node: Node, key: string): unknown {
+// message ("Eve", "19.90", a date) rather than "string". `owner` is the object
+// a value sits in, so a product's `name` isn't a person's, and `nth` its place
+// in a list, so two products aren't one twice.
+function exampleOf(node: Node, key: string, owner = "", nth = 0): unknown {
   switch (node.type) {
     case "object": {
-      return Object.fromEntries([...node.children].map(([k, child]) => [k, exampleOf(child, k)]));
+      return Object.fromEntries(
+        [...node.children].map(([k, child]) => [k, exampleOf(child, k, key, nth)]),
+      );
     }
     case "list": {
       const el = node.element;
       if (!el) return [];
-      return [0, 1].map((i) => {
-        const v = exampleOf(el, singular(key));
-        return typeof v === "string" && el.type === "text" ? `${v} ${i + 1}` : v;
-      });
+      const two = [0, 1].map((i) => exampleOf(el, singular(key), owner, i));
+      return el.type === "text" && two[0] === two[1] ? two.map((v, i) => `${v} ${i + 1}`) : two;
     }
     case "number":
       return exampleNumber(key);
@@ -623,7 +625,7 @@ function exampleOf(node: Node, key: string): unknown {
     case "date":
       return "2026-12-08T10:00:00Z";
     default:
-      return exampleText(key);
+      return exampleText(key, owner, nth);
   }
 }
 
@@ -641,8 +643,18 @@ function exampleNumber(key: string): number {
   return 1;
 }
 
-function exampleText(key: string): string {
+const EXAMPLE_PRODUCTS = ["Merino sweater", "Canvas tote"];
+const PRODUCT_KEY = /(product|item|variant|title|merch)/;
+const COMPANY_KEY = /(company|store|shop|brand|workspace|organization|team)/;
+
+function exampleText(key: string, owner: string, nth: number): string {
   const k = key.toLowerCase();
+  const of = owner.toLowerCase();
+  if (k === "name" || k === "title") {
+    if (PRODUCT_KEY.test(of)) return EXAMPLE_PRODUCTS[nth] ?? EXAMPLE_PRODUCTS[0]!;
+    if (COMPANY_KEY.test(of)) return "Acme";
+  }
+  if (/^(full|customer|contact|recipient|user)_?name$/.test(k)) return "Eve Silva";
   if (k === "first_name" || k === "firstname" || k === "name") return "Eve";
   if (k === "last_name" || k === "lastname") return "Silva";
   if (k.includes("email")) return "eve@example.com";
@@ -652,6 +664,9 @@ function exampleText(key: string): string {
   if (/(_at|date|time)$/.test(k)) return "2026-12-08T10:00:00Z";
   if (k === "currency" || k.endsWith("_currency")) return "USD";
   if (/(code|coupon|promo)/.test(k)) return "SAVE10";
+  if (/(discount|percent|_off)$/.test(k)) return "20%";
+  if (/(price|total|amount|tax|cost|balance)$/.test(k)) return "19.90";
+  if (/(qty|quantity|count)$/.test(k)) return "2";
   if (k === "id" || k.endsWith("_id") || k.endsWith("number")) return "1001";
   if (/(sku)/.test(k)) return "SKU-1001";
   if (/(size)/.test(k)) return "M";
@@ -660,6 +675,6 @@ function exampleText(key: string): string {
   if (/(city)/.test(k)) return "Lisbon";
   if (/(country)/.test(k)) return "Portugal";
   if (/(company|store|shop|brand)/.test(k)) return "Acme";
-  if (/(title|product|item|variant)/.test(k)) return "Merino sweater";
+  if (/(title|product|item|variant)/.test(k)) return EXAMPLE_PRODUCTS[nth] ?? EXAMPLE_PRODUCTS[0]!;
   return key ? key.replace(/[_-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Example";
 }

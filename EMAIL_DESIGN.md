@@ -13,15 +13,15 @@ This guide is about the emails our customers send. The Unitpost app's own UI fol
 | Content width | 600px card, `body-padding={0}`, `body-radius={16}` |
 | Side gutter | 32px, carried by every band |
 | Band padding | 28px top and bottom; heroes 32 (light) / 44 (contrast, gradient); card bands 16 — adjacent paddings add up |
-| Block spacing | overline → heading 8 · heading → body 12 · paragraph → paragraph 16 · body → button 24 · rows 20 · last block 0 |
-| H1 | 28px / 1.2, weight 700, tracking -0.56 (32px on a contrast hero; 36px for an offer) |
-| H2 | 22px / 1.3, tracking -0.44 — section titles |
-| H3 | 16–18px, weight 600 — row and card titles |
-| Lead | 16px / 1.6 — the line under the H1 |
+| Block spacing | label → heading 8 · heading → body 12 · paragraph → paragraph 16 · body → button 24 · hairline rows 14 above and below the line · last block 0 |
+| H1 | 32px / 1.15, weight 600, tracking -0.7 |
+| H2 | 20px / 1.3, weight 600 — section titles |
+| H3 | 15–17px, weight 600 — row and card titles |
+| Lead | 17px / 1.5 — the line under the H1 |
 | Body | 15px / 1.6 (14px minimum) |
 | Small | 13px — notes, captions |
-| Fine print | 12px — terms, the overline label |
-| Overline | 12px, weight 600, tracking 0.72, upper case, accent-coloured |
+| Fine print | 12px — terms |
+| Overline | 14px, weight 600, sentence case, grey — a small label over a heading, only when it adds a fact |
 | Font stack | `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif` (serif: `Georgia, 'Times New Roman', Times, serif`) |
 | Neutral palette | ink `#18181b`, body `#3f3f46`, muted `#71717a`, hairline `#e4e4e7`, tint `#fafafa`, backdrop `#f4f4f5`, card `#ffffff` |
 
@@ -29,39 +29,39 @@ This guide is about the emails our customers send. The Unitpost app's own UI fol
 
 ### Layout and rhythm
 
-- One column, 600px wide, on a light backdrop. `<Email content-width={600} body-padding={0} body-radius={16}>` and every band brings its own 32px side gutter, so tinted, contrast and gradient bands reach the card's edges.
+- One column, 600px wide, on a light backdrop. `<Email content-width={600} body-padding={0} body-radius={16}>` and every band brings its own 32px side gutter. Panels and cards sit inside it.
 - Build top to bottom from bands: header → hero → 1–4 content bands → closing action → sign-off. Separate topics with whitespace or a hairline `<Divider>`, not with boxes around everything.
 - One email, one job. Everything below the hero supports the single primary action.
 - Spacing has ONE source per gap. A band's padding-y is the space around its content: 28 for a content band, 32 for a light hero, 44 for a contrast or gradient hero, 16 around a card band (callout, offer, closing CTA card), 20–24 for the header row. Adjacent paddings add up (28 + 28 = 56 between sections), so never stack a <Spacer> or a margin on padded bands; a <Spacer> is only for space around a <Row> or a padding-y={0} band, which have no outer margin.
-- Inside a band, blocks space with margin-bottom: overline → heading 8, heading → body 12, paragraph → paragraph 16, body → button 24, rows 20 apart; inside a card 20–32 padding. The LAST block in a band or card has margin-bottom={0}, or its margin stacks on the padding. Every band keeps its 32px side padding: nothing sits directly in an edge-to-edge card.
+- Inside a band, blocks space with margin-bottom: label → heading 8, heading → body 12, paragraph → paragraph 16, body → button 24, list rows 14 either side of a hairline; inside a card 20–32 padding. The LAST block in a band or card has margin-bottom={0}, or its margin stacks on the padding. Every band keeps its 32px side padding: nothing sits directly in an edge-to-edge card.
 - Repeated items (an order's lines, a cart): A Loop repeats each item's padding and margins too, so put the Loop at the top level and make a line item one <Row> with padding-y of about 10 and padding-x 8 less than the bands' (its <Column> adds 8 on each side), with margin-bottom={0} on the last block in it (about 20px between lines); never a padded <Section> per item.
 - Rows (`<Row>`) only for genuinely parallel content: label/value lines, 2–3 stats, two product tiles, icon + text. Side-by-side text columns stack on phones; keep label/value and icon rows `stack-on-mobile={false}`, with one Row per label/value line (all labels in one column slip out of step when a line wraps).
 
 ### Openers and composition
 
-- One visual anchor in the first screen (the top ~500px), from an opener: campaign art, a colour panel, a poster, a masthead, a spot, a split hero or a photo (see Openers). A heading and a paragraph alone suit only a deliberate letter or a transactional notice. Pick the opener by the email's type, never the same one for every email; with no images, use one that needs none: the poster, the panel, the masthead, or the spot with an icon. ([source](https://reallygoodemails.com/))
-- Change the shape from section to section: after a list comes a picture, a number, a quote or a tinted band, never two sections of the same shape in a row. A tinted band marks each new part of a long email.
-- One accent, one tint family and the neutrals. Pictures share one radius (12px in content, 16 for a banner, 20 for a panel) and one treatment; a gradient only as a hero or panel surface.
-- Type contrast carries the hierarchy: the H1 at about twice the body size (28–34px; 44px upper-case on a poster), a serif masthead or title for editorial letters, body copy in two-to-four-line paragraphs.
+- One visual anchor in the first screen (the top ~500px), from an opener: campaign art, a colour panel, a poster, a masthead, a spot, a split hero or a photo (see Openers). A heading and a paragraph alone suit only a deliberate letter or a transactional notice. Pick the opener by the email's type, never the same one for every email; with no images, use one that needs none: the poster, the panel, the masthead, or a status card. ([source](https://reallygoodemails.com/))
+- Change the shape from section to section: after a list comes a picture, a number, a quote or a card, never two sections of the same shape in a row.
+- Black, white and greys, plus the brand's colour on the button and at most one panel. Pictures share one radius (12px in a tile, 16 for a wide photo) and one treatment. Colour that isn't the brand's means a state: green, amber or red on the state word, nowhere else.
+- Type contrast carries the hierarchy: the H1 at about twice the body size (32px), never upper case, a serif masthead or title for editorial letters, body copy in two-to-four-line paragraphs.
 - A recurring email keeps a fixed frame (masthead, issue line, section labels, one format per item), so only the content changes from issue to issue.
 - A person is visible where the type allows: "Hi {{first_name}}," or a byline at the top, and a signature with a name, role and photo at the end.
-- Design the closer: a CTA card, a quote band, the reader loop (a P.S., "Was this useful? Yes · No", "Forwarded this? Subscribe") or the brand signature, never a dangling last line.
+- Design the closer: a CTA card, a quote card, the reader loop (a P.S., "Was this useful? Yes · No", "Forwarded this? Subscribe") or the brand signature, never a dangling last line.
 - Imagery follows one recipe per email: crops of the product's own UI, its output, one render or illustration style, or real photos of one subject. Never generic stock that could belong to any company, never a grey box where art should be.
 
 ### Typography
 
-- Scale: H1 28px (32 on a contrast hero), section H2 22px, row titles 16px semibold, lead 16px, body 15–16px with line-height 1.6, notes 13px, fine print 12px. Nothing under 12px; body never under 14px (iOS enlarges anything below 13px). ([source](https://www.campaignmonitor.com/dev-resources/guides/mobile/))
+- Scale: H1 32px semibold, section H2 20px semibold, row titles 15–17px semibold, lead 17px, body 15–16px with line-height 1.5–1.6, notes 13–14px, fine print 12px. Nothing under 12px; body never under 14px (iOS enlarges anything below 13px). ([source](https://www.campaignmonitor.com/dev-resources/guides/mobile/))
 - One H1 per email, stating the point. Section titles are H2; never skip levels for looks.
-- Overline labels (12px, semibold, tracked, upper case, accent colour) name a section in two or three words: NEW, ORDER CONFIRMED, THIS WEEK ONLY.
-- Left-align anything longer than two lines. Centre only short transactional heroes, codes and single-line CTAs.
+- A small label over a heading (14px, semibold, grey, sentence case) only when it adds a fact: a date, a place. Never upper case. A state (Paid, Declined) is one word in its colour, in a card under the thing's name.
+- Left-align everything: header, headline, button, lists. Centre only a code in its card, the numbers in a stats card and a newsletter's masthead.
 - Fonts: the system stack (`-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`) is the default. Brand Kit fonts go in `font-family` and `heading-font-family` on `<Email>`. A Google Font we load is written over an email-safe one: `'Inter', Arial, Helvetica, sans-serif`. For a font we don't load use the system stack, or Georgia's for a serif brand. Two fonts at most. Gmail and Outlook show the fallback, so the email must look intentional in it. ([source](https://www.caniemail.com/features/css-at-font-face/))
 
 ### Colour and contrast
 
-- Neutral base: near-black ink #18181b text on a white card over a #f4f4f5 backdrop, grey #3f3f46 body, #71717a secondary, #e4e4e7 hairlines. Colour is for the primary button, overlines, links, one contrast band and light washes — not for paragraphs.
-- Brand accent (Brand Kit ACCENT or the colour the user named) fills the primary button. Its label is white or ink, whichever reads (4.5:1); overlines and links use the accent shaded dark enough to pass 4.5:1 on white. design_library topic=guide with `accent` does this maths for you.
-- Use one contrast band per email for weight: a brand or near-black hero, offer card or closing CTA card, with light text and a light button. Two at most.
-- Gradients only as a band background with a solid `background-color` (the gradient's first stop) and the gradient as `custom-css="background: #4f46e5 linear-gradient(…)"`, the same solid colour first inside the shorthand (on its own the shorthand clears background-color, and some mail apps then darken white text). Outlook, Outlook.com and Yahoo show only the solid colour, so the text must pass contrast on it. ([source](https://www.caniemail.com/features/css-linear-gradient/))
+- Neutral base: near-black ink #18181b text on a white card over a #f4f4f5 backdrop, grey #3f3f46 body, #6e6e73 secondary, #e4e4e7 hairlines, #f7f7f8 cards. Colour is for the primary button, one panel and state words — not for paragraphs, labels or icons.
+- Brand accent (Brand Kit ACCENT or the colour the user named) fills the primary button. Its label is white or ink, whichever reads (4.5:1); links use the accent shaded dark enough to pass 4.5:1 on white. design_library topic=guide with `accent` does this maths for you.
+- One dark or brand-colour card per email for weight: the hero, the offer or the closing CTA, with light text and a light button. Never two.
+- No gradients unless the user asks; then only as a band background with a solid `background-color` (the gradient's first stop) and the gradient as `custom-css="background: #4f46e5 linear-gradient(…)"`, the same solid colour first inside the shorthand (on its own the shorthand clears background-color, and some mail apps then darken white text). Outlook, Outlook.com and Yahoo show only the solid colour, so the text must pass contrast on it. ([source](https://www.caniemail.com/features/css-linear-gradient/))
 - Never pure #000000 on large areas; near-black inverts more gracefully in dark mode. Hex colours only (6 digits), no rgba(). ([source](https://www.litmus.com/blog/background-colors-html-email))
 - Email-safe CSS only. Layout comes from Section / Row / Column (tables), never display:flex or grid, position, float, gap, transform, calc(), CSS variables or negative margins — Gmail and Outlook drop them. custom-css is for touches that degrade gracefully: an inline-block pill, border-radius (square in Outlook), a gradient as `background:` over a solid background-color, vertical-align, a fixed px width on a narrow icon column (anywhere else it holds a phone at that width). Text over a picture uses `<Section background-image={{ src, size, position }}>` with a background-color it reads on, never a CSS background-image in custom-css. ([source](https://www.caniemail.com/))
 
@@ -75,9 +75,9 @@ This guide is about the emails our customers send. The Unitpost app's own UI fol
 ### Images, icons and placeholders
 
 - Image sources: Brand Kit graphics and attached images (`/img/{id}`), our hosted icons and placeholders (design_library topic=assets), or https URLs the user gave. Never invent or guess an image URL.
-- No image is better than a fake one. With no brand imagery, carry the email with type, colour and icons: a contrast or gradient hero, an offer card, icon rows, stats. Use a neutral placeholder only where the email needs a picture the user must supply (product tiles, a product screenshot, a speaker photo) — and tell them to swap it before sending.
+- No image is better than a fake one. With no brand imagery, carry the email with type and space: a dark panel, an offer card, icon rows, stats. Use a neutral placeholder only where the email needs a picture the user must supply (product tiles, a product screenshot, a speaker photo) — and tell them to swap it before sending.
 - Every image gets alt text that says what it shows (a logo's alt is the brand name). Decorative icons next to a text label get alt="". Never put the headline, offer, price or date only inside an image: many inboxes block images by default.
-- Icons are PNG (Gmail and classic Outlook don't render SVG): the `soft` chip (ink on a light chip) beside text on white, `ink` for small inline markers, `white` on dark or brand bands, `solid` for emphasis. Pick by the background the icon sits on, never by habit: an ink icon on a dark band (or a white one on white) disappears. A dark-mode email swaps ink icons on the card to white by itself. Emoji only inline in copy, at most one per block. ([source](https://www.caniemail.com/features/image-svg/))
+- Icons are PNG (Gmail and classic Outlook don't render SVG): `ink` at 20px beside a list line, `white` on dark or brand bands; `soft` and `solid` put a chip behind the icon, for a design that already has chips. Pick by the background the icon sits on, never by habit: an ink icon on a dark band (or a white one on white) disappears. A dark-mode email swaps ink icons on the card to white by itself. Emoji only inline in copy, at most one per block. ([source](https://www.caniemail.com/features/image-svg/))
 - Set `width` on every image (536 for a full-width image inside the 32px gutters, 472 inside a panel) so Outlook doesn't render it at its natural size (everywhere else the width is a cap, and a phone scales the picture down); round photos 10–12px. Crop each picture to its frame at the source (the exact width and ratio it shows at): object-fit and CSS background images don't survive classic Outlook.
 - Keep each photo under about 200KB and the whole email under about 1MB of images; export at twice the display width.
 - Live text over a photo (Section background-image) needs the photo darkened or lightened in the picture itself, so the text passes contrast on every part of it, and a background-color in the photo's main tone for clients that show no image. Keep the words over a quiet area; never put the only copy of the headline in the picture.
@@ -118,16 +118,16 @@ The first screen carries the email's one visual anchor. Pick the opener by type;
 | Opener | Layouts | Use for | Picture | Drawn from |
 |---|---|---|---|---|
 | Newsletter masthead | `hero-masthead`, `hero-masthead-serif` | Any recurring newsletter: the name, the issue line between two rules, then the issue's headline. Serif for essays and curated letters. | optional | Tiny Startups, Morning Brew, Lenny's Newsletter, Thira |
-| Panel | `hero-panel`, `hero-panel-soft`, `hero-split-panel`, `hero-panel-photo` | Monthly updates, digests, launches: a date or issue pill, a big title and art inside a rounded gradient or pale-wash panel, beside it (split panel) or behind the words (photo panel). | optional | Bubble, Stripe, Stripe developer digest, foodpanda |
-| Event poster | `hero-event` | Invites, webinars, save-the-dates: key art first, the date as a pill above the title, on near-black. | optional | Zapier ZapConnect, Unspam |
-| Poster | `hero-poster` | Sales, loyalty, statements, win-backs: a big upper-case title on the brand colour in a framed panel, optionally over a dark texture. No picture needed. | none | Starbucks Rewards, Kayak, Figma |
-| Banner | `hero-banner` | Seasonal promos, welcomes, announcements with a mood: rounded campaign art across the email, then a centred headline. | needed | foodpanda, Gamma, Internet Brunch |
-| Spot | `hero-spot` | Monthly letters, welcomes, gentle news: one round picture (or an icon) over a big centred title, a subtitle in the accent and a hairline. | optional | Todoist, Apollo |
+| Panel | `hero-panel`, `hero-panel-soft`, `hero-split-panel`, `hero-panel-photo` | Monthly updates, digests, launches: the date or issue, a big title and art inside a rounded brand-colour or light panel, beside it (split panel) or behind the words (photo panel). | optional | Bubble, Stripe, Stripe developer digest, foodpanda |
+| Event poster | `hero-event` | Invites, webinars, save-the-dates: key art first, the date above the title, on near-black. | optional | Zapier ZapConnect, Unspam |
+| Poster | `hero-poster` | Sales, loyalty, statements, win-backs: a big title on the brand colour in a rounded panel, optionally over a dark texture. No picture needed. | none | Starbucks Rewards, Kayak, Figma |
+| Banner | `hero-banner` | Seasonal promos, welcomes, announcements with a mood: rounded campaign art across the email, then the headline under it. | needed | foodpanda, Gamma, Internet Brunch |
+| Spot | `hero-spot` | Monthly letters, welcomes, gentle news: one round picture (or an icon) over a big title, a quiet subtitle and a hairline. | optional | Todoist, Apollo |
 | Split | `hero-split` | Webinars, reports, B2B news: a brand-colour band with the headline beside a picture. | needed | Front, Webflow, Chargebee |
 | Photo | `hero-photo` | Collections, trips, recaps: a photo bleeding to the card's edges over a brand-colour band with the headline. | needed | Squarespace, CETTE, Starbucks |
 | Contrast or gradient | `hero-contrast`, `hero-gradient` | Big news with no art: a full-width brand band with light text and a light button. | none | Google AI Studio, Ollama |
-| Status | `hero-status` | Receipts, confirmations, account states: a status chip, the state as an overline, the fact as the headline. | none | Uber One, Vercel |
-| Headline | `hero-headline`, `hero-media` | Plain product and transactional notices, or a letter that should read as one: overline, headline, line, button (an image above with hero-media). | optional | Framer, Linear, Claude Code |
+| Status | `hero-status` | Receipts, confirmations, account states: the state in its colour, the fact as the headline, one line. | none | Uber One, Vercel |
+| Headline | `hero-headline`, `hero-media` | Plain product and transactional notices, or a letter that should read as one: headline, line, button (an image above with hero-media). | optional | Framer, Linear, Claude Code |
 
 ## Sections
 
@@ -135,59 +135,59 @@ Change the shape from one section to the next. Every band below is palette-aware
 
 ### Header
 
-- `header-brand` (Brand header): Logo and brand name on the left, a small label pill on the right (issue, date, 'New').
+- `header-brand` (Brand header): Logo and brand name on the left, a small gray label on the right (issue, date, 'New').
 - `header-wordmark` (Wordmark header): The brand name set as a wordmark — the header for a brand with no logo image yet.
 - `header-centered` (Centered header): The logo or wordmark centered, with a small line under it: the issue, the month, 'Your monthly letter'.
 - `header-strip` (Header strip): A thin strip above the logo with one to three facts: free delivery over an amount, the order-by date, the code.
 
 ### Hero
 
-- `hero-headline` (Headline hero): Overline, big headline, one or two lines and a pill button, left-aligned — the default opener for product and marketing email.
+- `hero-headline` (Headline hero): A small label, a big headline, one or two lines and a pill button, left-aligned — the default opener for product and marketing email.
 - `hero-contrast` (Contrast hero): A full-width brand-colored (or near-black) band with light text and a light button — launches, sales, big news.
 - `hero-gradient` (Gradient hero): The contrast hero on a brand gradient. Clients without gradient support (Outlook, Yahoo) show the solid band color, so text stays readable.
-- `hero-status` (Status hero): A centered status chip, label, headline and line — order confirmed, payment received, booking set.
+- `hero-status` (Status hero): The state in its own color over the headline and a line — order confirmed, payment received, booking set.
 - `hero-media` (Media hero): A wide image (a placeholder until you add yours), then headline, line and button — image-led launches.
-- `hero-banner` (Banner hero): Rounded campaign art across the email, then a centered headline, line and button: seasonal promos, welcomes, announcements with a mood.
-- `hero-panel` (Panel hero): A rounded panel in the brand color fading into a neighboring hue: a date pill, a big title, a line and art inside. The cover of a monthly update or digest.
-- `hero-panel-soft` (Soft panel hero): The panel hero as a pale two-tone wash of the brand with dark text and the brand button: gentle news, roundups, letters.
+- `hero-banner` (Banner hero): Rounded campaign art across the email, then a headline, line and button: seasonal promos, welcomes, announcements with a mood.
+- `hero-panel` (Panel hero): A rounded panel in the brand color: the date, a big title, a line and art inside. The cover of a monthly update or digest.
+- `hero-panel-soft` (Soft panel hero): The panel hero in a light tint with dark text and the brand button: gentle news, roundups, letters.
 - `hero-panel-photo` (Photo panel hero): The panel hero with a photo behind the words (live text over the picture, Outlook included). Pick a dark or quiet photo; the panel color shows where images don't.
 - `hero-split-panel` (Split panel hero): A rounded color panel inside the gutter with the title, line and button beside a picture; stacks on phones. The cover of a monthly roundup or a launch.
-- `hero-event` (Event poster hero): A near-black panel: key art first, then the date, time and place as a pill above the event title and the button. Invites, webinars, save-the-dates.
-- `hero-poster` (Poster hero): A big upper-case title on the brand color in a pale frame with a fine inset rule. Needs no image: sales, loyalty, statements, re-engagement.
+- `hero-event` (Event poster hero): A near-black panel: key art first, then the date, time and place above the event title and the button. Invites, webinars, save-the-dates.
+- `hero-poster` (Poster hero): A big title on the brand color with a line and a button. Needs no image: sales, loyalty, statements, re-engagement.
 - `hero-masthead` (Masthead): The publication's name set large over the issue line between two rules, with optional masthead art above: the fixed frame of a recurring newsletter.
 - `hero-masthead-serif` (Serif masthead): The masthead in serif with an italic tagline: essays, long reads, curated letters.
-- `hero-spot` (Spot hero): One round picture centered over a big title, a subtitle in the brand color and a hairline: monthly letters, welcomes, gentle news.
+- `hero-spot` (Spot hero): One round picture over a big title, a quiet subtitle and a hairline: monthly letters, welcomes, gentle news.
 - `hero-split` (Split hero): A brand-color band edge to edge: the headline, line and button beside a rounded picture, stacking on phones. Webinars, reports, B2B news.
 - `hero-photo` (Photo hero): A photo bleeding to the card's edges over a band of the brand color with the headline and button. Place it under a header.
 
 ### Content
 
-- `content-feature` (Feature section): Overline, section headline, a paragraph, three bullets and a text link — one topic of a launch or newsletter.
-- `content-icon-rows` (Icon rows): Three rows of icon + title + line — getting-started steps, what's included, why it matters.
-- `content-stats` (Stats row): Three big numbers with labels on a tinted band — a digest, a year in review, results.
-- `content-summary` (Order summary): A tinted band of label/value lines with a bold total — receipts, invoices, order and booking summaries.
-- `content-code-card` (Code card): A big spaced one-time code in a tinted card, with how long it lasts — sign-in and verification.
-- `content-callout` (Callout card): A brand-tinted card with a label, headline, line and link — a 'coming soon', a tip, a side note.
-- `content-offer` (Offer card): A contrast card with the offer as the headline, the code in a pill and a light button — sales and promos.
+- `content-feature` (Feature section): A section headline, a paragraph, three bullets and a text link — one topic of a launch or newsletter.
+- `content-icon-rows` (Icon rows): Three rows of icon + title + line with hairlines between — getting-started steps, what's included, why it matters.
+- `content-stats` (Stats row): Three numbers with labels in one light card — a digest, a year in review, results.
+- `content-summary` (Order summary): A small table of label/value lines with a bold total — receipts, invoices, order and booking summaries.
+- `content-code-card` (Code card): A big spaced one-time code in a light card, with how long it lasts — sign-in and verification.
+- `content-callout` (Callout card): A light card with a label, headline, line and link — a 'coming soon', a tip, a side note.
+- `content-offer` (Offer card): A dark card with the offer as the headline, the code in a frame and a light button — sales and promos.
 - `content-event` (Event details): Date, time and place (or video link) as icon rows, then an add-to-calendar link — invites, bookings, reminders.
 - `content-byline` (Byline): Who wrote it: a round photo, the name and the date with read time, and a 'Read online' link on the right.
 - `content-contents` (In this issue): A numbered list of what's inside a long issue, each with its read time.
-- `content-story-rows` (Story rows): Secondary stories: a rounded thumbnail beside an overline, a linked title and a line, with hairlines between.
-- `content-quote-band` (Quote band): A quote set large on a tinted band, with the person's round photo, name and role. Testimonials, pull quotes, closers.
-- `content-sponsor` (Sponsor slot): A paid placement, labelled 'Together with …', in a dashed card: a title, two lines and a link.
-- `content-link-list` (Link list): Curated links: a big accent numeral, the linked title, one line on why, and the source with its read time.
-- `content-section-label` (Section label): A tinted bar with an icon and a section's name: opens each section of a long newsletter.
-- `content-steps` (Numbered steps): Big accent numerals with a title and a line each: onboarding steps, a how-to, three reasons.
-- `content-trust-strip` (Trust strip): Three or four facts that remove a doubt (delivery, returns, warranty, secure checkout), an icon over two or three words each.
+- `content-story-rows` (Story rows): Secondary stories: a rounded thumbnail beside a small label, a linked title and a line, with hairlines between.
+- `content-quote-band` (Quote band): A quote set large in a light card, with the person's round photo, name and role. Testimonials, pull quotes, closers.
+- `content-sponsor` (Sponsor slot): A paid placement, labelled 'Together with …', in an outlined card: a title, two lines and a link.
+- `content-link-list` (Link list): Curated links: a numeral, the linked title, one line on why, and the source with its read time.
+- `content-section-label` (Section label): A hairline, an icon and a section's name: opens each section of a long newsletter.
+- `content-steps` (Numbered steps): Numbered lines with a title and a sentence each, hairlines between: onboarding steps, a how-to, three reasons.
+- `content-trust-strip` (Trust strip): Three or four facts that remove a doubt (delivery, returns, warranty, secure checkout) in one light card, an icon over two or three words each.
 - `content-price-list` (Price list): Menu-style rows: a name and a line on the left, the price on the right (the old price struck through when there's a real one), hairlines between.
 
 ### Columns
 
 - `columns-products` (Product grid): Two product tiles (image, name, price, link) — promos, new arrivals, abandoned cart. Placeholders until you add photos.
-- `columns-media-row` (Media row): A picture on one side, an overline, title, paragraph and link on the other. Alternate sides from row to row.
-- `columns-two-cards` (Two cards): Two cards side by side on a tinted band: picture, overline, title, two lines and a link. Highlights, articles, offers.
+- `columns-media-row` (Media row): A picture on one side, a small label, title, paragraph and link on the other. Alternate sides from row to row.
+- `columns-two-cards` (Two cards): Two cards side by side on a light band: picture, small label, title, two lines and a link. Highlights, articles, offers.
 - `columns-gallery` (Photo row): Three pictures in a row with captions: a collection, an event recap, a gallery. Stays side by side on phones.
-- `columns-reviews` (Reviews): Two short reviews on tinted cards: stars as text, the quote, the name. Real reviews only.
+- `columns-reviews` (Reviews): Two short reviews in light cards: stars as text, the quote, the name. Real reviews only.
 
 ### Call to action
 
@@ -210,8 +210,8 @@ Right after sign-up: confirm they're in and get them to the first useful action.
 
 Skeleton:
 
-1. Centred logo or wordmark [header-centered]
-2. Spot hero: the brand's art in a circle, or an icon, over "Welcome to {Product}", one line of what it does for them and ONE button to the first action [hero-spot]
+1. Logo or wordmark [header-brand]
+2. Headline hero: "Welcome to {Product}", one line of what it does for them and ONE button to the first action [hero-headline]
 3. 2–4 numbered first steps: title + one line each, ordered by first value [content-steps]
 4. Sign-off: how to get help (reply / docs) + the team [footer-signoff]
 
@@ -220,7 +220,7 @@ Skeleton:
 - 55–200 words. Lead with one benefit, then one action.
 - Name links by what they open ("Read the guide"), not "Learn more".
 - Warm, second person; sign as the team or a named founder.
-- **Imagery:** None needed: the spot takes an icon. The brand's own art or a product screenshot in the spot when the user has one.
+- **Imagery:** None needed. The brand's own art or a product screenshot above the headline when the user has one [hero-media].
 - **Avoid:** Feature dumps: 3–4 next steps at most. Competing buttons: repeat the same one at the end instead. A headline baked into a hero image.
 - **Drawn from:** <https://reallygoodemails.com/emails/welcome-to-linear>, <https://reallygoodemails.com/emails/welcome-to-figma>, <https://reallygoodemails.com/emails/welcome-to-calendly>, <https://knock.app/blog/welcome-email-examples>
 
@@ -231,8 +231,8 @@ After a payment or order: the facts, the total, what happens next. Category: **t
 Skeleton:
 
 1. Logo or wordmark header [header-brand]
-2. Status hero: overline + "Payment received" / "Order confirmed" + one line with amount, what and when [hero-status]
-3. Summary band: order/invoice number + date, line items, tax, bold total [content-summary]
+2. Status hero: the state in its colour + "Thanks for your order" + one line with amount, what and when [hero-status]
+3. Summary table: order/invoice number + date, line items, tax, bold total [content-summary]
 4. Fulfilment or next step when there is one (download, tracking, renewal date) + at most one button [text band]
 5. Support line: reply or support address [footer-signoff]
 
@@ -292,7 +292,7 @@ Something new shipped: what it is, who gets it, how to try it. Category: **marke
 Skeleton:
 
 1. Logo header with a 'New' label [header-brand]
-2. Panel hero: a 'New' or date pill + the benefit as the headline + who gets it + ONE button, with a product screenshot inside the panel when the user has one [hero-panel]
+2. Panel hero: 'New' or the date + the benefit as the headline + who gets it + ONE button, with a product screenshot inside the panel when the user has one [hero-panel]
 3. 2–4 feature sections or icon rows: benefit first, one line each; a screenshot only if the user has one [content-feature / content-icon-rows]
 4. Availability / pricing / what's next as a callout [content-callout]
 5. Closing CTA card repeating the action [cta-contrast]
@@ -303,7 +303,7 @@ Skeleton:
 - 30–250 words.
 - Show the benefit before the mechanism; one line per feature.
 - Say who gets it and when (plans, rollout, beta).
-- **Imagery:** A screenshot or GIF inside the panel when the user has one; otherwise the gradient panel and icon rows carry it (never a stock photo standing in for the product).
+- **Imagery:** A screenshot or GIF inside the panel when the user has one; otherwise the panel and icon rows carry it (never a stock photo standing in for the product).
 - **Avoid:** Copy only inside an image. Several buttons for different goals. A changelog dump — link to the changelog.
 - **Drawn from:** <https://reallygoodemails.com/emails/introducing-dropbox-rewind>, <https://reallygoodemails.com/emails/meet-the-new-notion-projects>, <https://reallygoodemails.com/emails/introducing-dashboards>
 
@@ -316,7 +316,7 @@ Skeleton:
 1. Masthead: the newsletter's name, then the issue line (issue or month, date) between two rules; serif for an editorial letter [hero-masthead / hero-masthead-serif]
 2. The issue's headline as the H1 + 1–3 sentences naming the top items, no button [hero-headline]
 3. 'In this issue': the items, each with its read time, always: estimated from the section's length (about 200 words a minute), so it isn't an invented fact [content-contents]
-4. 3–5 sections, the most important first, each a different shape: a feature with its picture, story rows, two cards, a quote on a tinted band, a link list [content-feature / content-story-rows / columns-two-cards / content-quote-band / content-link-list]
+4. 3–5 sections, the most important first, each a different shape: a feature with its picture, story rows, two cards, a quote in a card, a link list [content-feature / content-story-rows / columns-two-cards / content-quote-band / content-link-list]
 5. Optional sponsor slot, labelled as one [content-sponsor]
 6. The reader loop, always (never cut when adapting): a P.S., 'Was this useful? Yes · No', 'Forwarded this? Subscribe' [footer-reader-loop]
 
@@ -325,7 +325,7 @@ Skeleton:
 - One heading per item; title + 1–2 sentences + a verb link.
 - Most readers skim: the best item goes first.
 - Text links per item, at most one button per issue.
-- **Imagery:** The masthead carries the first screen with no art; one picture per major item when the user has them (a feature image, story thumbnails, two cards). Without pictures, change the shape instead: contents, quote band, link list.
+- **Imagery:** The masthead carries the first screen with no art; one picture per major item when the user has them (a feature image, story thumbnails, two cards). Without pictures, change the shape instead: contents, quote card, link list.
 - **Avoid:** One button per item. Long sections with no headings. Images without alt text.
 - **Drawn from:** <https://reallygoodemails.com/emails/release-notes-new-things-to-love-in-figma>, <https://reallygoodemails.com/emails/framer-monthly-product-update>, <https://reallygoodemails.com/emails/stripe-developer-digest-workbench-is-now-available-to-everyone>, <https://www.nngroup.com/articles/e-mail-newsletters-usability/>
 
@@ -335,8 +335,8 @@ A time-limited offer: a sale, a discount code, a free month. Category: **marketi
 
 Skeleton:
 
-1. Centred logo or wordmark [header-centered]
-2. Poster hero: the occasion as the overline, the offer as the big upper-case title, the code and deadline in one line, a button that carries the offer; or a banner hero with campaign art when the user has it [hero-poster / hero-banner]
+1. Logo or wordmark [header-brand]
+2. Poster hero: the occasion as the small label, the offer as the big title, the code and deadline in one line, a button that carries the offer; or a banner hero with campaign art when the user has it [hero-poster / hero-banner]
 3. 2–3 how-to-redeem rows (the code, what it applies to, the deadline); a reason row only with a fact from the ask or the Brand Kit, never filler benefits (materials, shipping, guarantees) [content-icon-rows]
 4. Optional product tiles (placeholders until they add photos) [columns-products]
 5. Sign-off with the terms in small print [footer-signoff]
@@ -377,7 +377,7 @@ An invitation, save-the-date or registration confirmation for an online or in-pe
 Skeleton:
 
 1. Logo header with the format as the label ("Live webinar") [header-brand]
-2. Event poster hero: key art when the user has it, the format and date as a pill, the event name as the headline, why attend, ONE button (Register / Save my spot) [hero-event]
+2. Event poster hero: key art when the user has it, the format and date as the small label, the event name as the headline, why attend, ONE button (Register / Save my spot) [hero-event]
 3. Event details: date, time with time zone, place or 'Online', price [content-event]
 4. What you'll learn: 3 numbered takeaways; speakers as name + role when known [content-steps]
 5. Can't make it? Recording line [footer-signoff]
@@ -398,7 +398,7 @@ Something about the account or the service changed or will change: say what, wha
 Skeleton:
 
 1. Logo header [header-brand]
-2. Status hero: the state as the overline ("Payment failed", "Scheduled maintenance", "Price change"), the fact as the headline, one line on what it means for them [hero-status]
+2. Status hero: the state in its colour ("Payment failed", "Scheduled maintenance", "Price change"), the fact as the headline, one line on what it means for them [hero-status]
 3. The facts as label/value lines: what, when (date, time, time zone), the amount or who is affected, the deadline [content-summary]
 4. What is at stake, from the reader's own data: their 3–5 most affected items (projects, automations, campaigns, domains) as label/value lines with a real number each, when the notice can lose them something (a second content-summary; the app passes the rows at send, so they are not starter variables) [content-summary]
 5. What to do, as one button plus at most one plain alternative link, or "No action needed" [button / text]

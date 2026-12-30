@@ -4,9 +4,9 @@
 //
 //   newsletter        a company's weekly issue: index, lead story, two more, a
 //                     pull quote, quick hits, one button
-//   july-newsletter   a compact monthly changelog: numbers, tagged entries,
+//   july-newsletter   a compact monthly changelog: numbers, labelled entries,
 //                     a fixes list, what's next
-//   daily-brief       a text-first daily news brief: section bars, linked
+//   daily-brief       a text-first daily news brief: named sections, linked
 //                     headlines with read times, a sponsor slot, quick links
 //   link-roundup      a curated weekly link list: the one to read, numbered
 //                     links with sources, quick hits, a tool of the week
@@ -29,9 +29,7 @@ import {
   bands,
   band,
   briefItems,
-  column,
   copy,
-  divider,
   FIRST_NAME,
   FOOTER_VARS,
   h1,
@@ -48,7 +46,7 @@ import {
   photoBand,
   pullQuote,
   richList,
-  row,
+  rule,
   sampleDocument,
   section,
   sectionBar,
@@ -62,7 +60,6 @@ import {
   stockThumb,
   stockWide,
   text,
-  BAND_GUTTER,
   type BandBlock,
   type BrandPalette,
   type SampleTemplate,
@@ -74,7 +71,7 @@ const ADDRESS = "120 Market St, San Francisco, CA 94103";
 // Newsletter — a company's weekly issue
 // ---------------------------------------------------------------------------
 const newsletter = (() => {
-  const p = palette("navy");
+  const p = palette("ink");
   const EX = "https://harbor.example";
   return {
     key: "newsletter",
@@ -111,7 +108,7 @@ const newsletter = (() => {
         }),
         band(
           [
-            h1("The planning issue", p.ink, { fontSize: 32, letterSpacing: -0.64 }),
+            h1("The planning issue", p.ink, {}),
             copy(
               "Hi {{first_name}}. This week: how three teams fit quarterly planning into one afternoon, the doc they all used, and three small things we shipped.",
               p.body,
@@ -123,7 +120,7 @@ const newsletter = (() => {
         ...bands.byline(p, {
           image: stockAvatar("portraitWoman2"),
           name: "Ivy Lind, editor",
-          meta: "Thursday, Nov 6 · 12 min read",
+          meta: "12 min read",
           link: { label: "Read online →", href: `${EX}/weekly/18` },
         }),
         ...bands.contents(p, {
@@ -173,7 +170,6 @@ const newsletter = (() => {
           name: "Amara Osei",
           role: "Head of Operations, Copperline",
           image: stockAvatar("portraitWoman"),
-          serif: true,
         }),
         band([
           h2("Quick hits", p.ink),
@@ -219,48 +215,33 @@ const newsletter = (() => {
 // July newsletter — a compact monthly changelog
 // ---------------------------------------------------------------------------
 
-/** One changelog entry: a tag pill on the left, title, line and link on the right. */
+/** One changelog entry under a hairline: the kind of change, title, line and link. */
 function changelogEntry(
   p: BrandPalette,
   c: { tag: string; title: string; body: string; link: { label: string; href: string } },
-): BandBlock {
-  return row(
-    [
-      column(
-        [
-          text(c.tag, {
-            fontSize: 12,
-            fontWeight: "600",
-            color: p.accentText,
-            marginBottom: 0,
-            customCss: `display: inline-block; padding: 3px 10px; border-radius: 999px; background-color: ${p.accentTint}`,
-          }),
-        ],
-        18,
-        { paddingX: 0, customCss: "width: 92px; vertical-align: top" },
-      ),
-      column(
-        [
-          text(c.title, {
-            fontSize: 17,
-            fontWeight: "600",
-            lineHeight: "1.35",
-            color: p.ink,
-            marginBottom: 6,
-          }),
-          text(c.body, { fontSize: 15, lineHeight: "1.6", color: p.body, marginBottom: 8 }),
-          link(c.link.label, c.link.href, p.accentText, { fontSize: 14 }),
-        ],
-        82,
-        { paddingX: 0, customCss: "vertical-align: top" },
-      ),
-    ],
-    { paddingX: BAND_GUTTER, paddingY: 14, columnGap: 0, stackOnMobile: false },
-  );
+): BandBlock[] {
+  return [
+    rule(p),
+    band(
+      [
+        overline(c.tag, p.muted, { marginBottom: 4 }),
+        text(c.title, {
+          fontSize: 17,
+          fontWeight: "600",
+          lineHeight: "1.35",
+          color: p.ink,
+          marginBottom: 6,
+        }),
+        copy(c.body, p.body, { marginBottom: 8 }),
+        link(c.link.label, c.link.href, p.accentText),
+      ],
+      { paddingY: 18 },
+    ),
+  ];
 }
 
 const julyNewsletter = (() => {
-  const p = palette("sky");
+  const p = palette("ink");
   const EX = "https://harbor.example";
   return {
     key: "july-newsletter",
@@ -290,7 +271,7 @@ const julyNewsletter = (() => {
             alt: "Spheres and rings floating on a blue backdrop",
           },
         }),
-        spacer(20),
+        spacer(12),
         ...bands.stats(p, {
           items: [
             { value: "3", label: "new features" },
@@ -298,27 +279,25 @@ const julyNewsletter = (() => {
             { value: "2×", label: "faster search" },
           ],
         }),
-        spacer(14),
-        changelogEntry(p, {
+        ...changelogEntry(p, {
           tag: "New",
           title: "Timeline view",
           body: "Every project on one timeline, with the dependencies between tasks drawn in. Drag a bar to move its dates and everything after it moves too.",
           link: { label: "Open the timeline →", href: `${EX}/timeline` },
         }),
-        changelogEntry(p, {
+        ...changelogEntry(p, {
           tag: "New",
           title: "Recurring tasks",
           body: "Weekly reports, monthly invoices, quarterly reviews: set one up once and it comes back on schedule with the same checklist.",
           link: { label: "Set one up →", href: `${EX}/help/recurring-tasks` },
         }),
-        changelogEntry(p, {
+        ...changelogEntry(p, {
           tag: "Improved",
           title: "Offline mode on mobile",
           body: "Open, edit and tick off tasks with no signal. Your changes sync the moment you're back online.",
           link: { label: "Update the app →", href: `${EX}/mobile` },
         }),
-        spacer(14),
-        divider(p.border),
+        rule(p),
         band([
           h2("Fixed and improved", p.ink),
           list(
@@ -355,7 +334,7 @@ const julyNewsletter = (() => {
 // Daily brief — a text-first daily news brief
 // ---------------------------------------------------------------------------
 const dailyBrief = (() => {
-  const p = palette("amber");
+  const p = palette("ink");
   const EX = "https://dailybuild.example";
   return {
     key: "daily-brief",
@@ -375,7 +354,7 @@ const dailyBrief = (() => {
           name: "The Daily Build",
           tagline: "What developers are building, in five minutes",
           issue: "Daily brief",
-          date: "Thu, 6 Nov 2026",
+          date: "Thu, Nov 5, 2026",
           image: {
             src: stockCrop("colourBlocks", 1072, 240),
             alt: "Bright stacked blocks, the Daily Build's masthead strip",
@@ -406,7 +385,7 @@ const dailyBrief = (() => {
           ],
         }),
         spacer(12),
-        sectionBar(p, "Big stories", "newspaper"),
+        ...sectionBar(p, "Big stories", "newspaper"),
         briefItems(p, [
           {
             title: "Why a 60-person team merged 14 services back into one",
@@ -430,7 +409,7 @@ const dailyBrief = (() => {
           link: { label: "Try Quillmark →", href: `${EX}/sponsor/quillmark` },
         }),
         spacer(12),
-        sectionBar(p, "Engineering & design", "code"),
+        ...sectionBar(p, "Engineering & design", "code"),
         briefItems(p, [
           {
             title: "A date library in 2 kB",
@@ -454,7 +433,8 @@ const dailyBrief = (() => {
               "A designer picks dark colours by hand: why pure black tires the eyes, and which greys keep text readable.",
           },
         ]),
-        sectionBar(p, "Quick links", "link"),
+        spacer(16),
+        ...sectionBar(p, "Quick links", "link"),
         band(
           [
             richList(
@@ -500,7 +480,7 @@ const dailyBrief = (() => {
               { lineHeight: "1.7", marginBottom: 0 },
             ),
           ],
-          { paddingY: 24 },
+          { paddingY: 8 },
         ),
         ...bands.callout(p, {
           overline: "Tool of the day",
@@ -509,7 +489,7 @@ const dailyBrief = (() => {
           link: { label: "Get Shotlist →", href: `${EX}/go/shotlist` },
         }),
         spacer(12),
-        divider(p.border),
+        rule(p),
         band([
           copy(
             "Know someone who'd like this? Forward it to them. If a friend sent it to you, you can get tomorrow's brief in your own inbox.",
@@ -531,7 +511,7 @@ const dailyBrief = (() => {
 // Link roundup — a curated weekly list of links
 // ---------------------------------------------------------------------------
 const linkRoundup = (() => {
-  const p = palette("violet");
+  const p = palette("ink");
   const EX = "https://opentabs.example";
   return {
     key: "link-roundup",
@@ -570,14 +550,14 @@ const linkRoundup = (() => {
           ],
           { paddingY: 24 },
         ),
-        divider(p.border),
+        rule(p),
         band([
-          overline("01 · The one to read", p.accentText),
+          overline("1 · The one to read", p.muted),
           h2("Why software gets slower every year", p.ink, { marginBottom: 16 }),
           image(stockWide("laptopDark"), "A laptop on a dark desk", {
             width: 536,
-            borderRadius: 12,
-            marginBottom: 18,
+            borderRadius: 16,
+            marginBottom: 16,
             href: `${EX}/go/slow-software`,
           }),
           copy(
@@ -587,7 +567,7 @@ const linkRoundup = (() => {
           ),
           link("Read the essay (14 min) →", `${EX}/go/slow-software`, p.accentText),
         ]),
-        divider(p.border),
+        rule(p),
         spacer(28),
         band([h2("Worth your time", p.ink, { marginBottom: 8 })], { paddingY: 0 }),
         numberedLink(p, 2, {
@@ -634,7 +614,7 @@ const linkRoundup = (() => {
           source: "Remote Craft · 7 min",
         }),
         spacer(16),
-        divider(p.border),
+        rule(p),
         band([
           h2("Quick hits", p.ink),
           richList(
@@ -687,7 +667,7 @@ const linkRoundup = (() => {
           link: { label: "Get Tabstash →", href: `${EX}/go/tabstash` },
         }),
         spacer(12),
-        divider(p.border),
+        rule(p),
         band([
           copy(
             "Found something worth sharing? Reply with the link. I read every one, and the best make the next issue.",
@@ -711,7 +691,7 @@ const linkRoundup = (() => {
 // Essay letter — a long-form essay newsletter in a serif
 // ---------------------------------------------------------------------------
 const essayLetter = (() => {
-  const p = palette("terracotta");
+  const p = palette("ink");
   const EX = "https://marlow.example";
   const para = (t: string, extra: BandBlock = {}) =>
     text(t, {
@@ -742,7 +722,7 @@ const essayLetter = (() => {
           name: "Marlow",
           tagline: "Essays on running small software companies",
           issue: "No. 31",
-          date: "6 Nov 2026",
+          date: "Nov 8, 2026",
           serif: true,
         }),
         band(
@@ -763,7 +743,7 @@ const essayLetter = (() => {
         ...bands.byline(p, {
           image: stockAvatar("portraitWoman2"),
           name: "Nina Cole",
-          meta: "6 Nov 2026 · 9 min read",
+          meta: "Nov 8, 2026 · 9 min read",
         }),
         ...photoBand(stockWide("deskFlatlay"), "A pen resting on handwritten notes", { top: 24 }),
         band([
@@ -810,7 +790,7 @@ const essayLetter = (() => {
           [
             section(
               [
-                overline("The short version", p.accentText, { marginBottom: 10 }),
+                overline("The short version", p.ink),
                 list(
                   [
                     "Ask ten customers what they'd use instead, and what it costs.",
@@ -822,10 +802,10 @@ const essayLetter = (() => {
                 ),
               ],
               {
-                backgroundColor: p.accentTint,
+                backgroundColor: p.tint,
                 paddingX: 24,
-                paddingY: 20,
-                border: { width: 1, style: "solid", color: p.accentBorder, radius: 12 },
+                paddingY: 24,
+                border: { radius: bands.CARD_RADIUS },
               },
             ),
           ],
@@ -850,7 +830,7 @@ const essayLetter = (() => {
           ),
           link("Read past essays →", `${EX}/archive`, p.accentText),
         ]),
-        divider(p.border),
+        rule(p),
         spacer(24),
         personRow(p, {
           image: stockAvatar("portraitWoman2"),
@@ -867,7 +847,7 @@ const essayLetter = (() => {
 // Community update — a club's monthly letter to its members
 // ---------------------------------------------------------------------------
 const communityUpdate = (() => {
-  const p = palette("emerald");
+  const p = palette("ink");
   const EX = "https://fernwood.example";
   return {
     key: "community-update",
@@ -887,37 +867,25 @@ const communityUpdate = (() => {
       palette: p,
       variables: [FIRST_NAME, ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(
-          p,
-          { name: "Fernwood Trail Club" },
-          { line: "November club update" },
-        ),
-        ...bands.heroPhoto(p, {
+        ...bands.headerWordmark(p, { name: "Fernwood Trail Club" }, { label: "November" }),
+        ...bands.heroBanner(p, {
           image: {
-            src: stockCrop("pineRidge", 1200, 640),
+            src: stockCrop("pineRidge", 1072, 600),
             alt: "Mountains and pine forest seen from the October ridge walk",
           },
-          overline: "October in numbers",
           title: "412 of you walked 9,800 km in October",
-          lead: "Our busiest month since the club started: 23 group walks, 61 first-timers and only one wrong turn (sorry, Thursday group).",
+          lead: "Hi {{first_name}}. Our busiest month since the club started, with only one wrong turn (sorry, Thursday group).",
         }),
-        band([
-          copy(
-            "Hi {{first_name}}. Here's what's coming up in November, and how you can help.",
-            p.body,
-            { marginBottom: 0 },
-          ),
-        ]),
         ...bands.stats(p, {
           items: [
-            { value: "412", label: "members walked" },
-            { value: "9,800 km", label: "walked together" },
+            { value: "412", label: "walkers" },
+            { value: "9,800", label: "km together" },
             { value: "61", label: "first walks" },
           ],
         }),
         band(
           [
-            overline("Member spotlight", p.accentText),
+            overline("Member spotlight", p.muted),
             h2("Mia has walked every trail on the club map", p.ink),
             copy(
               "All 38 of them, over two years, mostly on Sunday mornings. Her favourite is still the first one she did: the 6 km river loop.",
@@ -939,17 +907,17 @@ const communityUpdate = (() => {
             {
               src: stockCrop("hikersGroup", 352, 352),
               alt: "A group resting on rocks below a peak",
-              caption: "Ridge loop, Oct 12",
+              caption: "Ridge, Oct 12",
             },
             {
               src: stockCrop("valley", 352, 352),
               alt: "A river valley under mountains",
-              caption: "River loop, Oct 19",
+              caption: "River, Oct 19",
             },
             {
               src: stockCrop("seaOfClouds", 352, 352),
               alt: "Peaks above a sea of clouds at dusk",
-              caption: "Sunrise walk, Oct 26",
+              caption: "Sunrise, Oct 26",
             },
           ],
         }),
@@ -958,23 +926,23 @@ const communityUpdate = (() => {
           rows: [
             {
               icon: "calendar",
-              label: "Sat 15 Nov · 08:00",
+              label: "Sat, Nov 14 · 8 AM",
               value: "Ridge loop, 12 km. Meet at the north car park.",
             },
             {
               icon: "calendar",
-              label: "Sun 23 Nov · 09:30",
+              label: "Sun, Nov 22 · 9:30 AM",
               value: "River loop, 6 km. A good first walk; dogs welcome.",
             },
             {
               icon: "moon",
-              label: "Thu 27 Nov · 18:00",
+              label: "Thu, Nov 26 · 6 PM",
               value: "Night walk, 5 km. Bring a head torch; we'll have spares.",
             },
           ],
           link: { label: "See every walk and sign up →", href: `${EX}/walks` },
         }),
-        divider(p.border),
+        rule(p),
         band([
           h2("From the forum", p.ink),
           richList(

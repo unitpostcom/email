@@ -11,7 +11,7 @@ description: >-
 
 Email component library that works in Outlook, Gmail, and Apple Mail.
 
-MIT. No account. No API key. `zod` is a peer (`^4`). Node 18+. React 18+ only if you import `@unitpost/email/react`.
+MIT. No account. No API key. `zod` is a peer (`^4`). Node 20.19+. React 18+ only if you import `@unitpost/email/react`.
 
 Landing: https://unitpost.com/email
 Docs: https://unitpost.com/components

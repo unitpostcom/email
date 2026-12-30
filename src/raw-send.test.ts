@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { appendPoweredBy, appendPoweredByText } from "./brand-mark";
@@ -58,14 +58,15 @@ test("it is the engine's calls in the engine's order", () => {
     text: appendPoweredByText(prepared.text!, { always: true }),
     footerAdded: true,
   });
-  const engine = readFileSync(
-    new URL("../../../apps/engine/src/inngest/functions.ts", import.meta.url),
-    "utf8",
-  );
+  // The public unitpostcom/email repo is this package alone, with no engine to
+  // read. Only there: a moved file still fails here.
+  const apps = new URL("../../../apps/", import.meta.url);
+  if (!existsSync(apps)) return;
+  const engine = readFileSync(new URL("engine/src/inngest/functions.ts", apps), "utf8");
   const step = engine.slice(engine.indexOf("// RAW HTML (API / SMTP"));
   const at = [
     "if (!isTransactional && (rawHtml || rawText) && !input.brandingApplied) {",
-    "await rawMarketingBody(input, filterResult.allowedTo)",
+    "await rawMarketingBody({ ...input, ...body }, filterResult.allowedTo)",
     "const mark = { always: brandingWs?.isProtected !== true };",
     "rawHtml = appendPoweredBy(rawHtml, undefined, mark)",
     "rawText = appendPoweredByText(rawText, mark)",

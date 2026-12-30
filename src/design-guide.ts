@@ -40,16 +40,17 @@ export const EMAIL_DESIGN_TOKENS = {
   heroPaddingY: "32 (light) / 44 (contrast, gradient)",
   cardBandPaddingY: 16,
   blockGaps:
-    "overline → heading 8 · heading → body 12 · paragraph → paragraph 16 · body → button 24 · rows 20 · last block 0",
+    "label → heading 8 · heading → body 12 · paragraph → paragraph 16 · body → button 24 · hairline rows 14 above and below the line · last block 0",
   type: {
-    h1: "28px / 1.2, weight 700, tracking -0.56 (32px on a contrast hero; 36px for an offer)",
-    h2: "22px / 1.3, tracking -0.44 — section titles",
-    h3: "16–18px, weight 600 — row and card titles",
-    lead: "16px / 1.6 — the line under the H1",
+    h1: "32px / 1.15, weight 600, tracking -0.7",
+    h2: "20px / 1.3, weight 600 — section titles",
+    h3: "15–17px, weight 600 — row and card titles",
+    lead: "17px / 1.5 — the line under the H1",
     body: "15px / 1.6 (14px minimum)",
     small: "13px — notes, captions",
-    finePrint: "12px — terms, the overline label",
-    overline: "12px, weight 600, tracking 0.72, upper case, accent-coloured",
+    finePrint: "12px — terms",
+    overline:
+      "14px, weight 600, sentence case, grey — a small label over a heading, only when it adds a fact",
   },
   fontStack: FONT_STACKS[0].value,
   serifStack: "Georgia, 'Times New Roman', Times, serif",
@@ -72,7 +73,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
     rules: [
       {
         core: true,
-        text: "One column, 600px wide, on a light backdrop. `<Email content-width={600} body-padding={0} body-radius={16}>` and every band brings its own 32px side gutter, so tinted, contrast and gradient bands reach the card's edges.",
+        text: "One column, 600px wide, on a light backdrop. `<Email content-width={600} body-padding={0} body-radius={16}>` and every band brings its own 32px side gutter. Panels and cards sit inside it.",
       },
       {
         core: true,
@@ -88,7 +89,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
       },
       {
         core: true,
-        text: "Inside a band, blocks space with margin-bottom: overline → heading 8, heading → body 12, paragraph → paragraph 16, body → button 24, rows 20 apart; inside a card 20–32 padding. The LAST block in a band or card has margin-bottom={0}, or its margin stacks on the padding. Every band keeps its 32px side padding: nothing sits directly in an edge-to-edge card.",
+        text: "Inside a band, blocks space with margin-bottom: label → heading 8, heading → body 12, paragraph → paragraph 16, body → button 24, list rows 14 either side of a hairline; inside a card 20–32 padding. The LAST block in a band or card has margin-bottom={0}, or its margin stacks on the padding. Every band keeps its 32px side padding: nothing sits directly in an edge-to-edge card.",
       },
       {
         // Not core: Unit's prompt already prints it in the per-send data rule (policy.ts).
@@ -105,18 +106,18 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
     rules: [
       {
         core: true,
-        text: "One visual anchor in the first screen (the top ~500px), from an opener: campaign art, a colour panel, a poster, a masthead, a spot, a split hero or a photo (see Openers). A heading and a paragraph alone suit only a deliberate letter or a transactional notice. Pick the opener by the email's type, never the same one for every email; with no images, use one that needs none: the poster, the panel, the masthead, or the spot with an icon.",
+        text: "One visual anchor in the first screen (the top ~500px), from an opener: campaign art, a colour panel, a poster, a masthead, a spot, a split hero or a photo (see Openers). A heading and a paragraph alone suit only a deliberate letter or a transactional notice. Pick the opener by the email's type, never the same one for every email; with no images, use one that needs none: the poster, the panel, the masthead, or a status card.",
         source: "https://reallygoodemails.com/",
       },
       {
         core: true,
-        text: "Change the shape from section to section: after a list comes a picture, a number, a quote or a tinted band, never two sections of the same shape in a row. A tinted band marks each new part of a long email.",
+        text: "Change the shape from section to section: after a list comes a picture, a number, a quote or a card, never two sections of the same shape in a row.",
       },
       {
-        text: "One accent, one tint family and the neutrals. Pictures share one radius (12px in content, 16 for a banner, 20 for a panel) and one treatment; a gradient only as a hero or panel surface.",
+        text: "Black, white and greys, plus the brand's colour on the button and at most one panel. Pictures share one radius (12px in a tile, 16 for a wide photo) and one treatment. Colour that isn't the brand's means a state: green, amber or red on the state word, nowhere else.",
       },
       {
-        text: "Type contrast carries the hierarchy: the H1 at about twice the body size (28–34px; 44px upper-case on a poster), a serif masthead or title for editorial letters, body copy in two-to-four-line paragraphs.",
+        text: "Type contrast carries the hierarchy: the H1 at about twice the body size (32px), never upper case, a serif masthead or title for editorial letters, body copy in two-to-four-line paragraphs.",
       },
       {
         text: "A recurring email keeps a fixed frame (masthead, issue line, section labels, one format per item), so only the content changes from issue to issue.",
@@ -125,7 +126,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
         text: 'A person is visible where the type allows: "Hi {{first_name}}," or a byline at the top, and a signature with a name, role and photo at the end.',
       },
       {
-        text: 'Design the closer: a CTA card, a quote band, the reader loop (a P.S., "Was this useful? Yes · No", "Forwarded this? Subscribe") or the brand signature, never a dangling last line.',
+        text: 'Design the closer: a CTA card, a quote card, the reader loop (a P.S., "Was this useful? Yes · No", "Forwarded this? Subscribe") or the brand signature, never a dangling last line.',
       },
       {
         text: "Imagery follows one recipe per email: crops of the product's own UI, its output, one render or illustration style, or real photos of one subject. Never generic stock that could belong to any company, never a grey box where art should be.",
@@ -138,7 +139,7 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
     rules: [
       {
         core: true,
-        text: "Scale: H1 28px (32 on a contrast hero), section H2 22px, row titles 16px semibold, lead 16px, body 15–16px with line-height 1.6, notes 13px, fine print 12px. Nothing under 12px; body never under 14px (iOS enlarges anything below 13px).",
+        text: "Scale: H1 32px semibold, section H2 20px semibold, row titles 15–17px semibold, lead 17px, body 15–16px with line-height 1.5–1.6, notes 13–14px, fine print 12px. Nothing under 12px; body never under 14px (iOS enlarges anything below 13px).",
         source: "https://www.campaignmonitor.com/dev-resources/guides/mobile/",
       },
       {
@@ -147,10 +148,10 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
       },
       {
         core: true,
-        text: "Overline labels (12px, semibold, tracked, upper case, accent colour) name a section in two or three words: NEW, ORDER CONFIRMED, THIS WEEK ONLY.",
+        text: "A small label over a heading (14px, semibold, grey, sentence case) only when it adds a fact: a date, a place. Never upper case. A state (Paid, Declined) is one word in its colour, in a card under the thing's name.",
       },
       {
-        text: "Left-align anything longer than two lines. Centre only short transactional heroes, codes and single-line CTAs.",
+        text: "Left-align everything: header, headline, button, lists. Centre only a code in its card, the numbers in a stats card and a newsletter's masthead.",
       },
       {
         core: true,
@@ -165,19 +166,19 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
     rules: [
       {
         core: true,
-        text: "Neutral base: near-black ink #18181b text on a white card over a #f4f4f5 backdrop, grey #3f3f46 body, #71717a secondary, #e4e4e7 hairlines. Colour is for the primary button, overlines, links, one contrast band and light washes — not for paragraphs.",
+        text: "Neutral base: near-black ink #18181b text on a white card over a #f4f4f5 backdrop, grey #3f3f46 body, #6e6e73 secondary, #e4e4e7 hairlines, #f7f7f8 cards. Colour is for the primary button, one panel and state words — not for paragraphs, labels or icons.",
       },
       {
         core: true,
-        text: "Brand accent (Brand Kit ACCENT or the colour the user named) fills the primary button. Its label is white or ink, whichever reads (4.5:1); overlines and links use the accent shaded dark enough to pass 4.5:1 on white. design_library topic=guide with `accent` does this maths for you.",
+        text: "Brand accent (Brand Kit ACCENT or the colour the user named) fills the primary button. Its label is white or ink, whichever reads (4.5:1); links use the accent shaded dark enough to pass 4.5:1 on white. design_library topic=guide with `accent` does this maths for you.",
       },
       {
         core: true,
-        text: "Use one contrast band per email for weight: a brand or near-black hero, offer card or closing CTA card, with light text and a light button. Two at most.",
+        text: "One dark or brand-colour card per email for weight: the hero, the offer or the closing CTA, with light text and a light button. Never two.",
       },
       {
         core: true,
-        text: 'Gradients only as a band background with a solid `background-color` (the gradient\'s first stop) and the gradient as `custom-css="background: #4f46e5 linear-gradient(…)"`, the same solid colour first inside the shorthand (on its own the shorthand clears background-color, and some mail apps then darken white text). Outlook, Outlook.com and Yahoo show only the solid colour, so the text must pass contrast on it.',
+        text: 'No gradients unless the user asks; then only as a band background with a solid `background-color` (the gradient\'s first stop) and the gradient as `custom-css="background: #4f46e5 linear-gradient(…)"`, the same solid colour first inside the shorthand (on its own the shorthand clears background-color, and some mail apps then darken white text). Outlook, Outlook.com and Yahoo show only the solid colour, so the text must pass contrast on it.',
         source: "https://www.caniemail.com/features/css-linear-gradient/",
       },
       {
@@ -223,14 +224,14 @@ export const EMAIL_DESIGN_RULES: readonly DesignRuleSection[] = [
       },
       {
         core: true,
-        text: "No image is better than a fake one. With no brand imagery, carry the email with type, colour and icons: a contrast or gradient hero, an offer card, icon rows, stats. Use a neutral placeholder only where the email needs a picture the user must supply (product tiles, a product screenshot, a speaker photo) — and tell them to swap it before sending.",
+        text: "No image is better than a fake one. With no brand imagery, carry the email with type and space: a dark panel, an offer card, icon rows, stats. Use a neutral placeholder only where the email needs a picture the user must supply (product tiles, a product screenshot, a speaker photo) — and tell them to swap it before sending.",
       },
       {
         core: true,
         text: 'Every image gets alt text that says what it shows (a logo\'s alt is the brand name). Decorative icons next to a text label get alt="". Never put the headline, offer, price or date only inside an image: many inboxes block images by default.',
       },
       {
-        text: "Icons are PNG (Gmail and classic Outlook don't render SVG): the `soft` chip (ink on a light chip) beside text on white, `ink` for small inline markers, `white` on dark or brand bands, `solid` for emphasis. Pick by the background the icon sits on, never by habit: an ink icon on a dark band (or a white one on white) disappears. A dark-mode email swaps ink icons on the card to white by itself. Emoji only inline in copy, at most one per block.",
+        text: "Icons are PNG (Gmail and classic Outlook don't render SVG): `ink` at 20px beside a list line, `white` on dark or brand bands; `soft` and `solid` put a chip behind the icon, for a design that already has chips. Pick by the background the icon sits on, never by habit: an ink icon on a dark band (or a white one on white) disappears. A dark-mode email swaps ink icons on the card to white by itself. Emoji only inline in copy, at most one per block.",
         source: "https://www.caniemail.com/features/image-svg/",
       },
       {
@@ -370,7 +371,7 @@ export const EMAIL_OPENERS: readonly EmailOpener[] = [
     key: "panel",
     name: "Panel",
     layouts: ["hero-panel", "hero-panel-soft", "hero-split-panel", "hero-panel-photo"],
-    use: "Monthly updates, digests, launches: a date or issue pill, a big title and art inside a rounded gradient or pale-wash panel, beside it (split panel) or behind the words (photo panel).",
+    use: "Monthly updates, digests, launches: the date or issue, a big title and art inside a rounded brand-colour or light panel, beside it (split panel) or behind the words (photo panel).",
     picture: "optional",
     from: ["Bubble", "Stripe", "Stripe developer digest", "foodpanda"],
   },
@@ -378,7 +379,7 @@ export const EMAIL_OPENERS: readonly EmailOpener[] = [
     key: "event",
     name: "Event poster",
     layouts: ["hero-event"],
-    use: "Invites, webinars, save-the-dates: key art first, the date as a pill above the title, on near-black.",
+    use: "Invites, webinars, save-the-dates: key art first, the date above the title, on near-black.",
     picture: "optional",
     from: ["Zapier ZapConnect", "Unspam"],
   },
@@ -386,7 +387,7 @@ export const EMAIL_OPENERS: readonly EmailOpener[] = [
     key: "poster",
     name: "Poster",
     layouts: ["hero-poster"],
-    use: "Sales, loyalty, statements, win-backs: a big upper-case title on the brand colour in a framed panel, optionally over a dark texture. No picture needed.",
+    use: "Sales, loyalty, statements, win-backs: a big title on the brand colour in a rounded panel, optionally over a dark texture. No picture needed.",
     picture: "none",
     from: ["Starbucks Rewards", "Kayak", "Figma"],
   },
@@ -394,7 +395,7 @@ export const EMAIL_OPENERS: readonly EmailOpener[] = [
     key: "banner",
     name: "Banner",
     layouts: ["hero-banner"],
-    use: "Seasonal promos, welcomes, announcements with a mood: rounded campaign art across the email, then a centred headline.",
+    use: "Seasonal promos, welcomes, announcements with a mood: rounded campaign art across the email, then the headline under it.",
     picture: "needed",
     from: ["foodpanda", "Gamma", "Internet Brunch"],
   },
@@ -402,7 +403,7 @@ export const EMAIL_OPENERS: readonly EmailOpener[] = [
     key: "spot",
     name: "Spot",
     layouts: ["hero-spot"],
-    use: "Monthly letters, welcomes, gentle news: one round picture (or an icon) over a big centred title, a subtitle in the accent and a hairline.",
+    use: "Monthly letters, welcomes, gentle news: one round picture (or an icon) over a big title, a quiet subtitle and a hairline.",
     picture: "optional",
     from: ["Todoist", "Apollo"],
   },
@@ -434,7 +435,7 @@ export const EMAIL_OPENERS: readonly EmailOpener[] = [
     key: "status",
     name: "Status",
     layouts: ["hero-status"],
-    use: "Receipts, confirmations, account states: a status chip, the state as an overline, the fact as the headline.",
+    use: "Receipts, confirmations, account states: the state in its colour, the fact as the headline, one line.",
     picture: "none",
     from: ["Uber One", "Vercel"],
   },
@@ -442,7 +443,7 @@ export const EMAIL_OPENERS: readonly EmailOpener[] = [
     key: "headline",
     name: "Headline",
     layouts: ["hero-headline", "hero-media"],
-    use: "Plain product and transactional notices, or a letter that should read as one: overline, headline, line, button (an image above with hero-media).",
+    use: "Plain product and transactional notices, or a letter that should read as one: headline, line, button (an image above with hero-media).",
     picture: "optional",
     from: ["Framer", "Linear", "Claude Code"],
   },
@@ -528,12 +529,12 @@ const RECIPES: EmailRecipe[] = [
       "Is it sent when someone creates an account (transactional) or when they join a newsletter or list (marketing)?",
     when: "Right after sign-up: confirm they're in and get them to the first useful action.",
     skeleton: [
-      "Centred logo or wordmark [header-centered]",
-      'Spot hero: the brand\'s art in a circle, or an icon, over "Welcome to {Product}", one line of what it does for them and ONE button to the first action [hero-spot]',
+      "Logo or wordmark [header-brand]",
+      'Headline hero: "Welcome to {Product}", one line of what it does for them and ONE button to the first action [hero-headline]',
       "2–4 numbered first steps: title + one line each, ordered by first value [content-steps]",
       "Sign-off: how to get help (reply / docs) + the team [footer-signoff]",
     ],
-    bands: ["header-centered", "hero-spot", "content-steps", "footer-signoff"],
+    bands: ["header-brand", "hero-headline", "content-steps", "footer-signoff"],
     subject: "Welcome to {Product}",
     preview: 'The payoff or a question: "Here\'s how to get started in two minutes"',
     copy: [
@@ -547,7 +548,7 @@ const RECIPES: EmailRecipe[] = [
       "A headline baked into a hero image.",
     ],
     imagery:
-      "None needed: the spot takes an icon. The brand's own art or a product screenshot in the spot when the user has one.",
+      "None needed. The brand's own art or a product screenshot above the headline when the user has one [hero-media].",
     words: [55, 200],
     sources: [
       "https://reallygoodemails.com/emails/welcome-to-linear",
@@ -561,9 +562,8 @@ const RECIPES: EmailRecipe[] = [
       subject: `Welcome to ${brand.name}`,
       previewText: "Here's how to get set up in a couple of minutes.",
       blocks: [
-        ...bands.headerCentered(p, brand),
-        ...bands.heroSpot(p, {
-          icon: "rocket",
+        ...bands.headerBrand(p, brand),
+        ...bands.heroHeadline(p, {
           title: `Welcome to ${brand.name}, {{first_name}}`,
           lead: "Your account is ready. Here's the fastest way to get your first result.",
           cta: { label: `Open ${brand.name}`, href: link("", "get_started_url") },
@@ -596,8 +596,8 @@ const RECIPES: EmailRecipe[] = [
     when: "After a payment or order: the facts, the total, what happens next.",
     skeleton: [
       "Logo or wordmark header [header-brand]",
-      'Status hero: overline + "Payment received" / "Order confirmed" + one line with amount, what and when [hero-status]',
-      "Summary band: order/invoice number + date, line items, tax, bold total [content-summary]",
+      'Status hero: the state in its colour + "Thanks for your order" + one line with amount, what and when [hero-status]',
+      "Summary table: order/invoice number + date, line items, tax, bold total [content-summary]",
       "Fulfilment or next step when there is one (download, tracking, renewal date) + at most one button [text band]",
       "Support line: reply or support address [footer-signoff]",
     ],
@@ -631,8 +631,7 @@ const RECIPES: EmailRecipe[] = [
       blocks: [
         ...bands.headerBrand(p, brand),
         ...bands.heroStatus(p, {
-          icon: "circle-check",
-          overline: "Payment received",
+          state: "Payment received",
           title: "Thanks for your payment",
           line: "We've received {{amount}}. Your receipt is below.",
         }),
@@ -768,7 +767,7 @@ const RECIPES: EmailRecipe[] = [
     when: "Something new shipped: what it is, who gets it, how to try it.",
     skeleton: [
       "Logo header with a 'New' label [header-brand]",
-      "Panel hero: a 'New' or date pill + the benefit as the headline + who gets it + ONE button, with a product screenshot inside the panel when the user has one [hero-panel]",
+      "Panel hero: 'New' or the date + the benefit as the headline + who gets it + ONE button, with a product screenshot inside the panel when the user has one [hero-panel]",
       "2–4 feature sections or icon rows: benefit first, one line each; a screenshot only if the user has one [content-feature / content-icon-rows]",
       "Availability / pricing / what's next as a callout [content-callout]",
       "Closing CTA card repeating the action [cta-contrast]",
@@ -795,7 +794,7 @@ const RECIPES: EmailRecipe[] = [
       "A changelog dump — link to the changelog.",
     ],
     imagery:
-      "A screenshot or GIF inside the panel when the user has one; otherwise the gradient panel and icon rows carry it (never a stock photo standing in for the product).",
+      "A screenshot or GIF inside the panel when the user has one; otherwise the panel and icon rows carry it (never a stock photo standing in for the product).",
     words: [30, 250],
     sources: [
       "https://reallygoodemails.com/emails/introducing-dropbox-rewind",
@@ -863,7 +862,7 @@ const RECIPES: EmailRecipe[] = [
       "Masthead: the newsletter's name, then the issue line (issue or month, date) between two rules; serif for an editorial letter [hero-masthead / hero-masthead-serif]",
       "The issue's headline as the H1 + 1–3 sentences naming the top items, no button [hero-headline]",
       "'In this issue': the items, each with its read time, always: estimated from the section's length (about 200 words a minute), so it isn't an invented fact [content-contents]",
-      "3–5 sections, the most important first, each a different shape: a feature with its picture, story rows, two cards, a quote on a tinted band, a link list [content-feature / content-story-rows / columns-two-cards / content-quote-band / content-link-list]",
+      "3–5 sections, the most important first, each a different shape: a feature with its picture, story rows, two cards, a quote in a card, a link list [content-feature / content-story-rows / columns-two-cards / content-quote-band / content-link-list]",
       "Optional sponsor slot, labelled as one [content-sponsor]",
       "The reader loop, always (never cut when adapting): a P.S., 'Was this useful? Yes · No', 'Forwarded this? Subscribe' [footer-reader-loop]",
     ],
@@ -884,7 +883,7 @@ const RECIPES: EmailRecipe[] = [
     ],
     avoid: ["One button per item.", "Long sections with no headings.", "Images without alt text."],
     imagery:
-      "The masthead carries the first screen with no art; one picture per major item when the user has them (a feature image, story thumbnails, two cards). Without pictures, change the shape instead: contents, quote band, link list.",
+      "The masthead carries the first screen with no art; one picture per major item when the user has them (a feature image, story thumbnails, two cards). Without pictures, change the shape instead: contents, quote card, link list.",
     words: [150, 500],
     sources: [
       "https://reallygoodemails.com/emails/release-notes-new-things-to-love-in-figma",
@@ -957,13 +956,13 @@ const RECIPES: EmailRecipe[] = [
     category: "marketing",
     when: "A time-limited offer: a sale, a discount code, a free month.",
     skeleton: [
-      "Centred logo or wordmark [header-centered]",
-      "Poster hero: the occasion as the overline, the offer as the big upper-case title, the code and deadline in one line, a button that carries the offer; or a banner hero with campaign art when the user has it [hero-poster / hero-banner]",
+      "Logo or wordmark [header-brand]",
+      "Poster hero: the occasion as the small label, the offer as the big title, the code and deadline in one line, a button that carries the offer; or a banner hero with campaign art when the user has it [hero-poster / hero-banner]",
       "2–3 how-to-redeem rows (the code, what it applies to, the deadline); a reason row only with a fact from the ask or the Brand Kit, never filler benefits (materials, shipping, guarantees) [content-icon-rows]",
       "Optional product tiles (placeholders until they add photos) [columns-products]",
       "Sign-off with the terms in small print [footer-signoff]",
     ],
-    bands: ["header-centered", "hero-poster", "content-icon-rows", "footer-signoff"],
+    bands: ["header-brand", "hero-poster", "content-icon-rows", "footer-signoff"],
     subject: '{Offer} + deadline: "30% off everything — ends Sunday"',
     preview: "The deadline or the benefit",
     copy: [
@@ -990,7 +989,7 @@ const RECIPES: EmailRecipe[] = [
       subject: "{{discount}} off — this week only",
       previewText: "Use {{promo_code}} at checkout before Sunday.",
       blocks: [
-        ...bands.headerCentered(p, brand),
+        ...bands.headerBrand(p, brand),
         ...bands.heroPoster(p, {
           overline: "This week only",
           title: "{{discount}} off everything",
@@ -1079,7 +1078,7 @@ const RECIPES: EmailRecipe[] = [
     when: "An invitation, save-the-date or registration confirmation for an online or in-person event.",
     skeleton: [
       'Logo header with the format as the label ("Live webinar") [header-brand]',
-      "Event poster hero: key art when the user has it, the format and date as a pill, the event name as the headline, why attend, ONE button (Register / Save my spot) [hero-event]",
+      "Event poster hero: key art when the user has it, the format and date as the small label, the event name as the headline, why attend, ONE button (Register / Save my spot) [hero-event]",
       "Event details: date, time with time zone, place or 'Online', price [content-event]",
       "What you'll learn: 3 numbered takeaways; speakers as name + role when known [content-steps]",
       "Can't make it? Recording line [footer-signoff]",
@@ -1156,7 +1155,7 @@ const RECIPES: EmailRecipe[] = [
     when: "Something about the account or the service changed or will change: say what, what it means, what to do and by when.",
     skeleton: [
       "Logo header [header-brand]",
-      'Status hero: the state as the overline ("Payment failed", "Scheduled maintenance", "Price change"), the fact as the headline, one line on what it means for them [hero-status]',
+      'Status hero: the state in its colour ("Payment failed", "Scheduled maintenance", "Price change"), the fact as the headline, one line on what it means for them [hero-status]',
       "The facts as label/value lines: what, when (date, time, time zone), the amount or who is affected, the deadline [content-summary]",
       "What is at stake, from the reader's own data: their 3–5 most affected items (projects, automations, campaigns, domains) as label/value lines with a real number each, when the notice can lose them something (a second content-summary; the app passes the rows at send, so they are not starter variables) [content-summary]",
       'What to do, as one button plus at most one plain alternative link, or "No action needed" [button / text]',
@@ -1196,11 +1195,10 @@ const RECIPES: EmailRecipe[] = [
       blocks: [
         ...bands.headerBrand(p, brand),
         ...bands.heroStatus(p, {
-          icon: "credit-card",
-          overline: "Payment failed",
+          state: "Payment failed",
           title: "Your payment of {{amount}} didn't go through",
           line: "Your card was declined on {{failed_date}}. Your account stays active while we try again.",
-          tone: "neutral",
+          tone: "critical",
         }),
         ...bands.summary(p, {
           heading: "What happens next",

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { SECTION_LAYOUTS } from "./layouts";
-import { inlineTagNote, printedTagNote, printedTags } from "./printed-tags";
+import { inlineTagNote, printedTagNote, printedTags, withOurTags } from "./printed-tags";
 import { SAMPLE_TEMPLATES } from "./samples";
 import { parseDocument } from "./schema";
 import { cpuNow } from "./testing/cpu-now";
@@ -182,4 +182,15 @@ describe("another tool's merge tags print as written", () => {
       assert.ok(ms < 1_000, `${name}: ${Math.round(ms)} ms`);
     }
   });
+});
+
+it("tags that can mean only one thing become ours, the rest stay", () => {
+  assert.equal(
+    withOurTags("Hi *|FNAME|* %LAST_NAME%, [[email]]: *|PHONE|*, 50% off, 20%, *|IF:FNAME|*"),
+    "Hi {{ first_name }} {{ last_name }}, {{ email }}: *|PHONE|*, 50% off, 20%, *|IF:FNAME|*",
+  );
+  assert.equal(
+    withOurTags('<a href="*|UNSUB|*">Unsubscribe</a> <a href="https://a.co/%E2%80%93">x</a>'),
+    '<a href="{{ unsubscribe_url }}">Unsubscribe</a> <a href="https://a.co/%E2%80%93">x</a>',
+  );
 });

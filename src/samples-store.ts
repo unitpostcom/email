@@ -2,8 +2,8 @@
 // library's order confirmation, shipping confirmation, review request and
 // abandoned cart, bound to the canonical commerce events a connected store
 // sends (SPEC §3.2, packages/contracts integrations-shopify.ts). Same visual
-// design as the static samples they come from (same palette, same bands, same
-// copy where the copy still fits); what changes is that the product lines are
+// design as the static samples they come from (same bands, same copy where the
+// copy still fits); what changes is that the product lines are
 // a Loop over `event.line_items`, and the totals, order number and links come
 // from the event.
 //
@@ -18,20 +18,17 @@
 // surface (exported from index.ts, not public.ts).
 
 import {
-  BRAND,
   bands,
   band,
   column,
-  divider,
   FIRST_NAME,
   FOOTER_VARS,
   h2,
-  icon,
   image,
   palette,
   row,
+  rule,
   sampleDocument,
-  section,
   spacer,
   starRow,
   stockSquare,
@@ -41,7 +38,6 @@ import {
   type SampleTemplate,
 } from "./sample-kit";
 import { EmailDocumentSchema, type EmailDocument } from "./schema";
-import { SAMPLE_TEMPLATES } from "./samples";
 
 type B = BandBlock;
 
@@ -183,15 +179,14 @@ const when = (...branches: Array<[string | null, B[]]>): B => ({
 });
 
 /** "…and 5 more": a Loop shows `max` items; the rest are counted. */
-const andMore = (p: BrandPalette, max: number, align: "left" | "center" = "left"): B =>
+const andMore = (p: BrandPalette, max: number): B =>
   when([
     `event.line_items.size > ${max}`,
     [
       band(
         [
           text(`…and {{ event.line_items.size | minus: ${max} }} more`, {
-            align,
-            fontSize: 13,
+            fontSize: 14,
             color: p.muted,
             marginBottom: 0,
           }),
@@ -217,7 +212,7 @@ function productLines(p: BrandPalette, max: number, price: string): B[] {
     color: p.ink,
     marginBottom: 2,
   });
-  const meta = text(META, { fontSize: 13, color: p.muted, marginBottom: 0 });
+  const meta = text(META, { fontSize: 14, color: p.muted, marginBottom: 0 });
   const amount = text(price, {
     align: "right",
     fontSize: 15,
@@ -236,24 +231,24 @@ function productLines(p: BrandPalette, max: number, price: string): B[] {
                   image("{{ item.image_url }}", "{{ item.title }}", {
                     width: 64,
                     height: 64,
-                    borderRadius: 10,
+                    borderRadius: 12,
                     objectFit: "cover",
                   }),
                 ],
                 15,
-                { paddingX: 0, customCss: "width: 76px; vertical-align: middle" },
+                { paddingX: 0, customCss: "width: 80px; vertical-align: middle" },
               ),
             ]
           : []),
         column([{ ...name }, { ...meta }], withImage ? 60 : 75, middle),
         column([{ ...amount }], 25, middle),
       ],
-      { paddingX: 32, paddingY: 10, columnGap: 0, stackOnMobile: false },
+      { paddingX: 32, paddingY: 14, columnGap: 0, stackOnMobile: false },
     );
   return [
     loop(
       "event.line_items",
-      [when(["item.image_url != blank", [line(true)]], [null, [line(false)]])],
+      [rule(p), when(["item.image_url != blank", [line(true)]], [null, [line(false)]])],
       max,
     ),
     andMore(p, max),
@@ -271,26 +266,27 @@ function summaryWith(
   rules: Record<string, { if: string; value: string; otherwise?: string }>,
 ): B[] {
   return bands.summary(p, c).map((line) => {
+    if (line.type !== "row") return line;
     const [label, value] = (line.columns as B[]).map((col) => (col.children as B[])[0]!);
-    const rule = rules[String(label!.text)];
-    if (!rule || !value) return line;
+    const own = rules[String(label!.text)];
+    if (!own || !value) return line;
     const show = (children: B[]): B => {
       const [left, right] = line.columns as [B, B];
       return { ...line, columns: [left, { ...right, children }] };
     };
-    const shown = { ...value, text: rule.value };
-    return rule.otherwise === undefined
-      ? when([rule.if, [show([shown])]])
-      : show([when([rule.if, [shown]], [null, [{ ...value, text: rule.otherwise }]])]);
+    const shown = { ...value, text: own.value };
+    return own.otherwise === undefined
+      ? when([own.if, [show([shown])]])
+      : show([when([own.if, [shown]], [null, [{ ...value, text: own.otherwise }]])]);
   });
 }
 
 // ---------------------------------------------------------------------------
-// Order confirmation (transactional, terracotta) — commerce.order.placed
+// Order confirmation (transactional): commerce.order.placed
 // ---------------------------------------------------------------------------
 
 const orderConfirmation = ((): SampleTemplate => {
-  const p = palette("terracotta");
+  const p = palette("ink");
   const brand = { name: STORE_SAMPLE_BRAND };
   return {
     key: "order-confirmation-store",
@@ -312,20 +308,28 @@ const orderConfirmation = ((): SampleTemplate => {
         variables: [FIRST_NAME],
         blocks: [
           ...bands.headerWordmark(p, brand, { label: "Order {{ event.order_number }}" }),
-          ...bands.heroStatus(p, {
-            icon: "shopping-bag",
-            overline: "Order confirmed",
+          ...bands.heroHeadline(p, {
             title: `Thanks for your order, ${FIRST}`,
-            line: "We're getting it ready now. You'll get another email with tracking the moment it ships.",
+            lead: "We're getting it ready now. You'll get another email with tracking the moment it ships.",
           }),
-          divider(p.border),
+          ...bands.statusCard(p, {
+            name: "Order {{ event.order_number }}",
+            state: "Confirmed",
+            more: '{{ event.item_count }} {{ event.item_count | pluralize: "item", "items" }}',
+          }),
+          when([
+            "event.order_status_url != blank",
+            bands.buttonBand(p, {
+              cta: { label: "View your order", href: "{{ event.order_status_url }}" },
+            }),
+          ]),
           // Nothing to list: the block goes, the rest of the email stays.
           when([
             "event.line_items != empty",
             [
-              spacer(18),
+              spacer(20),
               band([h2("What you ordered", p.ink, { marginBottom: 0 })], { paddingY: 0 }),
-              spacer(6),
+              spacer(14),
               ...productLines(
                 p,
                 20,
@@ -333,12 +337,9 @@ const orderConfirmation = ((): SampleTemplate => {
               ),
             ],
           ]),
-          spacer(12),
           ...summaryWith(
             p,
             {
-              heading: "Order summary",
-              meta: '{{ event.item_count }} {{ event.item_count | pluralize: "item", "items" }}',
               lines: [
                 { label: "Subtotal", value: money("event.subtotal") },
                 { label: "Discount", value: "discount" },
@@ -358,25 +359,16 @@ const orderConfirmation = ((): SampleTemplate => {
           ),
           when([
             "event.shipping_city != blank",
-            bands.eventDetails(p, {
-              title: "Delivery",
+            bands.iconRows(p, {
               rows: [
                 {
                   icon: "map-pin",
-                  label: "Ships to",
+                  title: "Ships to",
                   // An order can name a city without a country: printed
                   // only when it has one (verifier on #1990).
-                  value:
-                    "{{ event.shipping_city }}{% if event.shipping_country != blank %}, {{ event.shipping_country }}{% endif %}",
+                  line: "{{ event.shipping_city }}{% if event.shipping_country != blank %}, {{ event.shipping_country }}{% endif %}",
                 },
               ],
-            }),
-          ]),
-          when([
-            "event.order_status_url != blank",
-            bands.buttonBand(p, {
-              cta: { label: "View your order", href: "{{ event.order_status_url }}" },
-              note: "Need to change the address? You can until it ships.",
             }),
           ]),
           ...bands.signoff(p, {
@@ -391,111 +383,28 @@ const orderConfirmation = ((): SampleTemplate => {
 })();
 
 // ---------------------------------------------------------------------------
-// Shipping confirmation (transactional) — commerce.order.fulfilled
-// The original-set design (samples.ts), with its rows bound to the order.
+// Shipping confirmation (transactional): commerce.order.fulfilled
 // ---------------------------------------------------------------------------
 
 const shippingConfirmation = ((): SampleTemplate => {
-  const base = SAMPLE_TEMPLATES.find((t) => t.key === "shipping-confirmation");
-  if (!base) throw new Error('samples-store: no "shipping-confirmation" sample to bind');
-  const doc = structuredClone(base.design) as EmailDocument;
-  const blocks = doc.blocks as unknown as B[];
-  const at = (id: string) => {
-    const i = blocks.findIndex((b) => b.id === id);
-    if (i < 0) throw new Error(`samples-store: shipping-confirmation has no block ${id}`);
-    return i;
-  };
-  const body = blocks[at("ship-4")]!;
-  body.text = `Good news, ${FIRST}: order {{ event.order_number }} is on its way. Here are the details.`;
-  // The detail card: order, what's in it, the total (the last line is the bold one).
-  const rows: Array<[string, string]> = [
-    ["Order", "{{ event.order_number }}"],
-    ["Items", '{{ event.item_count }} {{ event.item_count | pluralize: "item", "items" }}'],
-    ["Total", money("event.total")],
+  const p = palette("ink");
+  /** A named list of plain lines, one per entry of `each`. */
+  const lines = (title: string, each: string, line: string, max: number, after: B[] = []): B[] => [
+    spacer(16),
+    band([h2(title, p.ink, { marginBottom: 0 })], { paddingY: 0 }),
+    spacer(14),
+    loop(
+      each,
+      [
+        rule(p),
+        band([text(line, { fontSize: 15, lineHeight: "1.5", color: p.body, marginBottom: 0 })], {
+          paddingY: 12,
+        }),
+      ],
+      max,
+    ),
+    ...after,
   ];
-  rows.forEach((texts, i) =>
-    (blocks[at(`ship-kv1-${i}`)]!.columns as B[]).forEach((col, side) => {
-      (col.children as B[])[0]!.text = texts[side]!;
-    }),
-  );
-  // What's in the parcel, under the card; nothing when the order lists nothing.
-  const muted = (t: string): B => ({
-    type: "text",
-    id: lid(),
-    align: "center",
-    fontSize: 14,
-    color: BRAND.muted,
-    text: t,
-    marginBottom: 6,
-  });
-  const contents = when([
-    "event.line_items != empty",
-    [
-      { type: "spacer", id: lid(), height: 16 },
-      {
-        type: "text",
-        id: lid(),
-        align: "center",
-        fontSize: 13,
-        color: BRAND.muted,
-        letterSpacing: 1,
-        fontWeight: "600",
-        text: "IN THIS PARCEL",
-        marginBottom: 8,
-      },
-      loop(
-        "event.line_items",
-        [
-          muted(
-            '{{ item.quantity }} × {{ item.title }} ({{ item.variant_title | default: "One size" }})',
-          ),
-        ],
-        20,
-      ),
-      when([
-        "event.line_items.size > 20",
-        [muted("…and {{ event.line_items.size | minus: 20 }} more")],
-      ]),
-    ],
-  ]);
-  // The parcel's tracking, from the store's fulfillments (F4): the carrier and
-  // number of each; nothing when the store added none.
-  const tracking = when([
-    "event.tracking.size > 0",
-    [
-      { type: "spacer", id: lid(), height: 16 },
-      {
-        type: "text",
-        id: lid(),
-        align: "center",
-        fontSize: 13,
-        color: BRAND.muted,
-        letterSpacing: 1,
-        fontWeight: "600",
-        text: "TRACKING",
-        marginBottom: 8,
-      },
-      loop(
-        "event.tracking",
-        [
-          muted(
-            '{{ item.company | default: "Carrier" }}: {{ item.number | default: "see the link" }}',
-          ),
-        ],
-        10,
-      ),
-    ],
-  ]);
-  blocks.splice(at(`ship-kv1-${rows.length - 1}`) + 1, 0, contents, tracking);
-  // The button follows the parcel: the carrier's tracking page when the store
-  // added one, else the store's order status page, which shows the shipment.
-  const buttonAt = at("ship-7");
-  const button = blocks[buttonAt]!;
-  button.href = "{{ event.tracking.first.url | default: event.order_status_url }}";
-  blocks[buttonAt] = when([
-    "event.tracking.first.url != blank or event.order_status_url != blank",
-    [button],
-  ]);
   return {
     key: "shipping-confirmation-store",
     name: "Shipping confirmation",
@@ -503,12 +412,63 @@ const shippingConfirmation = ((): SampleTemplate => {
     subject: "Your order {{ event.order_number }} has shipped",
     sampleValues: {},
     design: storeDocument(
-      EmailDocumentSchema.parse({
-        ...doc,
+      sampleDocument({
+        key: "ship-store",
+        category: "transactional",
         previewText: "Order {{ event.order_number }} is on the way. Track it any time.",
-        // first_name is the contact's; the rest comes from the event.
-        variables: doc.variables.filter((v) => v.name === "first_name"),
-        blocks: renumber("ship-store", blocks),
+        palette: p,
+        variables: [FIRST_NAME],
+        blocks: [
+          ...bands.headerWordmark(p, { name: STORE_SAMPLE_BRAND }),
+          ...bands.heroHeadline(p, {
+            title: "Your order has shipped",
+            lead: `Good news, ${FIRST}. It has left our warehouse.`,
+          }),
+          ...bands.statusCard(p, {
+            name: "Order {{ event.order_number }}",
+            state: "Shipped",
+            more: `{{ event.item_count }} {{ event.item_count | pluralize: "item", "items" }}, ${money("event.total")}`,
+          }),
+          // The button follows the parcel: the carrier's tracking page when the
+          // store added one, else the store's order status page, which shows
+          // the shipment.
+          when([
+            "event.tracking.first.url != blank or event.order_status_url != blank",
+            bands.buttonBand(p, {
+              cta: {
+                label: "Track your parcel",
+                href: "{{ event.tracking.first.url | default: event.order_status_url }}",
+              },
+            }),
+          ]),
+          // What's in the parcel; nothing when the order lists nothing.
+          when([
+            "event.line_items != empty",
+            lines(
+              "In this parcel",
+              "event.line_items",
+              '{{ item.quantity }} × {{ item.title }} ({{ item.variant_title | default: "One size" }})',
+              20,
+              [andMore(p, 20)],
+            ),
+          ]),
+          // The parcel's tracking, from the store's fulfillments (F4): the
+          // carrier and number of each; nothing when the store added none.
+          when([
+            "event.tracking.size > 0",
+            lines(
+              "Tracking",
+              "event.tracking",
+              '{{ item.company | default: "Carrier" }}: {{ item.number | default: "see the link" }}',
+              10,
+            ),
+          ]),
+          spacer(16),
+          ...bands.signoff(p, {
+            help: "Something wrong with the order? Reply to this email.",
+            signature: `The ${STORE_SAMPLE_BRAND} team`,
+          }),
+        ],
       }),
       { first_name: "Zoe", event: STORE_SAMPLE_FULFILLED_ORDER },
     ),
@@ -516,53 +476,19 @@ const shippingConfirmation = ((): SampleTemplate => {
 })();
 
 // ---------------------------------------------------------------------------
-// Review request (marketing, rose) — commerce.order.fulfilled, a week later
+// Review request (marketing): commerce.order.fulfilled, a week later
 // ---------------------------------------------------------------------------
 
 const reviewRequest = ((): SampleTemplate => {
-  const p = palette("rose");
-  const product = (withImage: boolean): B =>
-    band(
-      [
-        section(
-          [
-            withImage
-              ? image("{{ item.image_url }}", "{{ item.title }}", {
-                  width: 96,
-                  height: 96,
-                  borderRadius: 12,
-                  objectFit: "cover",
-                  align: "center",
-                  marginBottom: 12,
-                })
-              : { ...icon("shirt", "soft", { align: "center", marginBottom: 12 }) },
-            text("{{ item.title }}", {
-              align: "center",
-              fontSize: 17,
-              fontWeight: "600",
-              color: p.ink,
-              marginBottom: 4,
-            }),
-            text(
-              '{{ item.variant_title | default: "One size" }} · Order {{ event.order_number }}',
-              {
-                align: "center",
-                fontSize: 13,
-                color: p.muted,
-                marginBottom: 0,
-              },
-            ),
-          ],
-          {
-            backgroundColor: p.tint,
-            paddingX: 24,
-            paddingY: 22,
-            border: { width: 1, style: "solid", color: p.border, radius: 14 },
-          },
-        ),
-      ],
-      { paddingY: 6 },
-    );
+  const p = palette("ink");
+  const product = (withImage: boolean): B[] => [
+    ...bands.statusCard(p, {
+      name: "{{ item.title }}",
+      more: '{{ item.variant_title | default: "One size" }}',
+      ...(withImage ? { image: { src: "{{ item.image_url }}", alt: "{{ item.title }}" } } : {}),
+    }),
+    spacer(8),
+  ];
   return {
     key: "review-request-store",
     name: "Review request",
@@ -583,23 +509,22 @@ const reviewRequest = ((): SampleTemplate => {
             { label: "Order {{ event.order_number }}" },
           ),
           ...bands.heroHeadline(p, {
-            overline: "A week in",
             title:
               "{% if event.line_items.size == 1 %}How's the {{ event.line_items.first.title }}?{% else %}How was your order?{% endif %}",
-            lead: `Hi ${FIRST}, you've had it a week now. A quick rating helps the next person decide, and tells us what to make more of.`,
+            lead: `Hi ${FIRST}, you've had it a week now. Your rating helps the next person choose.`,
           }),
           when([
             "event.line_items != empty",
             [
               loop(
                 "event.line_items",
-                [when(["item.image_url != blank", [product(true)]], [null, [product(false)]])],
+                [when(["item.image_url != blank", product(true)], [null, product(false)])],
                 3,
               ),
-              andMore(p, 3, "center"),
+              andMore(p, 3),
             ],
           ]),
-          spacer(24),
+          spacer(20),
           // The rating links go to the store's review page, which the
           // automation's send step supplies as `review_url` (a review app's
           // page, or the store's own). Without one the email asks for a reply
@@ -608,26 +533,13 @@ const reviewRequest = ((): SampleTemplate => {
             [
               "review_url != blank",
               [
-                band(
-                  [
-                    text("Tap a star to rate it", {
-                      align: "center",
-                      fontSize: 14,
-                      fontWeight: "600",
-                      color: p.ink,
-                      marginBottom: 0,
-                    }),
-                  ],
-                  { paddingY: 0 },
-                ),
-                spacer(12),
+                band([h2("Tap a star to rate it", p.ink, { marginBottom: 0 })], { paddingY: 0 }),
+                spacer(14),
                 // The rating is the last path segment of the review page's
                 // link ({{ review_url }}/1 … /5), as in the static design.
                 starRow("{{ review_url }}"),
-                spacer(24),
                 ...bands.buttonBand(p, {
                   cta: { label: "Write a short review", href: "{{ review_url }}" },
-                  align: "center",
                   note: "Two sentences is plenty. Photos are welcome.",
                 }),
               ],
@@ -638,7 +550,6 @@ const reviewRequest = ((): SampleTemplate => {
                 band(
                   [
                     text("Hit reply and tell us in a sentence or two. A person reads every one.", {
-                      align: "center",
                       fontSize: 15,
                       color: p.ink,
                       marginBottom: 0,
@@ -667,11 +578,11 @@ const reviewRequest = ((): SampleTemplate => {
 })();
 
 // ---------------------------------------------------------------------------
-// Abandoned cart (marketing, forest) — commerce.checkout.abandoned
+// Abandoned cart (marketing): commerce.checkout.abandoned
 // ---------------------------------------------------------------------------
 
 const abandonedCart = ((): SampleTemplate => {
-  const p = palette("forest");
+  const p = palette("ink");
   return {
     key: "abandoned-cart-store",
     name: "Abandoned cart",
@@ -687,9 +598,8 @@ const abandonedCart = ((): SampleTemplate => {
         palette: p,
         variables: [FIRST_NAME, ...FOOTER_VARS],
         blocks: [
-          ...bands.headerCentered(p, { name: STORE_SAMPLE_BRAND }),
+          ...bands.headerWordmark(p, { name: STORE_SAMPLE_BRAND }),
           ...bands.heroHeadline(p, {
-            overline: "Still in your cart",
             title: "You left something behind",
             lead: `Hi ${FIRST}, your cart is waiting. We've held it for you, but popular sizes do sell out.`,
             // F23: a checkout from a draft-order invoice may have no cart link.
@@ -702,12 +612,12 @@ const abandonedCart = ((): SampleTemplate => {
             "event.line_items != empty",
             productLines(p, 10, "{{ item.price | times: item.quantity | money: event.currency }}"),
           ]),
-          spacer(12),
           ...bands.summary(p, {
-            heading: "Your cart",
-            meta: '{{ event.item_count }} {{ event.item_count | pluralize: "item", "items" }}',
             lines: [],
-            total: { label: "Total", value: money("event.total") },
+            total: {
+              label: '{{ event.item_count }} {{ event.item_count | pluralize: "item", "items" }}',
+              value: money("event.total"),
+            },
           }),
           ...bands.buttonBand(p, {
             cta: {
@@ -734,24 +644,6 @@ const abandonedCart = ((): SampleTemplate => {
 /** A sample's document as language v2 with its canonical sample data. */
 function storeDocument(doc: EmailDocument, sampleData: Record<string, unknown>): EmailDocument {
   return EmailDocumentSchema.parse({ ...doc, language: "v2", sampleData });
-}
-
-/** Stable ids, `${prefix}-${n}`, through children, columns and branches. */
-function renumber(prefix: string, list: B[]): EmailDocument["blocks"] {
-  let n = 0;
-  const walk = (xs: B[]): B[] =>
-    xs.map((b) => {
-      const out: B = { ...b, id: `${prefix}-${++n}` };
-      if (Array.isArray(b.children)) out.children = walk(b.children as B[]);
-      if (Array.isArray(b.columns)) out.columns = walk(b.columns as B[]);
-      if (Array.isArray(b.branches))
-        out.branches = (b.branches as { children: B[] }[]).map((br) => ({
-          ...br,
-          children: walk(br.children),
-        }));
-      return out;
-    });
-  return walk(list) as unknown as EmailDocument["blocks"];
 }
 
 // ---------------------------------------------------------------------------

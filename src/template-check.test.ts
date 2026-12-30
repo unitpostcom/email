@@ -206,7 +206,14 @@ test("the second try ends at its CPU time, the same in the check and the send", 
   let step = 0;
   t.mock.method(performance, "now", () => (wall += 10_000));
   const used = () => ({ user: (cpu += step * 1000), system: 0 });
-  t.mock.method(process as unknown as { threadCpuUsage: typeof used }, "threadCpuUsage", used);
+  // Set by hand: Node before 23.9 has no such method, so there is none to mock.
+  const proc = process as unknown as { threadCpuUsage?: typeof used };
+  const own = proc.threadCpuUsage;
+  proc.threadCpuUsage = used;
+  t.after(() => {
+    if (own) proc.threadCpuUsage = own;
+    else delete proc.threadCpuUsage;
+  });
   // Under the limit it goes out.
   step = 0.1;
   assert.equal(send({ doc }).outcome, "rendered");

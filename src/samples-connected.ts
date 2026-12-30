@@ -15,13 +15,10 @@
 import {
   bands,
   copy,
-  divider,
   FIRST_NAME,
   FOOTER_VARS,
   palette,
   sampleDocument,
-  spacer,
-  type ACCENTS,
   type BandBlock,
   type SampleTemplate,
 } from "./sample-kit";
@@ -69,11 +66,8 @@ type Notice = {
   name: string;
   event: string;
   category: "transactional" | "marketing";
-  accent: keyof typeof ACCENTS;
   subject: string;
   preview: string;
-  icon: EmailIconName;
-  overline: string;
   title: string;
   line: string;
   rows?: NoticeRow[];
@@ -84,10 +78,10 @@ type Notice = {
 };
 
 function design(
-  c: Pick<Notice, "key" | "category" | "preview" | "accent" | "data">,
+  c: Pick<Notice, "key" | "category" | "preview" | "data">,
   blocks: (p: ReturnType<typeof palette>) => B[],
 ): EmailDocument {
-  const p = palette(c.accent);
+  const p = palette("ink");
   const marketing = c.category === "marketing";
   return EmailDocumentSchema.parse({
     ...sampleDocument({
@@ -114,20 +108,17 @@ export function notice(c: Notice): ConnectedSampleTemplate {
     event: c.event,
     design: design(c, (p) => {
       const rows = (c.rows ?? []).flatMap((r) => {
-        // Only the row of eventDetails, without its heading, under a rule of its own.
-        const row = bands.eventDetails(p, { rows: [r] }).filter((b) => b.type === "row");
+        // Only the row of eventDetails and its hairline, without the heading.
+        const row = bands
+          .eventDetails(p, { rows: [r] })
+          .filter((b) => b.type !== "spacer")
+          .slice(1);
         return [when(r.if, row)];
       });
       return [
         ...bands.headerWordmark(p, { name: CONNECTED_SAMPLE_BRAND }),
-        ...bands.heroStatus(p, {
-          icon: c.icon,
-          overline: c.overline,
-          title: c.title,
-          line: c.line,
-          tone: "neutral",
-        }),
-        ...(rows.length ? [divider(p.border), spacer(14), ...rows] : []),
+        ...bands.heroHeadline(p, { title: c.title, lead: c.line }),
+        ...rows,
         ...(c.button
           ? [
               when(
@@ -135,7 +126,6 @@ export function notice(c: Notice): ConnectedSampleTemplate {
                 bands.buttonBand(p, {
                   cta: { label: c.button.label, href: `{{ ${c.button.path} }}` },
                   note: c.button.note,
-                  align: rows.length ? "left" : "center",
                 }),
               ),
             ]
@@ -167,7 +157,7 @@ export function letter(c: Letter): ConnectedSampleTemplate {
     sampleValues: {},
     event: c.event,
     design: simplifyEmailDocument(
-      design({ ...c, accent: "ink" }, (p) =>
+      design(c, (p) =>
         [
           `Hi ${FIRST},`,
           ...c.paragraphs,

@@ -164,9 +164,9 @@ test("shipping confirmation: the parcel's contents and the order status link", (
   const t = getStoreSampleTemplate("shipping-confirmation-store")!;
   const out = sent(t.key, t.design.sampleData as Data);
   assert.equal(out.subject, "Your order #1042 has shipped");
-  has(out.text, "IN THIS PARCEL", "2 × Linen crew tee (Sand / M)", "$488.16");
+  has(out.text, "In this parcel", "2 × Linen crew tee (Sand / M)", "$488.16");
   // F4: the carrier and number, and the button opens the carrier's page.
-  has(out.text, "TRACKING", "Royal Mail: RM123456785GB");
+  has(out.text, "Tracking", "Royal Mail: RM123456785GB");
   has(out.html, "royalmail.com/track-your-item");
   lacks(out.html, "alderandfinch.example/orders/");
   // No tracking: no section, and the button falls back to the status page.
@@ -174,7 +174,7 @@ test("shipping confirmation: the parcel's contents and the order status link", (
     ...(t.design.sampleData as Data),
     event: { ...STORE_SAMPLE_ORDER, tracking: null },
   };
-  lacks(sent(t.key, untracked).text, "TRACKING");
+  lacks(sent(t.key, untracked).text, "Tracking");
   has(sent(t.key, untracked).html, "alderandfinch.example/orders/");
   const noLink = {
     ...(t.design.sampleData as Data),
@@ -233,7 +233,7 @@ test("0 items: the product block is hidden and the rest still sends", () => {
   for (const t of STORE_SAMPLE_TEMPLATES) {
     const out = sent(t.key, withItems(t.key, 0));
     finished(out);
-    lacks(out.text, "Product 1", "What you ordered", "IN THIS PARCEL", "…and");
+    lacks(out.text, "Product 1", "What you ordered", "In this parcel", "…and");
     lacks(out.html, "cdn.example");
   }
   has(sent("order-confirmation-store", withItems("order-confirmation-store", 0)).text, "$488.16");

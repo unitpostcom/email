@@ -1,8 +1,8 @@
-// Marketing samples, second set — the EMAIL_DESIGN.md house style with one
-// accent per template, photo-led layouts where the use case wants them, and a
-// few deliberate departures (a dark launch, a serif lookbook, a plain letter)
-// so the gallery shows range, not one email in ten colours. Every one carries
-// the managed compliance footer at render time (category "marketing").
+// Marketing samples, second set — the EMAIL_DESIGN.md house style: black on
+// white, photo-led where the use case wants it, a dark launch and a plain
+// letter for range. A workspace's Brand Kit puts its own colour on the button
+// and the dark card. Every one carries the managed compliance footer at render
+// time (category "marketing").
 
 import {
   bands,
@@ -14,21 +14,17 @@ import {
   FOOTER_VARS,
   h1,
   h2,
-  h3,
   image,
   inputs,
   link,
   list,
   overline,
   palette,
-  peopleColumns,
-  photoBleed,
+  peopleRows,
   planColumns,
   sampleDocument,
-  section,
   spacer,
   stockAvatar,
-  stockCard,
   stockCrop,
   stockLandscape,
   stockPanel,
@@ -47,11 +43,11 @@ const COMPANY = {
 };
 
 // ---------------------------------------------------------------------------
-// Monthly product update — the flagship newsletter: date pill, hero image,
+// Monthly product update — the flagship newsletter: a dark panel with a render,
 // sections with coloured overlines, images, lists, a "coming soon" card
 // ---------------------------------------------------------------------------
 const monthlyProductUpdate = (() => {
-  const p = palette("indigo");
+  const p = palette("ink");
   return {
     key: "monthly-product-update",
     name: "Monthly product update",
@@ -71,13 +67,13 @@ const monthlyProductUpdate = (() => {
       variables: [FIRST_NAME, ...inputs("month", "changelog_url"), ...FOOTER_VARS],
       blocks: [
         ...bands.headerWordmark(p, { name: "Northwind" }),
-        ...bands.heroSplitPanel(p, {
+        ...bands.heroPanel(p, {
           label: "{{month}} 2026",
           title: "What we shipped in {{month}}",
           lead: "Automations are out of beta, the inbox is twice as fast, and texts reach 40 more countries.",
           cta: { label: "See the changelog", href: "{{changelog_url}}" },
           image: {
-            src: stockCrop("violetGlass", 392, 392),
+            src: stockPanel("violetGlass"),
             alt: "Violet glass blocks lit from inside",
           },
         }),
@@ -93,12 +89,11 @@ const monthlyProductUpdate = (() => {
           { paddingY: 32 },
         ),
         band([
-          overline("New", p.accentText),
           h2("Automations are out of beta", p.ink, { marginBottom: 16 }),
           image(stockWide("presentation"), "A team reviewing a journey on a big screen", {
             width: 536,
-            borderRadius: 12,
-            marginBottom: 18,
+            borderRadius: 16,
+            marginBottom: 16,
           }),
           copy(
             "Draw a journey or describe it in a sentence. Triggers, waits, branches and sends, built on the templates you already have.",
@@ -116,29 +111,25 @@ const monthlyProductUpdate = (() => {
           ),
           button("Build an automation", `${EX}/automations`, p.accent, p.onAccent),
         ]),
-        ...bands.mediaRow(p, {
-          tone: "tint",
-          flip: true,
-          image: { src: stockCard("laptopCode"), alt: "A laptop showing the new inbox" },
-          overline: "Inbox",
+        ...bands.feature(p, {
+          image: { src: stockWide("laptopCode"), alt: "A laptop showing the new inbox" },
           title: "Twice as fast, with search that keeps up",
           body: "Threads open instantly, search covers every message you've ever received, and filters stick between visits.",
           link: { label: "See what's new →", href: `${EX}/inbox` },
         }),
-        ...bands.cards(p, {
-          items: [
+        ...bands.iconRows(p, {
+          title: "Also this month",
+          rows: [
             {
               icon: "globe",
-              overline: "SMS",
-              title: "40 more countries, one balance",
+              title: "SMS in 40 more countries",
               line: "Texts now reach 177 countries from the same balance as your email.",
               link: { label: "See the country list →", href: `${EX}/sms/countries` },
             },
             {
               icon: "message-circle",
-              overline: "Coming soon",
-              title: "Chat on your website",
-              line: "A chat window that lands in the same inbox as your email and texts. Early access opens next month.",
+              title: "Coming soon: chat on your website",
+              line: "A chat window that lands in the same inbox as your email and texts.",
               link: { label: "Join the waitlist →", href: `${EX}/chat` },
             },
           ],
@@ -163,7 +154,7 @@ const monthlyProductUpdate = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Dark product launch — near-black card, gradient hero, white icons
+// Dark product launch — near-black card, a panel with a render, white icons
 // ---------------------------------------------------------------------------
 const productLaunchDark = (() => {
   const p = DARK_PALETTE;
@@ -195,7 +186,6 @@ const productLaunchDark = (() => {
           cta: { label: "See what's new", href: "{{cta_url}}" },
           image: { src: stockPanel("glowCubes"), alt: "Dark cubes lit by small yellow lights" },
         }),
-        spacer(8),
         ...bands.iconRows(p, {
           title: "What's new",
           rows: [
@@ -219,8 +209,8 @@ const productLaunchDark = (() => {
         ...bands.stats(p, {
           items: [
             { value: "10×", label: "faster" },
-            { value: "0", label: "migration steps" },
-            { value: "every", label: "plan, same price" },
+            { value: "0", label: "migrations" },
+            { value: "$0", label: "extra to pay" },
           ],
         }),
         ...bands.ctaContrast(p, {
@@ -241,7 +231,7 @@ const productLaunchDark = (() => {
 // Flash sale — red, a big offer card, four product tiles, a deadline
 // ---------------------------------------------------------------------------
 const flashSale = (() => {
-  const p = palette("red");
+  const p = palette("ink");
   return {
     key: "flash-sale",
     name: "Flash sale",
@@ -270,7 +260,6 @@ const flashSale = (() => {
         ...bands.headerStrip(p, { items: ["48 hours only", "Ends Sunday 11:59 pm PT"] }),
         ...bands.headerWordmark(p, { name: "Alder & Finch" }),
         ...bands.offer(p, {
-          overline: "Flash sale",
           title: "{{discount}} off everything",
           line: "Hi {{first_name}}, the whole store, no exclusions. Use the code at checkout before it's gone.",
           code: "{{promo_code}}",
@@ -312,23 +301,21 @@ const flashSale = (() => {
             },
           ],
         }),
-        spacer(16),
-        ...bands.ctaContrast(p, {
-          title: "Ends {{ends_at}}",
-          line: "Free shipping on orders over $75, as always.",
+        ...bands.buttonBand(p, {
           cta: { label: "Shop now with {{promo_code}}", href: "{{shop_url}}" },
+          note: "Ends {{ends_at}}. Free shipping on orders over $75, as always.",
         }),
+        spacer(12),
       ],
     }),
   };
 })();
 
 // ---------------------------------------------------------------------------
-// New collection — editorial: serif headings, bleed photo, a two-up grid
+// New collection — a wide photo, the headline, a two-up grid
 // ---------------------------------------------------------------------------
 const newCollection = (() => {
   const p = palette("ink");
-  const serif = "Georgia, 'Times New Roman', serif";
   return {
     key: "new-collection",
     name: "New collection",
@@ -346,46 +333,17 @@ const newCollection = (() => {
       previewText: "Wool, linen and leather in eleven new pieces. Made to last, made to be worn.",
       palette: p,
       variables: [FIRST_NAME, ...inputs("shop_url"), ...FOOTER_VARS],
-      theme: { bodyRadius: 0 },
       blocks: [
-        band(
-          [
-            text("ALDER & FINCH", {
-              align: "center",
-              fontSize: 13,
-              fontWeight: "600",
-              letterSpacing: 3,
-              color: p.ink,
-              marginBottom: 0,
-            }),
-          ],
-          { paddingY: 22 },
-        ),
-        ...photoBleed(stockWide("storeInterior"), "The winter collection"),
-        band(
-          [
-            overline("Winter 2026", p.muted, { align: "center" }),
-            h1("Made for the cold months", p.ink, {
-              align: "center",
-              fontFamily: serif,
-              fontSize: 34,
-              fontWeight: "400",
-              letterSpacing: -0.3,
-              marginBottom: 14,
-            }),
-            copy(
-              "Eleven new pieces in wool, linen and leather. Cut to be worn every day, built to be worn for years. Hi {{first_name}}, the collection is yours first, before it goes on the site.",
-              p.body,
-              { align: "center", marginBottom: 24 },
-            ),
-            button("Shop the collection", "{{shop_url}}", p.accent, p.onAccent, {
-              align: "center",
-              borderRadius: 0,
-              innerPaddingX: 28,
-            }),
-          ],
-          { paddingY: 36 },
-        ),
+        ...bands.headerWordmark(p, { name: "Alder & Finch" }, { label: "Winter 2026" }),
+        ...bands.heroBanner(p, {
+          image: {
+            src: stockCrop("storeInterior", 1072, 600),
+            alt: "The winter collection, on the shop floor",
+          },
+          title: "Made for the cold months",
+          lead: "Hi {{first_name}}. Eleven new pieces in wool, linen and leather, and yours to see before they go on the site.",
+          cta: { label: "Shop the collection", href: "{{shop_url}}" },
+        }),
         tilePair(p, [
           {
             image: stockSquare("jacket"),
@@ -418,25 +376,13 @@ const newCollection = (() => {
             href: "{{shop_url}}",
           },
         ]),
-        spacer(24),
-        ...photoBleed(stockWide("cityStreet"), "Worn in the city"),
-        band(
-          [
-            h2("Slow fashion, on purpose", p.ink, {
-              align: "center",
-              fontFamily: serif,
-              fontWeight: "400",
-              marginBottom: 12,
-            }),
-            copy(
-              "Every piece is made in small runs by two workshops we've worked with for a decade. Repairs are free for life.",
-              p.body,
-              { align: "center", marginBottom: 20 },
-            ),
-            link("Read about how it's made →", `${EX}/made`, p.ink, { align: "center" }),
-          ],
-          { paddingY: 36 },
-        ),
+        spacer(8),
+        ...bands.feature(p, {
+          title: "Slow fashion, on purpose",
+          image: { src: stockWide("cityStreet"), alt: "The river through the city, at dusk" },
+          body: "Every piece is made in small runs by two workshops we've worked with for a decade. Repairs are free for life.",
+          link: { label: "Read about how it's made →", href: `${EX}/made` },
+        }),
       ],
     }),
   };
@@ -446,7 +392,7 @@ const newCollection = (() => {
 // Back in stock — forest green, one product, scarcity, one button
 // ---------------------------------------------------------------------------
 const backInStock = (() => {
-  const p = palette("forest");
+  const p = palette("ink");
   return {
     key: "back-in-stock",
     name: "Back in stock",
@@ -454,7 +400,7 @@ const backInStock = (() => {
     subject: "It's back: {{product_name}}",
     sampleValues: {
       first_name: "Zoe",
-      product_name: "Field watch, steel",
+      product_name: "Field watch",
       price: "$240",
       stock_left: "14",
       product_url: `${EX}/products/field-watch`,
@@ -473,53 +419,22 @@ const backInStock = (() => {
       ],
       blocks: [
         ...bands.headerWordmark(p, { name: "Alder & Finch" }),
-        ...bands.heroSplit(p, {
-          tone: "tint",
-          overline: "Back in stock",
-          title: "{{product_name}} is back",
-          lead: "Hi {{first_name}}, you asked us to let you know. It's in stock again as of this morning, in the size you wanted.",
+        ...bands.heroBanner(p, {
           image: {
-            src: stockCrop("watch", 432, 432),
+            src: stockCrop("watch", 1072, 600),
             alt: "{{product_name}}",
             href: "{{product_url}}",
           },
+          title: "{{product_name}} is back",
+          lead: "Hi {{first_name}}, you asked us to let you know. It's in stock again as of this morning.",
         }),
-        spacer(24),
-        band(
-          [
-            section(
-              [
-                text("{{product_name}}", {
-                  fontSize: 18,
-                  fontWeight: "600",
-                  color: p.ink,
-                  marginBottom: 4,
-                }),
-                text("{{price}} · Free shipping and returns", {
-                  fontSize: 14,
-                  color: p.muted,
-                  marginBottom: 14,
-                }),
-                text("Only {{stock_left}} left", {
-                  fontSize: 13,
-                  fontWeight: "600",
-                  color: p.accentText,
-                  marginBottom: 18,
-                  customCss: `display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: ${p.accentTint}`,
-                }),
-                button("Buy it now", "{{product_url}}", p.accent, p.onAccent),
-              ],
-              {
-                backgroundColor: p.tint,
-                paddingX: 24,
-                paddingY: 22,
-                border: { width: 1, style: "solid", color: p.border, radius: 14 },
-              },
-            ),
-          ],
-          { paddingY: 0 },
-        ),
-        spacer(28),
+        ...bands.statusCard(p, {
+          name: "{{product_name}}, {{price}}",
+          state: "Only {{stock_left}} left",
+          tone: "warning",
+          more: "free shipping and returns",
+        }),
+        ...bands.buttonBand(p, { cta: { label: "Buy it now", href: "{{product_url}}" } }),
         ...bands.signoff(p, {
           help: "Restock alerts are one-off: you'll only hear from us about this item once. Want it held for an hour? Reply and we'll do it.",
           signature: "The Alder & Finch team",
@@ -533,7 +448,7 @@ const backInStock = (() => {
 // Onboarding tips — blue, day-3 nurture: three numbered things to try
 // ---------------------------------------------------------------------------
 const onboardingTips = (() => {
-  const p = palette("blue");
+  const p = palette("ink");
   return {
     key: "onboarding-tips",
     name: "Onboarding tips",
@@ -553,10 +468,8 @@ const onboardingTips = (() => {
       variables: [FIRST_NAME, ...inputs("product_name", "app_url"), ...FOOTER_VARS],
       blocks: [
         ...bands.headerWordmark(p, { name: "Northwind" }, { label: "Day 3" }),
-        ...bands.heroSpot(p, {
-          icon: "lightbulb",
+        ...bands.heroHeadline(p, {
           title: "Three things to try this week",
-          subtitle: "Day 3 with {{product_name}}",
           lead: "Hi {{first_name}}. These are the features people tell us they wish they'd found on day one.",
         }),
         ...bands.steps(p, {
@@ -576,8 +489,7 @@ const onboardingTips = (() => {
           ],
         }),
         ...bands.callout(p, {
-          overline: "Most people's favourite",
-          title: "Keyboard shortcuts",
+          title: "Most people's favourite: keyboard shortcuts",
           body: "Press ? anywhere to see them. The ones that stick: C for a new campaign, / to search, and G then I for the inbox.",
         }),
         ...bands.buttonBand(p, {
@@ -597,7 +509,7 @@ const onboardingTips = (() => {
 // Content digest — ink, an editor's pick with a photo, three article rows, a reading list
 // ---------------------------------------------------------------------------
 const contentDigest = (() => {
-  const p = palette("teal");
+  const p = palette("ink");
   return {
     key: "content-digest",
     name: "Content digest",
@@ -626,12 +538,12 @@ const contentDigest = (() => {
         }),
         band(
           [
-            overline("Editor's pick · Deliverability · 5 min", p.accentText),
+            overline("Editor's pick · Deliverability · 5 min", p.muted),
             h2("Why your open rate dropped in October (it didn't)", p.ink, { marginBottom: 16 }),
             image(stockWide("laptopDark"), "A laptop, half open, glowing in a dark room", {
               width: 536,
-              borderRadius: 12,
-              marginBottom: 18,
+              borderRadius: 16,
+              marginBottom: 16,
               href: "{{blog_url}}/open-rates",
             }),
             copy(
@@ -708,10 +620,10 @@ const contentDigest = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Conference invite — indigo gradient hero, details, speakers, agenda, offer
+// Conference invite — stage photo, details, speakers, agenda, offer
 // ---------------------------------------------------------------------------
 const conferenceInvite = (() => {
-  const p = palette("indigo");
+  const p = palette("ink");
   return {
     key: "conference-invite",
     name: "Conference invite",
@@ -720,7 +632,7 @@ const conferenceInvite = (() => {
     sampleValues: {
       first_name: "Jack",
       event_name: "Signal 2026",
-      event_date: "4–5 March 2027",
+      event_date: "March 4 and 5, 2027",
       register_url: `${EX}/signal`,
       ...COMPANY,
       company_name: "Wavelength",
@@ -737,9 +649,9 @@ const conferenceInvite = (() => {
       ],
       blocks: [
         ...bands.headerWordmark(p, { name: "Wavelength" }, { label: "Save the date" }),
-        ...bands.heroPhoto(p, {
+        ...bands.heroBanner(p, {
           image: {
-            src: stockCrop("conference", 1200, 640),
+            src: stockCrop("conference", 1072, 600),
             alt: "Last year's main stage, from the back of the hall",
           },
           overline: "{{event_date}} · Lisbon",
@@ -750,7 +662,7 @@ const conferenceInvite = (() => {
         ...bands.eventDetails(p, {
           title: "The details",
           rows: [
-            { icon: "calendar", label: "When", value: "{{event_date}}, 09:00 – 18:00" },
+            { icon: "calendar", label: "When", value: "{{event_date}}, 9 AM to 6 PM" },
             { icon: "map-pin", label: "Where", value: "Centro Cultural de Belém, Lisbon" },
             {
               icon: "video",
@@ -759,8 +671,9 @@ const conferenceInvite = (() => {
             },
           ],
         }),
-        band([h2("Speakers", p.ink, { marginBottom: 4 })], { paddingY: 0 }),
-        peopleColumns(p, [
+        spacer(6),
+        band([h2("Speakers", p.ink, { marginBottom: 14 })], { paddingY: 0 }),
+        ...peopleRows(p, [
           {
             image: stockAvatar("portraitWoman"),
             name: "Nina Fischer",
@@ -773,7 +686,6 @@ const conferenceInvite = (() => {
             role: "Founder, Fieldnotes",
           },
         ]),
-        spacer(12),
         band([
           h2("What's on", p.ink, { marginBottom: 12 }),
           list(
@@ -803,10 +715,10 @@ const conferenceInvite = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Pricing update — teal, a plain explanation and three plan cards
+// Pricing update — a plain explanation and three plan cards
 // ---------------------------------------------------------------------------
 const pricingUpdate = (() => {
-  const p = palette("teal");
+  const p = palette("ink");
   return {
     key: "pricing-update",
     name: "Pricing update",
@@ -814,7 +726,7 @@ const pricingUpdate = (() => {
     subject: "Simpler pricing, lower for most of you",
     sampleValues: {
       first_name: "Nina",
-      effective_date: "1 January 2027",
+      effective_date: "January 1, 2027",
       pricing_url: `${EX}/pricing`,
       ...COMPANY,
     },
@@ -856,7 +768,6 @@ const pricingUpdate = (() => {
             href: "{{pricing_url}}",
           },
         ]),
-        spacer(20),
         ...bands.iconRows(p, {
           title: "What it means for you",
           rows: [
@@ -891,7 +802,7 @@ const pricingUpdate = (() => {
 // Holiday greeting — burgundy, a warm photo and a short thank-you
 // ---------------------------------------------------------------------------
 const holidayGreeting = (() => {
-  const p = palette("burgundy");
+  const p = palette("ink");
   return {
     key: "holiday-greeting",
     name: "Holiday greeting",
@@ -917,12 +828,10 @@ const holidayGreeting = (() => {
             src: stockCrop("giftKraft", 1072, 600),
             alt: "A kraft-paper gift tied with a pink ribbon",
           },
-          overline: "Season's greetings",
           title: "Thank you, {{first_name}}",
           lead: "This was our best year yet, and it's because of people like you. From the four of us in the workshop and everyone who packed your orders: thank you, and happy holidays.",
         }),
         ...bands.offer(p, {
-          overline: "A little something",
           title: "20% off",
           line: "On anything in the shop until the new year. Our way of saying thanks.",
           code: "{{promo_code}}",
@@ -934,7 +843,7 @@ const holidayGreeting = (() => {
             {
               icon: "store",
               label: "Shop",
-              value: "Closed 24 Dec to 2 Jan. Online orders ship from 3 Jan.",
+              value: "Closed Dec 24 to Jan 2. Online orders ship from Jan 3.",
             },
             {
               icon: "message-circle",
@@ -953,10 +862,10 @@ const holidayGreeting = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// App release — sky, phone screenshot, release notes, two store buttons
+// App release — wide photo, release notes, two store buttons
 // ---------------------------------------------------------------------------
 const appRelease = (() => {
-  const p = palette("sky");
+  const p = palette("ink");
   return {
     key: "app-release",
     name: "App release notes",
@@ -979,12 +888,11 @@ const appRelease = (() => {
       variables: [FIRST_NAME, ...inputs("version", "ios_url", "android_url"), ...FOOTER_VARS],
       blocks: [
         ...bands.headerWordmark(p, { name: "Orbit" }, { label: "Version {{version}}" }),
-        ...bands.heroSplit(p, {
-          overline: "New release",
+        ...bands.heroBanner(p, {
           title: "Orbit {{version}} works without a signal",
           lead: "Hi {{first_name}}. Everything you open is now available offline, and the app starts twice as fast.",
           image: {
-            src: stockCrop("oceanAerial", 432, 432),
+            src: stockCrop("oceanAerial", 1072, 600),
             alt: "Open ocean from above, far from any signal",
           },
         }),
@@ -1015,14 +923,12 @@ const appRelease = (() => {
         }),
         band(
           [
-            text("Update now", { fontSize: 16, fontWeight: "600", color: p.ink, marginBottom: 12 }),
             button("Download on iOS", "{{ios_url}}", p.ink, "#ffffff", { innerPaddingX: 20 }),
             spacer(10),
             button("Get it on Android", "{{android_url}}", p.ink, "#ffffff", { innerPaddingX: 20 }),
           ],
-          { paddingY: 8 },
+          { paddingY: 12 },
         ),
-        spacer(20),
         ...bands.signoff(p, {
           help: "Found a bug? Shake your phone inside the app to send us a report with the logs attached.",
           signature: "The Orbit mobile team",
@@ -1036,7 +942,7 @@ const appRelease = (() => {
 // Birthday reward — pink, a gift and a code
 // ---------------------------------------------------------------------------
 const birthdayReward = (() => {
-  const p = palette("pink");
+  const p = palette("ink");
   return {
     key: "birthday-reward",
     name: "Birthday reward",
@@ -1045,7 +951,7 @@ const birthdayReward = (() => {
     sampleValues: {
       first_name: "Noah",
       promo_code: "BDAY-NOAH",
-      expires_at: "30 November",
+      expires_at: "November 30",
       shop_url: `${EX}/shop`,
       ...COMPANY,
       company_name: "Alder & Finch",
@@ -1058,20 +964,18 @@ const birthdayReward = (() => {
       variables: [FIRST_NAME, ...inputs("promo_code", "expires_at", "shop_url"), ...FOOTER_VARS],
       blocks: [
         ...bands.headerWordmark(p, { name: "Alder & Finch" }),
-        ...bands.heroSpot(p, {
-          image: { src: stockCrop("confettiPink", 336, 336), alt: "Pink and gold confetti" },
-          title: "It's your day, {{first_name}}",
-          subtitle: "Happy birthday",
+        ...bands.heroBanner(p, {
+          image: { src: stockCrop("confettiPink", 1072, 600), alt: "Pink and gold confetti" },
+          title: "Happy birthday, {{first_name}}",
           lead: "We put $25 on your account to spend on whatever you like. No minimum, and it stacks with sale prices.",
-          rule: false,
         }),
         ...bands.offer(p, {
-          overline: "Your gift",
           title: "$25 off",
           line: "Use the code at checkout any time before {{expires_at}}.",
           code: "{{promo_code}}",
           cta: { label: "Pick something", href: "{{shop_url}}" },
         }),
+        spacer(8),
         band([h2("A few ideas", p.ink, { marginBottom: 0 })], { paddingY: 0 }),
         spacer(12),
         ...bands.products(p, {
@@ -1090,7 +994,6 @@ const birthdayReward = (() => {
             },
           ],
         }),
-        spacer(20),
         ...bands.signoff(p, { help: "Have a great one. From all of us at Alder & Finch." }),
       ],
     }),
@@ -1101,7 +1004,7 @@ const birthdayReward = (() => {
 // Founder letter — a plain, personal note. Long copy, one pull quote
 // ---------------------------------------------------------------------------
 const founderLetter = (() => {
-  const p = palette("slate");
+  const p = palette("ink");
   return {
     key: "founder-letter",
     name: "Founder letter",
@@ -1115,15 +1018,14 @@ const founderLetter = (() => {
       palette: p,
       variables: [FIRST_NAME, ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(p, { name: "Northwind" }),
-        ...bands.heroSpot(p, {
-          image: {
-            src: stockAvatar("portraitMan"),
-            alt: "Mike, co-founder of Northwind",
-            size: 112,
-          },
-          title: "A note on what we're building next",
-          subtitle: "From Mike, co-founder · November 2026",
+        ...bands.headerWordmark(p, { name: "Northwind" }, { label: "November 2026" }),
+        band([h1("A note on what we're building next", p.ink, { marginBottom: 0 })], {
+          paddingY: 20,
+        }),
+        ...bands.byline(p, {
+          image: stockAvatar("portraitMan"),
+          name: "Mike",
+          meta: "Co-founder, Northwind",
         }),
         band(
           [
@@ -1146,10 +1048,10 @@ const founderLetter = (() => {
               { marginBottom: 0 },
             ),
           ],
-          { paddingY: 32 },
+          { paddingY: 16 },
         ),
         ...bands.quote(p, {
-          tone: "band",
+          tone: "plain",
           quote: "The best email tool is the one you set up once and never think about again.",
           serif: true,
         }),
@@ -1182,10 +1084,10 @@ const founderLetter = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// New listings — navy, a marketplace digest with photo tiles and a featured one
+// New listings — a marketplace digest with photo tiles and a featured one
 // ---------------------------------------------------------------------------
 const newListings = (() => {
-  const p = palette("navy");
+  const p = palette("ink");
   return {
     key: "new-listings",
     name: "New listings digest",
@@ -1205,34 +1107,22 @@ const newListings = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("area", "search_url"), ...FOOTER_VARS],
       blocks: [
-        ...bands.headerWordmark(p, { name: "Keel" }, { label: "Saved search" }),
-        ...bands.heroPanel(p, {
-          tone: "wash",
-          label: "Saved search · 6 matches",
+        ...bands.headerWordmark(p, { name: "Keel" }, { label: "6 matches" }),
+        ...bands.heroHeadline(p, {
           title: "New in {{area}} this week",
           lead: "Hi {{first_name}}, six places matched your search: 2 bedrooms, under €2,000 a month, within a 15-minute walk of the river. Here are the best three.",
         }),
-        spacer(20),
         band(
           [
             image(stockWide("livingRoom"), "Riverside apartment", {
               width: 536,
-              height: 300,
-              objectFit: "cover",
-              borderRadius: 12,
+              borderRadius: 16,
               marginBottom: 14,
               href: "{{search_url}}",
             }),
-            text("Featured", {
-              fontSize: 12,
-              fontWeight: "600",
-              letterSpacing: 0.72,
-              color: p.accentText,
-              marginBottom: 6,
-            }),
             text("€1,850 / month", {
               fontSize: 20,
-              fontWeight: "700",
+              fontWeight: "600",
               color: p.ink,
               marginBottom: 4,
             }),
@@ -1262,7 +1152,6 @@ const newListings = (() => {
             href: "{{search_url}}",
           },
         ]),
-        spacer(8),
         ...bands.buttonBand(p, {
           cta: { label: "See all 6 matches", href: "{{search_url}}" },
           note: "Listings move fast here: the median place is gone in four days.",
@@ -1280,7 +1169,7 @@ const newListings = (() => {
 // Nonprofit impact — forest green, what the donations did, one ask
 // ---------------------------------------------------------------------------
 const nonprofitImpact = (() => {
-  const p = palette("forest");
+  const p = palette("ink");
   return {
     key: "nonprofit-impact",
     name: "Impact report",
@@ -1300,9 +1189,8 @@ const nonprofitImpact = (() => {
       variables: [FIRST_NAME, ...inputs("donate_url"), ...FOOTER_VARS],
       blocks: [
         ...bands.headerWordmark(p, { name: "Brightside" }, { label: "2026 report" }),
-        ...bands.heroPhoto(p, {
-          image: { src: stockCrop("valley", 1200, 640), alt: "The Alder valley, replanted" },
-          overline: "Your impact",
+        ...bands.heroBanner(p, {
+          image: { src: stockCrop("valley", 1072, 600), alt: "The Alder valley, replanted" },
           title: "Thank you, {{first_name}}. Here's what you did.",
           lead: "A year ago the Alder valley was bare hillside after the fires. This autumn, with your help, it's green again. These numbers are yours.",
         }),
@@ -1314,7 +1202,6 @@ const nonprofitImpact = (() => {
           ],
         }),
         ...bands.feature(p, {
-          overline: "On the ground",
           title: "The river runs clear",
           image: { src: stockWide("pineRidge"), alt: "The Alder river this summer" },
           body: "With the slopes planted, the spring rains stopped washing silt into the river. Trout are back for the first time in six years, and the village downstream is drinking from it again.",
@@ -1351,5 +1238,3 @@ export const MARKETING_V2: readonly SampleTemplate[] = [
   newListings,
   nonprofitImpact,
 ];
-
-void h3;

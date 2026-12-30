@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { brandCopy, brandLayout, brandTheme, newButtonLook, withBrandLook } from "./brand-look";
-import { brandPalette } from "./bands";
+import { brandPalette, NEUTRAL_PALETTE } from "./bands";
 import { contrastRatio, opaqueHex } from "./color";
 import { SECTION_LAYOUTS } from "./layouts";
 import { renderToHtml } from "./render";
@@ -31,7 +31,10 @@ const ACCENTS = [
   "#18181b",
 ];
 const DESIGNS = [...SAMPLE_TEMPLATES, ...STORE_SAMPLE_TEMPLATES];
-const GREENS = new Set(["#15803d", "#16a34a", "#f0fdf4", DARK_PALETTE.success]);
+// A state keeps its color in any brand: "Paid" is green, "Declined" red.
+const STATES = new Set(
+  [NEUTRAL_PALETTE, DARK_PALETTE].flatMap((p) => [p.success, p.warning, p.critical]),
+);
 
 type Json = Record<string, unknown>;
 type Seen = { what: string; ratio: number };
@@ -109,7 +112,7 @@ test("every gallery design stays readable in any brand color", () => {
 
 test("none of a design's own color is left beside the brand's", () => {
   for (const { key, design } of DESIGNS) {
-    const own = [...colors(design)].filter((c) => !isGray(c) && !GREENS.has(c));
+    const own = [...colors(design)].filter((c) => !isGray(c) && !STATES.has(c));
     const now = colors(withBrandLook(design, { accent: "#0e7490" }));
     assert.deepEqual(
       own.filter((c) => now.has(c)),
@@ -155,7 +158,7 @@ test("only colors and fonts change: the words, links, pictures and structure sta
 
 test("a design's own serif gives way to the brand's fonts", () => {
   const serifs = DESIGNS.filter((s) => JSON.stringify(s.design.blocks).includes("Georgia"));
-  assert.ok(serifs.length > 5);
+  assert.ok(serifs.length > 1);
   for (const { key, design } of serifs) {
     const doc = withBrandLook(design, { headingFont: LORA, bodyFont: INTER });
     assert.equal(doc.theme.fontFamily, INTER, key);

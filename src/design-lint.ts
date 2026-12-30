@@ -18,6 +18,7 @@ import {
   mentionsUnsubscribeToken,
   unsubscribeHints,
 } from "./unsubscribe-link";
+import { deadLinks, isDeadHref, isPlaceholderHref } from "./dead-links";
 import { forEachBlockDeep, isLogicBlock, logicChildren } from "./logic-blocks";
 import { BUILT_IN_VARIABLES } from "./variables/registry";
 import type {
@@ -215,9 +216,14 @@ function walkBlocks(doc: EmailDocument, visit: Visit, containers: ContainerVisit
 const plain = (text: string | undefined, content?: InlineRun[]) =>
   (content && content.length ? content.map((r) => r.text).join("") : (text ?? "")).trim();
 
-// `example.com.au` is somebody's own site.
-const PLACEHOLDER_HREF =
-  /^(#|https?:\/\/((www\.)?example\.(com|org|net)|([\w-]+\.)+example)(?![\w.-]).*|https?:\/\/)?$/i;
+/** Why a dead link opens nothing, after the name of what holds it. */
+function deadWords(href: string): string {
+  const h = href.trim();
+  if (!h) return "links to nothing";
+  return isPlaceholderHref(h)
+    ? `links to ${h}`
+    : `links to ${h}, which has no https:// and opens nothing in an inbox`;
+}
 const GENERIC_ALT =
   /^(image|img|photo|picture|hero|banner|graphic|placeholder|icon|logo|untitled|screenshot)\s*\d*$/i;
 const PLACEHOLDER_COPY =
@@ -306,7 +312,7 @@ export function leftoverNotes(doc: EmailDocument): string[] {
   const of = (rule: DesignHintRule) => hints.filter((h) => h.rule === rule);
   // Each hint quotes the label, or the copy, first.
   const label = (h: DesignHint) => /"([^"]*)"/.exec(h.message)?.[1] ?? "";
-  const links = of("placeholder-link");
+  const links = deadLinks(doc);
   const images = of("placeholder-image").filter(
     (h) => !h.message.startsWith("An Image block has no picture"),
   );
@@ -314,7 +320,7 @@ export function leftoverNotes(doc: EmailDocument): string[] {
   const notes: string[] = [];
   if (links.length > 0) {
     const one = links.length === 1;
-    const names = quoted(links.map(label));
+    const names = quoted(links.flatMap((l) => l.label || []));
     notes.push(
       `${links.length} ${one ? "link goes" : "links go"} nowhere yet${names ? ` (${names})` : ""}. Add ${one ? "its address" : "their addresses"}.`,
     );
@@ -328,6 +334,7 @@ export function leftoverNotes(doc: EmailDocument): string[] {
   if (copy.length > 0) notes.push(`Sample text is still in it: ${quoted(copy.map(label))}.`);
   let empty = 0;
   let emptyLinked = 0;
+  let emptyCode = 0;
   // The layouts' own alt text, kept on a picture somebody did replace.
   let undescribed = 0;
   forEachBlockDeep(doc.blocks, (b) => {
@@ -340,12 +347,19 @@ export function leftoverNotes(doc: EmailDocument): string[] {
       !b.src.startsWith(`${EMAIL_ASSETS_BASE}/placeholders/`)
     )
       undescribed++;
+    else if (b.type === "code" && !b.code.trim()) emptyCode++;
   });
   if (empty > 0)
     notes.push(
       empty === 1
         ? `1 Image block has no picture, so the email leaves it out${emptyLinked ? ", and its link too" : ""}. Add one or delete the block.`
         : `${empty} Image blocks have no picture, so the email leaves them out${emptyLinked ? ", and their links too" : ""}. Add one to each or delete the blocks.`,
+    );
+  if (emptyCode > 0)
+    notes.push(
+      emptyCode === 1
+        ? "1 Code block is empty and shows as an empty box. Fill it in or delete the block."
+        : `${emptyCode} Code blocks are empty and show as empty boxes. Fill them in or delete the blocks.`,
     );
   if (undescribed > 0)
     notes.push(
@@ -462,11 +476,11 @@ export function lintEmailDesign(
         if (b.content?.some((r) => r.marks?.link))
           links += b.content.filter((r) => r.marks?.link).length;
         for (const r of b.content ?? []) {
-          if (r.marks?.link && PLACEHOLDER_HREF.test(r.marks.link.trim())) {
+          if (r.marks?.link && isDeadHref(r.marks.link)) {
             add(
               "placeholder-link",
               "fix",
-              `The link "${r.text.slice(0, 30)}" points at ${r.marks.link || "nothing"}; use the real URL (or a {{variable}}).`,
+              `The link "${r.text.slice(0, 30)}" ${deadWords(r.marks.link)}; use the real URL (or a {{variable}}).`,
               b.id,
             );
           }
@@ -514,12 +528,11 @@ export function lintEmailDesign(
         break;
       case "button": {
         buttons.push(b);
-        const href = b.href.trim();
-        if (PLACEHOLDER_HREF.test(href)) {
+        if (isDeadHref(b.href)) {
           add(
             "placeholder-link",
             "fix",
-            `Button "${b.text}" links to ${href || "nothing"}; give it the real destination (or a {{variable}} like {{cta_url}}).`,
+            `Button "${b.text}" ${deadWords(b.href)}; give it the real destination (or a {{variable}} like {{cta_url}}).`,
             b.id,
           );
         }
@@ -538,11 +551,11 @@ export function lintEmailDesign(
         links += 1;
         checkOnDarkCard(b, b.text, doc.theme.linkColor, ctx);
         checkCopy(b.id, b.text);
-        if (PLACEHOLDER_HREF.test(b.href.trim())) {
+        if (isDeadHref(b.href)) {
           add(
             "placeholder-link",
             "fix",
-            `Link "${b.text}" points at ${b.href || "nothing"}; use the real URL.`,
+            `Link "${b.text}" ${deadWords(b.href)}; use the real URL.`,
             b.id,
           );
         }
@@ -550,6 +563,14 @@ export function lintEmailDesign(
       }
       case "image":
         checkImage(b);
+        if (b.src.trim() && b.href?.trim() && isDeadHref(b.href)) {
+          add(
+            "placeholder-link",
+            "fix",
+            `The picture "${b.alt.slice(0, 30)}" ${deadWords(b.href)}; use the real URL (or a {{variable}}), or drop its link.`,
+            b.id,
+          );
+        }
         if (!ctx.bgUnknown && !paintsCssBackground(b)) {
           checkIconOn(b, b.backgroundColor ?? ctx.bg);
           checkLogoOn(b, b.backgroundColor ?? ctx.bg);

@@ -1,12 +1,8 @@
 // Shared kit for the sample templates (samples.ts and the v2 sample files).
 //
-// Two generations of samples share this module:
-//   • the ORIGINAL samples (samples.ts) — 560px paper with a 40px inner pad,
-//     centred copy, BRAND / BRAND_THEME below;
-//   • the V2 samples (samples-transactional-v2.ts, samples-marketing-v2.ts) —
-//     the EMAIL_DESIGN.md house style: 600px card, body-padding 0, every band
-//     brings its own 32px gutter, a BrandPalette per template so each one has
-//     its own accent, and the themed band builders from bands.ts.
+// All of them follow the EMAIL_DESIGN.md house style: 600px card, body-padding
+// 0, every band brings its own 32px gutter, black on white (`palette("ink")`)
+// and the themed band builders from bands.ts.
 //
 // Everything here is dependency-free data + pure helpers: safe to import from
 // the browser editor, the public gallery, the engine and the agent tools.
@@ -24,6 +20,7 @@ import {
   type InlineMark,
   type InlineRun,
 } from "./schema";
+import { brandFontStack } from "./web-fonts";
 
 // ---------------------------------------------------------------------------
 // Brand defaults shared by both sample generations
@@ -293,25 +290,31 @@ export const DARK_PALETTE: BrandPalette = {
   page: "#09090b",
   border: "#27272a",
   tint: "#1b1b21",
-  accent: "#8b5cf6",
-  onAccent: "#ffffff",
-  accentText: "#c4b5fd",
-  accentTint: "#1e1b2e",
-  accentBorder: "#3b3366",
-  band: "#5b21b6",
-  bandTo: "#1d4ed8",
-  onBand: "#ffffff",
-  onBandMuted: "#e9d5ff",
-  bandButton: "#ffffff",
-  bandButtonText: "#4c1d95",
+  accent: "#fafafa",
+  onAccent: "#18181b",
+  accentText: "#fafafa",
+  accentTint: "#1b1b21",
+  accentBorder: "#3f3f46",
+  band: "#26262c",
+  bandTo: "#26262c",
+  onBand: "#fafafa",
+  onBandMuted: "#c9c9d1",
+  bandButton: "#fafafa",
+  bandButtonText: "#18181b",
   success: "#4ade80",
+  warning: "#fbbf24",
+  critical: "#f87171",
 };
 
 // ---------------------------------------------------------------------------
 // Document assembly
 // ---------------------------------------------------------------------------
 
-/** The EMAIL_DESIGN.md theme for a palette: 600px card, no inner padding, 16px corners. */
+/** The samples' type: Inter, with Host Grotesk for headings. Where an app loads no fonts it is the reader's own system font. */
+const TEXT_FONT = brandFontStack("Inter")!;
+const HEADING_FONT = brandFontStack("Host Grotesk")!;
+
+/** The EMAIL_DESIGN.md theme for a palette: 600px card, no inner padding, 24px corners. */
 export function paletteTheme(p: BrandPalette, extra: Record<string, unknown> = {}) {
   return {
     textColor: p.ink,
@@ -320,7 +323,9 @@ export function paletteTheme(p: BrandPalette, extra: Record<string, unknown> = {
     linkColor: p.accentText,
     contentWidth: 600,
     bodyPadding: 0,
-    bodyRadius: 16,
+    bodyRadius: 24,
+    fontFamily: TEXT_FONT,
+    headingFontFamily: HEADING_FONT,
     ...extra,
   };
 }
@@ -453,8 +458,10 @@ export const button = (label: string, href: string, bg: string, fg: string, extr
   backgroundColor: bg,
   textColor: fg,
   borderRadius: 9999,
-  innerPaddingX: 24,
-  innerPaddingY: 12,
+  innerPaddingX: 26,
+  innerPaddingY: 14,
+  fontSize: 16,
+  fontWeight: "600",
   marginBottom: 0,
   ...extra,
 });
@@ -482,20 +489,14 @@ export const list = (items: string[], color: string, extra: B = {}): B => ({
   ...extra,
 });
 export const overline = (label: string, color: string, extra: B = {}): B =>
-  text(bands.upperLabel(label), {
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.72,
-    color,
-    marginBottom: 8,
-    ...extra,
-  });
+  text(label, { fontSize: 14, fontWeight: "600", color, marginBottom: 8, ...extra });
 export const h1 = (t: string, color: string, extra: B = {}): B =>
   heading(t, {
     level: 1,
-    fontSize: 28,
-    lineHeight: "1.2",
-    letterSpacing: -0.56,
+    fontSize: 32,
+    fontWeight: "600",
+    lineHeight: "1.15",
+    letterSpacing: -0.7,
     color,
     marginBottom: 12,
     ...extra,
@@ -503,19 +504,28 @@ export const h1 = (t: string, color: string, extra: B = {}): B =>
 export const h2 = (t: string, color: string, extra: B = {}): B =>
   heading(t, {
     level: 2,
-    fontSize: 22,
+    fontSize: 20,
+    fontWeight: "600",
     lineHeight: "1.3",
-    letterSpacing: -0.44,
+    letterSpacing: -0.3,
     color,
     marginBottom: 12,
     ...extra,
   });
 export const h3 = (t: string, color: string, extra: B = {}): B =>
-  heading(t, { level: 3, fontSize: 17, lineHeight: "1.35", color, marginBottom: 6, ...extra });
+  heading(t, {
+    level: 3,
+    fontSize: 17,
+    fontWeight: "600",
+    lineHeight: "1.4",
+    color,
+    marginBottom: 6,
+    ...extra,
+  });
 export const copy = (t: string, color: string, extra: B = {}): B =>
   text(t, { fontSize: 15, lineHeight: "1.6", color, marginBottom: 16, ...extra });
 export const small = (t: string, color: string, extra: B = {}): B =>
-  text(t, { fontSize: 13, lineHeight: "1.55", color, marginBottom: 0, ...extra });
+  text(t, { fontSize: 14, lineHeight: "1.55", color, marginBottom: 0, ...extra });
 export const icon = (
   name: EmailIconName,
   variant: "ink" | "white" | "soft" | "solid",
@@ -535,7 +545,7 @@ export function photoBand(
       [
         image(src, alt, {
           width: INNER,
-          borderRadius: 12,
+          borderRadius: bands.PICTURE_RADIUS,
           ...(opts.href ? { href: opts.href } : {}),
         }),
       ],
@@ -559,12 +569,12 @@ export function progressBar(
   const used = Math.min(100, Math.max(1, Math.round(pct)));
   const bar = row(
     [
-      column([spacer(10)], used, {
+      column([spacer(8)], used, {
         paddingX: 0,
         backgroundColor: p.accent,
         border: { radius: 999 },
       }),
-      column([spacer(10)], 100 - used, {
+      column([spacer(8)], 100 - used, {
         paddingX: 0,
         backgroundColor: p.border,
         border: { radius: 999 },
@@ -577,7 +587,7 @@ export function progressBar(
     row(
       [
         column(
-          [text(opts.label, { fontSize: 14, fontWeight: "600", color: p.ink, marginBottom: 0 })],
+          [text(opts.label, { fontSize: 15, fontWeight: "600", color: p.ink, marginBottom: 0 })],
           60,
           { paddingX: 0 },
         ),
@@ -603,47 +613,49 @@ export function progressBar(
 
 export type TimelineStep = { title: string; line: string; state: "done" | "current" | "todo" };
 
-/** A vertical status timeline: done steps ticked, the current one highlighted, the rest muted. */
+/** A hairline inside the gutter. */
+export const rule = (p: BrandPalette): B => band([divider(p.border)], { paddingY: 0 });
+
+/** A status timeline: a tick where it is done, the current step in ink, the rest muted. */
 export function timeline(p: BrandPalette, steps: TimelineStep[]): B[] {
-  return steps.map((s) =>
+  return steps.flatMap((s) => [
+    rule(p),
     row(
       [
         column(
           [
             icon(
               s.state === "done" ? "circle-check" : s.state === "current" ? "truck" : "package",
-              s.state === "current" ? "solid" : "soft",
+              "ink",
+              { width: 20 },
             ),
           ],
-          12,
-          {
-            paddingX: 0,
-            customCss: "width: 56px; vertical-align: top",
-          },
+          8,
+          { paddingX: 0, customCss: "width: 36px; vertical-align: top" },
         ),
         column(
           [
             text(s.title, {
-              fontSize: 16,
+              fontSize: 15,
               fontWeight: "600",
+              lineHeight: "1.4",
               color: s.state === "todo" ? p.muted : p.ink,
-              marginBottom: 4,
+              marginBottom: 2,
             }),
             text(s.line, {
-              fontSize: 14,
+              fontSize: 15,
               lineHeight: "1.5",
-              color: s.state === "current" ? p.accentText : p.muted,
+              color: s.state === "current" ? p.success : p.muted,
               marginBottom: 0,
-              ...(s.state === "current" ? { fontWeight: "600" } : {}),
             }),
           ],
-          88,
+          92,
           { paddingX: 0 },
         ),
       ],
-      { paddingX: BAND_GUTTER, paddingY: 10, columnGap: 0, stackOnMobile: false },
+      { paddingX: BAND_GUTTER, paddingY: 14, columnGap: 0, stackOnMobile: false },
     ),
-  );
+  ]);
 }
 
 /** A person: round photo, name, one meta line. */
@@ -658,59 +670,13 @@ export function personRow(p: BrandPalette, c: { image: string; name: string; met
       column(
         [
           text(c.name, { fontSize: 15, fontWeight: "600", color: p.ink, marginBottom: 2 }),
-          text(c.meta, { fontSize: 13, color: p.muted, marginBottom: 0 }),
+          text(c.meta, { fontSize: 14, color: p.muted, marginBottom: 0 }),
         ],
         88,
         { paddingX: 0, customCss: "vertical-align: middle" },
       ),
     ],
     { paddingX: BAND_GUTTER, paddingY: 0, columnGap: 0, stackOnMobile: false },
-  );
-}
-
-export type ArticleCard = {
-  image: string;
-  title: string;
-  excerpt: string;
-  href: string;
-  meta?: string;
-};
-
-/** Thumbnail left, title + excerpt + link right. For digests and reading lists. */
-export function articleRow(p: BrandPalette, a: ArticleCard): B {
-  return row(
-    [
-      column(
-        [
-          image(a.image, a.title, {
-            width: 168,
-            height: 112,
-            borderRadius: 10,
-            objectFit: "cover",
-            href: a.href,
-          }),
-        ],
-        34,
-        { paddingX: 0, customCss: "vertical-align: top" },
-      ),
-      column(
-        [
-          ...(a.meta ? [overline(a.meta, p.accentText, { marginBottom: 4 })] : []),
-          text(a.title, {
-            fontSize: 17,
-            fontWeight: "600",
-            lineHeight: "1.3",
-            color: p.ink,
-            marginBottom: 6,
-          }),
-          text(a.excerpt, { fontSize: 14, lineHeight: "1.55", color: p.body, marginBottom: 8 }),
-          link("Read →", a.href, p.accentText, { fontSize: 14 }),
-        ],
-        66,
-        { paddingX: 0, customCss: "vertical-align: top" },
-      ),
-    ],
-    { paddingX: BAND_GUTTER, paddingY: 12, columnGap: 16 },
   );
 }
 
@@ -721,14 +687,14 @@ export function productLine(p: BrandPalette, l: ProductLine): B {
   return row(
     [
       column(
-        [image(l.image, l.name, { width: 64, height: 64, borderRadius: 10, objectFit: "cover" })],
+        [image(l.image, l.name, { width: 64, height: 64, borderRadius: 12, objectFit: "cover" })],
         15,
-        { paddingX: 0, customCss: "width: 76px; vertical-align: middle" },
+        { paddingX: 0, customCss: "width: 80px; vertical-align: middle" },
       ),
       column(
         [
           text(l.name, { fontSize: 15, fontWeight: "600", color: p.ink, marginBottom: 2 }),
-          text(l.meta, { fontSize: 13, color: p.muted, marginBottom: 0 }),
+          text(l.meta, { fontSize: 14, color: p.muted, marginBottom: 0 }),
         ],
         60,
         { paddingX: 0, customCss: "vertical-align: middle" },
@@ -747,9 +713,19 @@ export function productLine(p: BrandPalette, l: ProductLine): B {
         { paddingX: 0, customCss: "vertical-align: middle" },
       ),
     ],
-    { paddingX: BAND_GUTTER, paddingY: 10, columnGap: 0, stackOnMobile: false },
+    { paddingX: BAND_GUTTER, paddingY: 14, columnGap: 0, stackOnMobile: false },
   );
 }
+
+/** The lines of an order, a hairline over each. */
+export const productLines = (p: BrandPalette, lines: ProductLine[]): B[] =>
+  lines.flatMap((l) => [rule(p), productLine(p, l)]);
+
+/** A link on its own, under the list it belongs to. */
+export const linkBand = (label: string, href: string, color: string): B[] => [
+  band([link(label, href, color)], { paddingY: 0 }),
+  spacer(28),
+];
 
 export type ListingTile = {
   image: string;
@@ -767,19 +743,24 @@ export function tilePair(p: BrandPalette, items: [ListingTile, ListingTile]): B 
         image(t.image, t.title, {
           width: (INNER - 16) / 2,
           height: 180,
-          borderRadius: 10,
+          borderRadius: 12,
           objectFit: "cover",
           marginBottom: 12,
           href: t.href,
         }),
-        text(t.price, { fontSize: 16, fontWeight: "700", color: p.ink, marginBottom: 2 }),
-        text(t.title, { fontSize: 14, color: p.body, marginBottom: 2 }),
-        text(t.meta, { fontSize: 13, color: p.muted, marginBottom: 0 }),
+        text(t.price, { fontSize: 16, fontWeight: "600", color: p.ink, marginBottom: 2 }),
+        text(t.title, { fontSize: 15, color: p.body, marginBottom: 2 }),
+        text(t.meta, { fontSize: 14, color: p.muted, marginBottom: 0 }),
       ],
       50,
       { paddingX: 0, customCss: "vertical-align: top" },
     );
-  return row(items.map(tile), { paddingX: BAND_GUTTER, paddingY: 8, columnGap: 16 });
+  return row(items.map(tile), {
+    paddingX: BAND_GUTTER,
+    paddingY: 8,
+    columnGap: 16,
+    stackOnMobile: false,
+  });
 }
 
 export type Plan = {
@@ -791,7 +772,7 @@ export type Plan = {
   featured?: boolean;
 };
 
-/** Three plan cards in a row; the featured one is filled with the accent wash. */
+/** Three plan cards in a row; the featured one is filled and has the main button. */
 export function planColumns(p: BrandPalette, plans: Plan[]): B {
   const w = Math.floor(100 / plans.length);
   return row(
@@ -799,15 +780,15 @@ export function planColumns(p: BrandPalette, plans: Plan[]): B {
       column(
         [
           text(pl.name, {
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: "600",
-            letterSpacing: 0.4,
-            color: pl.featured ? p.accentText : p.muted,
+            color: pl.featured ? p.ink : p.muted,
             marginBottom: 6,
           }),
           heading(pl.price, {
             level: 3,
             fontSize: 26,
+            fontWeight: "600",
             lineHeight: "1.1",
             letterSpacing: -0.5,
             color: p.ink,
@@ -834,13 +815,8 @@ export function planColumns(p: BrandPalette, plans: Plan[]): B {
         {
           paddingX: 16,
           paddingY: 18,
-          backgroundColor: pl.featured ? p.accentTint : p.surface,
-          border: {
-            width: 1,
-            style: "solid",
-            color: pl.featured ? p.accentBorder : p.border,
-            radius: 12,
-          },
+          backgroundColor: pl.featured ? p.tint : p.surface,
+          border: { width: 1, style: "solid", color: p.border, radius: 16 },
           customCss: "vertical-align: top",
         },
       ),
@@ -860,85 +836,64 @@ export function starRow(hrefBase: string): B {
     [1, 2, 3, 4, 5].map((n) =>
       column(
         [
-          image(emailIconUrl("star", "soft"), `${n} star${n > 1 ? "s" : ""}`, {
-            width: 40,
-            align: "center",
+          image(emailIconUrl("star", "ink"), `${n} star${n > 1 ? "s" : ""}`, {
+            width: 32,
             href: `${hrefBase}/${n}`,
           }),
         ],
-        20,
-        { paddingX: 0 },
+        n === 5 ? 52 : 12,
+        { paddingX: 0, ...(n === 5 ? {} : { customCss: "width: 48px" }) },
       ),
     ),
-    { paddingX: 120, paddingY: 0, columnGap: 8, stackOnMobile: false },
+    { paddingX: BAND_GUTTER, paddingY: 0, columnGap: 0, stackOnMobile: false },
   );
 }
 
-/** A numbered step card: a round number, a title and a line. */
+/** A numbered step: a quiet number, a title and a line. */
 export function numberedStep(p: BrandPalette, n: number, title: string, line: string): B {
   return row(
     [
       column(
         [
           text(String(n), {
-            align: "center",
-            fontSize: 14,
-            fontWeight: "700",
-            color: p.accentText,
-            marginBottom: 0,
-            customCss: `display: inline-block; width: 28px; line-height: 28px; border-radius: 14px; background-color: ${p.accentTint}`,
-          }),
-        ],
-        10,
-        { paddingX: 0, customCss: "width: 44px; vertical-align: top; text-align: center" },
-      ),
-      column(
-        [
-          text(title, { fontSize: 16, fontWeight: "600", color: p.ink, marginBottom: 4 }),
-          text(line, { fontSize: 15, lineHeight: "1.55", color: p.body, marginBottom: 0 }),
-        ],
-        90,
-        { paddingX: 0 },
-      ),
-    ],
-    { paddingX: BAND_GUTTER, paddingY: 10, columnGap: 0, stackOnMobile: false },
-  );
-}
-
-/** Speakers / people side by side: round photo, name, role. */
-export function peopleColumns(
-  p: BrandPalette,
-  people: { image: string; name: string; role: string }[],
-): B {
-  const w = Math.floor(100 / people.length);
-  return row(
-    people.map((s, i) =>
-      column(
-        [
-          image(s.image, s.name, {
-            width: 72,
-            height: 72,
-            borderRadius: 36,
-            objectFit: "cover",
-            align: "center",
-            marginBottom: 10,
-          }),
-          text(s.name, {
-            align: "center",
             fontSize: 15,
             fontWeight: "600",
+            lineHeight: "1.4",
+            color: p.muted,
+            marginBottom: 0,
+          }),
+        ],
+        8,
+        { paddingX: 0, customCss: "width: 36px; vertical-align: top" },
+      ),
+      column(
+        [
+          text(title, {
+            fontSize: 15,
+            fontWeight: "600",
+            lineHeight: "1.4",
             color: p.ink,
             marginBottom: 2,
           }),
-          text(s.role, { align: "center", fontSize: 13, color: p.muted, marginBottom: 0 }),
+          text(line, { fontSize: 15, lineHeight: "1.5", color: p.muted, marginBottom: 0 }),
         ],
-        i === people.length - 1 ? 100 - w * (people.length - 1) : w,
-        { paddingX: 4 },
+        92,
+        { paddingX: 0 },
       ),
-    ),
-    { paddingX: BAND_GUTTER, paddingY: 8, columnGap: 8 },
+    ],
+    { paddingX: BAND_GUTTER, paddingY: 12, columnGap: 0, stackOnMobile: false },
   );
 }
+
+/** Speakers, hosts, a team: a round photo, the name and the role, a hairline over each. */
+export const peopleRows = (
+  p: BrandPalette,
+  people: { image: string; name: string; role: string }[],
+): B[] =>
+  people.flatMap((s) => [
+    rule(p),
+    { ...personRow(p, { image: s.image, name: s.name, meta: s.role }), paddingY: 14 },
+  ]);
 
 // ---------------------------------------------------------------------------
 // Newsletter pieces (samples-newsletters.ts)
@@ -973,21 +928,21 @@ export const richList = (items: RichPart[][], color: string, extra: B = {}): B =
   items: items.map(runs),
 });
 
-/** "In this issue": a tinted card with a numbered list of what's inside. */
+/** "In this issue": the light card with a numbered list of what's inside. */
 export function issueIndex(p: BrandPalette, c: { title?: string; items: RichPart[][] }): B[] {
   return [
     band(
       [
         section(
           [
-            overline(c.title ?? "In this issue", p.accentText, { marginBottom: 10 }),
+            h3(c.title ?? "In this issue", p.ink),
             richList(c.items, p.body, { ordered: true, lineHeight: "1.7", marginBottom: 0 }),
           ],
           {
             backgroundColor: p.tint,
             paddingX: 24,
-            paddingY: 20,
-            border: { width: 1, style: "solid", color: p.border, radius: 12 },
+            paddingY: 24,
+            border: { radius: bands.CARD_RADIUS },
           },
         ),
       ],
@@ -996,36 +951,9 @@ export function issueIndex(p: BrandPalette, c: { title?: string; items: RichPart
   ];
 }
 
-/** A full-width tinted bar naming a newsletter section, with an optional ink icon. */
-export function sectionBar(p: BrandPalette, label: string, iconName?: EmailIconName): B {
-  const name = text(bands.upperLabel(label), {
-    fontSize: 13,
-    fontWeight: "700",
-    letterSpacing: 0.9,
-    color: p.ink,
-    marginBottom: 0,
-  });
-  return row(
-    [
-      ...(iconName
-        ? [
-            column([icon(iconName, "ink")], 8, {
-              paddingX: 0,
-              customCss: "width: 36px; vertical-align: middle",
-            }),
-          ]
-        : []),
-      column([name], iconName ? 92 : 100, { paddingX: 0, customCss: "vertical-align: middle" }),
-    ],
-    {
-      paddingX: BAND_GUTTER,
-      paddingY: 12,
-      columnGap: 0,
-      backgroundColor: p.tint,
-      stackOnMobile: false,
-    },
-  );
-}
+/** The name of a newsletter section over a hairline, with an optional icon. */
+export const sectionBar = (p: BrandPalette, label: string, iconName?: EmailIconName): B[] =>
+  bands.sectionLabel(p, { label, ...(iconName ? { icon: iconName } : {}) });
 
 export type BriefItem = { title: string; href: string; meta: string; summary: string };
 
@@ -1035,7 +963,7 @@ export function briefItems(p: BrandPalette, items: BriefItem[]): B {
     items.flatMap((it, i) => [
       link(it.title, it.href, p.ink, {
         fontSize: 17,
-        customCss: "font-weight: 700; line-height: 1.35",
+        customCss: "font-weight: 600; line-height: 1.35",
         marginBottom: 4,
       }),
       text(it.meta, { fontSize: 13, color: p.muted, marginBottom: 6 }),
@@ -1046,31 +974,30 @@ export function briefItems(p: BrandPalette, items: BriefItem[]): B {
         marginBottom: i === items.length - 1 ? 0 : 24,
       }),
     ]),
-    { paddingY: 24 },
+    { paddingY: 8 },
   );
 }
 
 export type NumberedLink = { title: string; href: string; summary: string; source: string };
 
-/** A numbered link: a large accent numeral, the linked title, one line on why, and the source. */
+/** A numbered link: a quiet number, the linked title, one line on why, and the source. */
 export function numberedLink(p: BrandPalette, n: number, l: NumberedLink): B {
   return row(
     [
       column(
         [
-          text(String(n).padStart(2, "0"), {
-            fontSize: 20,
-            fontWeight: "700",
-            lineHeight: "1.3",
-            letterSpacing: -0.4,
-            color: p.accentText,
+          text(String(n), {
+            fontSize: 17,
+            fontWeight: "600",
+            lineHeight: "1.35",
+            color: p.muted,
             marginBottom: 0,
           }),
         ],
-        10,
+        8,
         {
           paddingX: 0,
-          customCss: "width: 52px; vertical-align: top",
+          customCss: "width: 36px; vertical-align: top",
         },
       ),
       column(
@@ -1091,7 +1018,7 @@ export function numberedLink(p: BrandPalette, n: number, l: NumberedLink): B {
   );
 }
 
-/** A pull quote: large type beside a rule in the accent, with an optional attribution. */
+/** A pull quote: large type beside a thin rule, with an optional attribution. */
 export function pullQuote(
   p: BrandPalette,
   c: { quote: string; cite?: string; serif?: boolean; paddingY?: number },
@@ -1110,7 +1037,7 @@ export function pullQuote(
             }),
             ...(c.cite ? [text(c.cite, { fontSize: 13, color: p.muted, marginBottom: 0 })] : []),
           ],
-          { paddingX: 20, paddingY: 4, customCss: `border-left: 3px solid ${p.accent}` },
+          { paddingX: 20, paddingY: 4, customCss: `border-left: 2px solid ${p.ink}` },
         ),
       ],
       { paddingY: c.paddingY ?? 28 },
@@ -1143,7 +1070,7 @@ export function sponsorCard(
             backgroundColor: p.surface,
             paddingX: 24,
             paddingY: 20,
-            border: { width: 1, style: "dashed", color: p.border, radius: 12 },
+            border: { width: 1, style: "solid", color: p.border, radius: bands.CARD_RADIUS },
           },
         ),
       ],

@@ -119,7 +119,7 @@ function withThemeFonts(theme: Theme, brand: EmailBrand): Theme {
 
 // --------------------------------------------------------------- recolor --
 
-/** The palette a curated design was drawn from: the one whose colors it has most of. */
+/** The palette a light curated design was drawn from: the one whose colors it has most of. */
 function paletteOf(json: string): BrandPalette {
   const text = json.toLowerCase();
   const own = (p: BrandPalette) =>
@@ -127,12 +127,9 @@ function paletteOf(json: string): BrandPalette {
       .length;
   let best = brandPalette();
   let most = 0;
-  for (const p of [
-    DARK_PALETTE,
-    ...Object.values(ACCENTS)
-      .filter((a) => a !== null)
-      .map((accent) => brandPalette({ accent })),
-  ]) {
+  for (const accent of Object.values(ACCENTS)) {
+    if (accent === null) continue;
+    const p = brandPalette({ accent });
     const n = own(p);
     if (n > most) [best, most] = [p, n];
   }
@@ -169,7 +166,7 @@ class Recolor {
     private readonly from: BrandPalette,
     private readonly to: BrandPalette,
   ) {
-    this.neutral = from.accent === NEUTRAL_INK;
+    this.neutral = from.accent === from.ink;
   }
 
   /** One color by its role; null when it has none (a neutral, a store badge's black). */
@@ -179,8 +176,8 @@ class Recolor {
     if (c === "#ffffff") return null;
     const { from: a, to: b } = this;
     if (this.neutral) {
-      // Ink is both the text and the accent of the neutral designs: only a
-      // fill of it is the accent.
+      // The neutral designs' accent is their text color (ink, white on a dark
+      // card): only a fill of it is the accent.
       if (kind !== "fill") return null;
       return c === a.band ? b.band : null;
     }
@@ -253,8 +250,6 @@ class Recolor {
   private button(node: Json, paper: Paper): Json {
     const fill = String(node.backgroundColor ?? "");
     const label = String(node.textColor ?? "");
-    if (normalizeHex(fill) === normalizeHex(this.from.accent))
-      return { ...node, ...accentButton(this.to.accent, paper.is) };
     // The light button of a band, its label in the band's color.
     if (
       normalizeHex(label) === normalizeHex(this.from.bandButtonText) &&
@@ -266,6 +261,8 @@ class Recolor {
         backgroundColor: this.to.bandButton,
         textColor: this.to.bandButtonText,
       };
+    if (normalizeHex(fill) === normalizeHex(this.from.accent))
+      return { ...node, ...accentButton(this.to.accent, paper.is) };
     const next = this.color(label, "text", { was: fill, is: fill });
     return next === label ? node : { ...node, textColor: next };
   }
@@ -300,9 +297,9 @@ class Recolor {
     return was ? { was, is: opaqueHex(this.color(was, "fill", paper)) ?? was } : paper;
   }
 
-  /** A neutral design's links are ink; the brand's are its color. */
+  /** A neutral design's links are the color of its text; the brand's are its own. */
   link(color: string, paper: string): string {
-    return this.neutral && normalizeHex(color) === NEUTRAL_INK
+    return this.neutral && normalizeHex(color) === normalizeHex(this.from.ink)
       ? shadeToContrast(this.to.accent, paper, AA)
       : this.color(color, "text", { was: paper, is: paper });
   }
@@ -459,7 +456,7 @@ function wordmarkOf(blocks: readonly unknown[]): (Json & { text: string }) | nul
     seen++;
     if (typeof node.text === "string" && MASTHEADS.has(node.text)) return node;
     const size = Number(node.fontSize);
-    return node.type === "text" && size >= 18 && size <= 20 && Number(node.fontWeight) >= 700
+    return node.type === "text" && size >= 18 && size <= 20 && Number(node.fontWeight) >= 600
       ? node
       : null;
   };
@@ -509,12 +506,10 @@ export function withBrandLook(
   let next = doc;
   const accent = accentOf(brand);
   if (accent) {
-    const from = paletteOf(JSON.stringify([doc.theme, doc.blocks]));
-    const recolor = new Recolor(
-      from,
-      from === DARK_PALETTE ? darkPalette(accent) : lookPalette(accent),
-    );
     const paper = opaqueHex(doc.theme.bodyColor) ?? "#ffffff";
+    const recolor = isDark(paper)
+      ? new Recolor(DARK_PALETTE, darkPalette(accent))
+      : new Recolor(paletteOf(JSON.stringify([doc.theme, doc.blocks])), lookPalette(accent));
     const theme = recolor.node(doc.theme, { was: paper, is: paper });
     next = {
       ...doc,

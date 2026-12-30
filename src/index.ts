@@ -15,6 +15,7 @@ export * from "./public";
 // The unsubscribe-link rule's internals: scanners, editor hints, wording.
 export * from "./unsubscribe-link";
 export { textWithOurUnsubscribeTag } from "./unsubscribe-tags";
+export { withOurTags } from "./printed-tags";
 // Built-in variable names (who fills them) and the chip icon rule.
 export * from "./variables/registry";
 export * from "./variables/tokens";

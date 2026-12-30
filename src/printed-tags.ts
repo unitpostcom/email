@@ -114,6 +114,22 @@ function ours(name: string): string | null {
   return /^[a-z_]\w*$/.test(key) ? `{{ ${key} }}` : null;
 }
 
+/**
+ * `source` with another tool's tags in our words where they can mean only one
+ * thing: `*|FNAME|*`, `%FIRST_NAME%` and `[[first_name]]` are `{{ first_name }}`.
+ * Every other tag stays as written, and `printedTags` names it.
+ */
+export function withOurTags(source: string): string {
+  const known = (tag: string, name: string | undefined) => {
+    const key = (name ?? "").trim().toLowerCase();
+    return Object.hasOwn(OURS, key) ? `{{ ${OURS[key]} }}` : tag;
+  };
+  return source
+    .replace(STAR, (tag, a) => known(tag, a))
+    .replace(PERCENT, (tag, a, b, c) => known(tag, a ?? b ?? c))
+    .replace(SQUARE, (tag, a, b) => known(tag, a ?? b));
+}
+
 function inSource(source: string, out: Map<string, PrintedTag>): void {
   const add = (tag: string, write: string | null, oneBrace = false) => {
     if (!out.has(tag)) out.set(tag, { tag, write, ...(oneBrace ? { oneBrace } : {}) });

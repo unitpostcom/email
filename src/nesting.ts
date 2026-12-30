@@ -15,8 +15,12 @@ import { stripTags } from "./linear-scans";
  * The most tags an email's HTML may hold open at once before the deepest are
  * left out. Chrome stops nesting at 512 and mailparser at 1,000. Email markup
  * stays far below, nested tables and long reply chains included.
+ *
+ * It has to stay under sanitize-html's own limit. From 2.19.0 on that stops at
+ * 1,000 open tags and drops the rest of the input, words included; ours, reached
+ * first, keeps them.
  */
-export const MAX_OPEN_TAGS = 1000;
+export const MAX_OPEN_TAGS = 990;
 
 class NestedTooDeep extends Error {}
 

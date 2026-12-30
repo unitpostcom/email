@@ -9,6 +9,7 @@
 //   • Raw HTML blocks that the sanitizer strips/neutralizes (unsafe tags,
 //     event handlers, javascript: URLs) — `sanitizeEmailHtml().report`.
 //   • Buttons whose label nobody can read (`hardToReadButtons`).
+//   • Links that open nothing in an inbox (`deadLinks`), as one warning.
 //
 // Note: marketing emails do NOT warn about a missing {{unsubscribe_url}} — the
 // compliance footer (with a working unsubscribe) is ENFORCED and auto-appended
@@ -26,9 +27,14 @@ import { compileClasses } from "./tw-compile";
 import { sanitizeEmailHtml, summarizeReport } from "./sanitize";
 import { isLogicBlock, logicChildren } from "./logic-blocks";
 import { encodeTagQuotes } from "./tag-attributes";
+import { deadLinks, isPlaceholderHref, type DeadLink } from "./dead-links";
 import { hardToReadButtons } from "./design-lint";
 
-export type DocumentWarningKind = "unknown-classes" | "unsafe-html" | "button-contrast";
+export type DocumentWarningKind =
+  | "unknown-classes"
+  | "unsafe-html"
+  | "button-contrast"
+  | "dead-link";
 
 export type DocumentWarning = {
   kind: DocumentWarningKind;
@@ -170,5 +176,33 @@ export function collectDocumentWarnings(doc: EmailDocument): DocumentWarning[] {
       blockLabel: "Button",
     });
 
+  // One for all of them: a layout just added has several.
+  const dead = deadLinks(doc);
+  if (dead.length > 0)
+    out.push({
+      kind: "dead-link",
+      severity: "warning",
+      title: dead.length === 1 ? "Link goes nowhere" : `${dead.length} links go nowhere`,
+      detail: deadLinkDetail(dead),
+      blockId: dead[0]!.id,
+      blockLabel: dead.length === 1 ? "this link" : "the first one",
+    });
+
   return out;
+}
+
+function deadLinkDetail(dead: DeadLink[]): string {
+  const name = (l: DeadLink) => (l.label ? `"${l.label.slice(0, 40)}"` : "A picture");
+  const [first] = dead;
+  if (dead.length > 1 || !first) {
+    const names = [...new Set(dead.map(name))];
+    const more = names.length - 3;
+    return `${names.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}. Give each its real address, starting with https://.`;
+  }
+  const typed = first.href.trim();
+  if (typed && !isPlaceholderHref(typed))
+    return `${name(first)} opens "${typed.slice(0, 60)}". Give it a full address that starts with https://.`;
+  return /example/i.test(typed)
+    ? `${name(first)} still has the sample address. Add the real one.`
+    : `${name(first)} has no address yet. Add one that starts with https://.`;
 }

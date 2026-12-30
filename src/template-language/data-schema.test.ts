@@ -211,6 +211,27 @@ test("each of those fails the render without the path, as the schema says", () =
   }
 });
 
+test("sample values fit what they belong to", () => {
+  const { example } = needs(
+    "{{ first_name }} {{ customer_name }} {{ customer.name }} {{ store.name }} {{ product.title }} " +
+      "{{ discount }} {{ total }} {{ shipping_address }} " +
+      "{% for item in items %}{{ item.name }}{% endfor %}{% for tag in tags %}{{ tag }}{% endfor %}",
+  );
+  const { shipping_address, ...rest } = example as Record<string, unknown>;
+  assert.deepEqual(rest, {
+    first_name: "Eve",
+    customer_name: "Eve Silva",
+    customer: { name: "Eve" },
+    store: { name: "Acme" },
+    product: { title: "Merino sweater" },
+    discount: "20%",
+    total: "19.90",
+    items: [{ name: "Merino sweater" }, { name: "Canvas tote" }],
+    tags: ["Tag 1", "Tag 2"],
+  });
+  assert.equal(shipping_address, "Shipping address");
+});
+
 test("a loop's limit: and offset: are required numbers, so example_data renders", () => {
   // Verifier on #1955: they were optional and untyped, so the example gave
   // max_items a text and rendering it failed.

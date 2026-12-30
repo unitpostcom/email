@@ -9,12 +9,12 @@
 //
 // Openers, by template (no two in one gallery group share one):
 //   product-announcement  banner (3D art)        waitlist-invite   panel
-//   event-invite          event poster (dark)    webinar-recap     banner, left
+//   event-invite          event poster (dark)    webinar-recap     banner (stage)
 //   discount-offer        banner (gift photo)    abandoned-cart    headline + product rows
-//   re-engagement         soft panel             feedback-survey   spot (icon)
-//   case-study            photo over the band    referral          poster
+//   re-engagement         light panel            feedback-survey   headline + steps
+//   case-study            banner + results       referral          poster
 //   seasonal-menu (new)   banner + dish gallery  rewards-poster (new)  poster + progress
-//   travel-guide (new)    photo + media rows     webinar-invite (new)  split
+//   travel-guide (new)    words on a photo       webinar-invite (new)  banner + hosts
 
 import {
   bands,
@@ -25,8 +25,8 @@ import {
   h2,
   inputs,
   palette,
-  peopleColumns,
-  productLine,
+  peopleRows,
+  productLines,
   progressBar,
   sampleDocument,
   spacer,
@@ -35,6 +35,7 @@ import {
   stockCrop,
   stockPanel,
   stockShaded,
+  stockWide,
   type SampleTemplate,
 } from "./sample-kit";
 
@@ -43,10 +44,10 @@ const NW = "https://northwind.example";
 const NW_CO = { company_name: "Northwind", company_address: ADDRESS };
 
 // ---------------------------------------------------------------------------
-// Product announcement: rounded 3D art, a centred headline, three benefits
+// Product announcement: rounded 3D art, the headline, three benefits
 // ---------------------------------------------------------------------------
 const productAnnouncement: SampleTemplate = (() => {
-  const p = palette("violet");
+  const p = palette("ink");
   return {
     key: "product-announcement",
     name: "Product announcement",
@@ -65,13 +66,12 @@ const productAnnouncement: SampleTemplate = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("feature_name", "cta_url"), ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(p, { name: "Northwind" }),
+        ...bands.headerWordmark(p, { name: "Northwind" }),
         ...bands.heroBanner(p, {
           image: {
             src: stockCrop("lavenderCurve", 1072, 600),
             alt: "A soft lavender curve, the {{feature_name}} launch art",
           },
-          overline: "New in Northwind",
           title: "Say hello to {{feature_name}}",
           lead: "Hi {{first_name}}. Files sort themselves into the right folder as they arrive, and you can see why each one went where it did.",
           cta: { label: "Try {{feature_name}}", href: "{{cta_url}}" },
@@ -108,10 +108,10 @@ const productAnnouncement: SampleTemplate = (() => {
 })();
 
 // ---------------------------------------------------------------------------
-// Waitlist invite: a gradient panel, three steps, a nudge
+// Waitlist invite: a dark panel, three steps, a nudge
 // ---------------------------------------------------------------------------
 const waitlistInvite: SampleTemplate = (() => {
-  const p = palette("teal");
+  const p = palette("ink");
   return {
     key: "waitlist-invite",
     name: "Waitlist invite",
@@ -132,7 +132,6 @@ const waitlistInvite: SampleTemplate = (() => {
       blocks: [
         ...bands.headerWordmark(p, { name: "{{product_name}}" }),
         ...bands.heroPanel(p, {
-          label: "You're in",
           title: "Your spot is ready, {{first_name}}",
           lead: "Thanks for waiting. {{product_name}} is ready for you: claim your spot and jump straight in.",
           cta: { label: "Claim my spot", href: "{{claim_url}}" },
@@ -156,7 +155,6 @@ const waitlistInvite: SampleTemplate = (() => {
           ],
         }),
         ...bands.callout(p, {
-          overline: "Heads up",
           title: "Spots go out in small batches",
           body: "If you don't claim yours in the next few days, it passes to the next person on the list.",
         }),
@@ -173,7 +171,7 @@ const waitlistInvite: SampleTemplate = (() => {
 // Event invite: a dark event poster with key art, details, three takeaways
 // ---------------------------------------------------------------------------
 const eventInvite: SampleTemplate = (() => {
-  const p = palette("indigo");
+  const p = palette("ink");
   return {
     key: "event-invite",
     name: "Event invite",
@@ -182,7 +180,7 @@ const eventInvite: SampleTemplate = (() => {
     sampleValues: {
       first_name: "Max",
       event_name: "Design Systems Live",
-      event_date: "Thu 20 Nov, 10:00 PT",
+      event_date: "Thu, Nov 19, 10 AM PT",
       register_url: `${NW}/register`,
       ...NW_CO,
     },
@@ -224,7 +222,6 @@ const eventInvite: SampleTemplate = (() => {
           link: { label: "Add it to my calendar →", href: "{{register_url}}" },
         }),
         ...bands.steps(p, {
-          tone: "tint",
           title: "You'll leave with",
           items: [
             {
@@ -254,7 +251,7 @@ const eventInvite: SampleTemplate = (() => {
 // Webinar recap: the recording as the banner, takeaways, a next step
 // ---------------------------------------------------------------------------
 const webinarRecap: SampleTemplate = (() => {
-  const p = palette("blue");
+  const p = palette("ink");
   return {
     key: "webinar-recap",
     name: "Webinar recap",
@@ -276,7 +273,6 @@ const webinarRecap: SampleTemplate = (() => {
       blocks: [
         ...bands.headerBrand(p, { name: "Northwind" }, { label: "Recording" }),
         ...bands.heroBanner(p, {
-          align: "left",
           image: {
             src: stockCrop("event", 1072, 600),
             alt: "The speaker on stage in front of the slides",
@@ -288,7 +284,6 @@ const webinarRecap: SampleTemplate = (() => {
           cta: { label: "Watch the recording", href: "{{recording_url}}" },
         }),
         ...bands.steps(p, {
-          tone: "tint",
           title: "The three takeaways",
           items: [
             {
@@ -329,7 +324,7 @@ const webinarRecap: SampleTemplate = (() => {
 // Discount offer: a gift photo banner, the code card, why now
 // ---------------------------------------------------------------------------
 const discountOffer: SampleTemplate = (() => {
-  const p = palette("rose");
+  const p = palette("ink");
   return {
     key: "discount-offer",
     name: "Discount offer",
@@ -350,18 +345,16 @@ const discountOffer: SampleTemplate = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("discount", "promo_code", "shop_url"), ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(p, { name: "Alder & Finch" }),
+        ...bands.headerWordmark(p, { name: "Alder & Finch" }),
         ...bands.heroBanner(p, {
           image: {
             src: stockCrop("giftPink", 1072, 600),
             alt: "A pink gift box tied with a gold ribbon",
           },
-          overline: "Just for you",
           title: "A thank-you, {{first_name}}",
           lead: "You've been with us a year this week. Here's {{discount}} off anything in the shop, until Sunday night.",
         }),
         ...bands.offer(p, {
-          overline: "This week only",
           title: "{{discount}} off",
           line: "Use this code at checkout:",
           code: "{{promo_code}}",
@@ -388,7 +381,7 @@ const discountOffer: SampleTemplate = (() => {
 // Abandoned cart: the items, the total, one button
 // ---------------------------------------------------------------------------
 const abandonedCart: SampleTemplate = (() => {
-  const p = palette("forest");
+  const p = palette("ink");
   const SHOP = "https://alderandfinch.example";
   return {
     key: "abandoned-cart",
@@ -409,35 +402,33 @@ const abandonedCart: SampleTemplate = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("item_name", "cart_url"), ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(p, { name: "Alder & Finch" }),
+        ...bands.headerWordmark(p, { name: "Alder & Finch" }),
         ...bands.heroHeadline(p, {
-          overline: "Still in your cart",
           title: "You left something behind",
           lead: "Hi {{first_name}}, your {{item_name}} and two more are waiting. We've held them for you, but popular sizes do sell out.",
           cta: { label: "Back to my cart", href: "{{cart_url}}" },
         }),
-        productLine(p, {
-          image: stockCrop("tee", 128, 128),
-          name: "{{item_name}}",
-          meta: "Sand · Size M",
-          price: "$38",
-        }),
-        productLine(p, {
-          image: stockCrop("jacket", 128, 128),
-          name: "Waxed field jacket",
-          meta: "Olive · Size M",
-          price: "$165",
-        }),
-        productLine(p, {
-          image: stockCrop("sneakerTan", 128, 128),
-          name: "Canvas low-top",
-          meta: "Tan · Size 9",
-          price: "$72",
-        }),
-        spacer(12),
+        ...productLines(p, [
+          {
+            image: stockCrop("tee", 128, 128),
+            name: "{{item_name}}",
+            meta: "Sand · Size M",
+            price: "$38",
+          },
+          {
+            image: stockCrop("jacket", 128, 128),
+            name: "Waxed field jacket",
+            meta: "Olive · Size M",
+            price: "$165",
+          },
+          {
+            image: stockCrop("sneakerTan", 128, 128),
+            name: "Canvas low-top",
+            meta: "Tan · Size 9",
+            price: "$72",
+          },
+        ]),
         ...bands.summary(p, {
-          heading: "Your cart",
-          meta: "Held for 48 hours",
           lines: [
             { label: "3 items", value: "$275.00" },
             { label: "Delivery", value: "Free" },
@@ -476,7 +467,7 @@ const abandonedCart: SampleTemplate = (() => {
 // Re-engagement: a soft panel, what's new, an honest way out
 // ---------------------------------------------------------------------------
 const reEngagement: SampleTemplate = (() => {
-  const p = palette("violet");
+  const p = palette("ink");
   return {
     key: "re-engagement",
     name: "Re-engagement",
@@ -498,24 +489,21 @@ const reEngagement: SampleTemplate = (() => {
         ...bands.headerWordmark(p, { name: "{{product_name}}" }),
         ...bands.heroPanel(p, {
           tone: "wash",
-          label: "It's been a while",
           title: "We miss you, {{first_name}}",
-          lead: "We've shipped a lot since you last stopped by {{product_name}}. Here are the three changes people notice first.",
+          lead: "We've shipped a lot since you last stopped by {{product_name}}. Here are the two changes people notice first.",
           cta: { label: "Come see what's new", href: "{{return_url}}" },
           image: { src: stockPanel("skyBlush"), alt: "A soft blue and pink evening sky" },
         }),
-        ...bands.cards(p, {
-          items: [
+        ...bands.iconRows(p, {
+          rows: [
             {
               icon: "zap",
-              overline: "Faster",
               title: "Everything opens instantly",
               line: "Lists, threads and reports load in under a second.",
               link: { label: "Try it →", href: "{{return_url}}" },
             },
             {
               icon: "sparkles",
-              overline: "New",
               title: "Drafts that write themselves",
               line: "Describe an email and get a first draft in your brand.",
               link: { label: "See how →", href: "{{return_url}}" },
@@ -535,7 +523,7 @@ const reEngagement: SampleTemplate = (() => {
 // Feedback survey: a spot, one question, a one-tap rating
 // ---------------------------------------------------------------------------
 const feedbackSurvey: SampleTemplate = (() => {
-  const p = palette("amber");
+  const p = palette("ink");
   return {
     key: "feedback-survey",
     name: "Feedback survey",
@@ -554,12 +542,10 @@ const feedbackSurvey: SampleTemplate = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("product_name", "survey_url"), ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(p, { name: "{{product_name}}" }),
-        ...bands.heroSpot(p, {
-          icon: "message-circle",
+        ...bands.headerWordmark(p, { name: "{{product_name}}" }),
+        ...bands.heroHeadline(p, {
           title: "How are we doing?",
-          subtitle: "Two minutes, five questions",
-          lead: "Hi {{first_name}}, we're deciding what to build next year. Your answers shape that list more than anything else we read.",
+          lead: "Hi {{first_name}}, two minutes and five questions. We're deciding what to build next year. Your answers shape that list more than anything else we read.",
           cta: { label: "Take the survey", href: "{{survey_url}}" },
         }),
         ...bands.steps(p, {
@@ -592,7 +578,7 @@ const feedbackSurvey: SampleTemplate = (() => {
 // Customer story: a photo over the brand band, numbers, the quote, the story
 // ---------------------------------------------------------------------------
 const caseStudy: SampleTemplate = (() => {
-  const p = palette("navy");
+  const p = palette("ink");
   return {
     key: "case-study",
     name: "Customer story",
@@ -617,12 +603,11 @@ const caseStudy: SampleTemplate = (() => {
       ],
       blocks: [
         ...bands.headerBrand(p, { name: "{{product_name}}" }, { label: "Customer story" }),
-        ...bands.heroPhoto(p, {
+        ...bands.heroBanner(p, {
           image: {
-            src: stockCrop("teamMeeting", 1200, 640),
+            src: stockCrop("teamMeeting", 1072, 600),
             alt: "The {{customer_name}} team around a table",
           },
-          overline: "Customer story",
           title: "How {{customer_name}} cut turnaround by 40%",
           lead: "Hi {{first_name}}, we sat down with the team at {{customer_name}} to hear what changed, and what they'd do differently.",
         }),
@@ -638,10 +623,8 @@ const caseStudy: SampleTemplate = (() => {
           name: "Rafa Moreno",
           role: "Head of Growth, {{customer_name}}",
           image: stockAvatar("portraitMan"),
-          serif: true,
         }),
         ...bands.feature(p, {
-          overline: "What they did",
           title: "One inbox, three rules, no handoffs",
           body: "{{customer_name}} moved every customer email into one shared inbox, wrote three routing rules, and stopped forwarding threads between teams.",
           bullets: [
@@ -664,7 +647,7 @@ const caseStudy: SampleTemplate = (() => {
 // Referral: the deal as a poster, how it works, the link
 // ---------------------------------------------------------------------------
 const referral: SampleTemplate = (() => {
-  const p = palette("emerald");
+  const p = palette("ink");
   return {
     key: "referral",
     name: "Referral invite",
@@ -684,10 +667,9 @@ const referral: SampleTemplate = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("product_name", "reward", "referral_url"), ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(p, { name: "{{product_name}}" }),
+        ...bands.headerWordmark(p, { name: "{{product_name}}" }),
         ...bands.heroPoster(p, {
-          overline: "Invite a friend",
-          title: "Give {{reward}}, get {{reward}}",
+          title: "{{reward}} each",
           line: "Hi {{first_name}}. When a friend joins with your link, you both get {{reward}} off your next bill.",
           cta: { label: "Share my link", href: "{{referral_url}}" },
         }),
@@ -716,7 +698,7 @@ const referral: SampleTemplate = (() => {
 // NEW · Seasonal menu: campaign art, three dishes, the code
 // ---------------------------------------------------------------------------
 const seasonalMenu: SampleTemplate = (() => {
-  const p = palette("terracotta");
+  const p = palette("ink");
   const K = "https://saltandember.example";
   return {
     key: "seasonal-menu",
@@ -737,17 +719,13 @@ const seasonalMenu: SampleTemplate = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("promo_code", "order_url"), ...FOOTER_VARS],
       blocks: [
-        ...bands.headerStrip(p, {
-          items: ["Free delivery over $30", "Autumn menu from Thursday, Nov 6"],
-        }),
-        ...bands.headerCentered(p, { name: "Salt & Ember" }),
+        ...bands.headerWordmark(p, { name: "Salt & Ember" }),
         ...bands.heroBanner(p, {
           image: {
             src: stockCrop("tableSpread", 1072, 600),
             alt: "A table spread with plates of the new autumn dishes",
           },
-          overline: "New this week",
-          title: "The autumn menu is here",
+          title: "The autumn menu",
           lead: "Twelve new dishes, slow-cooked and ready in thirty minutes. Here are the three people order first.",
           cta: { label: "See the full menu", href: "{{order_url}}" },
         }),
@@ -788,7 +766,7 @@ const seasonalMenu: SampleTemplate = (() => {
           line: "Use this code at checkout:",
           code: "{{promo_code}}",
           cta: { label: "Order now", href: "{{order_url}}" },
-          terms: "Valid until 30 November on orders over $25.",
+          terms: "Valid until November 30 on orders over $25. Free delivery over $30.",
         }),
         ...bands.signoff(p, {
           help: "Allergies or a big order? Reply and the kitchen will sort it.",
@@ -803,7 +781,7 @@ const seasonalMenu: SampleTemplate = (() => {
 // NEW · Rewards poster: a loyalty poster, the balance, two picks
 // ---------------------------------------------------------------------------
 const rewardsPoster: SampleTemplate = (() => {
-  const p = palette("forest");
+  const p = palette("ink");
   const E = "https://embercoffee.example";
   return {
     key: "rewards-poster",
@@ -825,7 +803,7 @@ const rewardsPoster: SampleTemplate = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("stars", "app_url"), ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(p, { name: "Ember Coffee" }, { line: "Ember Rewards" }),
+        ...bands.headerWordmark(p, { name: "Ember Coffee" }, { label: "Ember Rewards" }),
         ...bands.heroPoster(p, {
           overline: "Members only",
           title: "Double stars weekend",
@@ -847,7 +825,6 @@ const rewardsPoster: SampleTemplate = (() => {
           items: [
             {
               image: { src: stockCard("latteArt"), alt: "A latte with a leaf drawn in the foam" },
-              overline: "New",
               title: "Maple oat latte",
               line: "Our autumn special, made with oat milk and a little maple.",
             },
@@ -856,7 +833,6 @@ const rewardsPoster: SampleTemplate = (() => {
                 src: stockCard("espressoDark"),
                 alt: "An espresso in a white cup on a dark table",
               },
-              overline: "Every morning",
               title: "Single-origin espresso",
               line: "A new bean every month; this one is from Huila, Colombia.",
             },
@@ -875,7 +851,7 @@ const rewardsPoster: SampleTemplate = (() => {
 // NEW · Travel guide: a photo over the band, two trips in alternating rows, a gallery
 // ---------------------------------------------------------------------------
 const travelGuide: SampleTemplate = (() => {
-  const p = palette("sky");
+  const p = palette("ink");
   const W = "https://wander.example";
   return {
     key: "travel-guide",
@@ -895,30 +871,25 @@ const travelGuide: SampleTemplate = (() => {
       palette: p,
       variables: [FIRST_NAME, ...inputs("trips_url"), ...FOOTER_VARS],
       blocks: [
-        ...bands.headerCentered(p, { name: "Wander" }, { line: "The winter guide" }),
+        ...bands.headerWordmark(p, { name: "Wander" }, { label: "Winter 2026" }),
         ...bands.heroPanel(p, {
           tone: "ink",
           photo: {
             src: stockShaded("seaOfClouds", 1072, 760),
             alt: "Mountain peaks above a sea of clouds at dusk",
           },
-          label: "Winter 2026",
           title: "Above the clouds this winter",
           lead: "Hi {{first_name}}. Six mountain huts with rooms left in January, picked by our guides.",
           cta: { label: "See all six", href: "{{trips_url}}" },
         }),
-        ...bands.mediaRow(p, {
-          image: { src: stockCrop("peakDusk", 496, 372), alt: "A snowy peak at dusk" },
-          overline: "Our first pick",
+        ...bands.feature(p, {
+          image: { src: stockWide("peakDusk"), alt: "A snowy peak at dusk" },
           title: "Refugio Alto, 2,400 m",
           body: "Twelve beds, a wood stove, and the sunrise from the ridge ten minutes away. Two nights from $180.",
           link: { label: "See dates →", href: `${W}/refugio-alto` },
         }),
-        ...bands.mediaRow(p, {
-          flip: true,
-          tone: "tint",
-          image: { src: stockCrop("lakeBoat", 496, 372), alt: "A wooden boat on a mountain lake" },
-          overline: "For a slower trip",
+        ...bands.feature(p, {
+          image: { src: stockWide("lakeBoat"), alt: "A wooden boat on a mountain lake" },
           title: "Lakehouse Brenta",
           body: "A boat to the door, a sauna on the jetty, and walks that start at breakfast. Three nights from $260.",
           link: { label: "See dates →", href: `${W}/lakehouse-brenta` },
@@ -942,10 +913,9 @@ const travelGuide: SampleTemplate = (() => {
             },
           ],
         }),
-        ...bands.ctaContrast(p, {
-          title: "January fills first",
-          line: "Rooms for two in January are going fastest.",
+        ...bands.buttonBand(p, {
           cta: { label: "Book a hut", href: "{{trips_url}}" },
+          note: "Rooms for two in January are going fastest.",
         }),
         ...bands.signoff(p, {
           help: "Not sure which hut suits you? Reply and a guide will help.",
@@ -960,7 +930,7 @@ const travelGuide: SampleTemplate = (() => {
 // NEW · Webinar invite: a split hero, the speakers, the agenda
 // ---------------------------------------------------------------------------
 const webinarInvite: SampleTemplate = (() => {
-  const p = palette("violet");
+  const p = palette("ink");
   return {
     key: "webinar-invite",
     name: "Webinar invite",
@@ -968,7 +938,7 @@ const webinarInvite: SampleTemplate = (() => {
     subject: "Deliverability in 30 minutes: Thu, Nov 20",
     sampleValues: {
       first_name: "Noah",
-      event_date: "Thu 20 Nov, 10:00 PT",
+      event_date: "Thu, Nov 19, 10 AM PT",
       register_url: `${NW}/webinars/deliverability`,
       ...NW_CO,
     },
@@ -980,12 +950,12 @@ const webinarInvite: SampleTemplate = (() => {
       variables: [FIRST_NAME, ...inputs("event_date", "register_url"), ...FOOTER_VARS],
       blocks: [
         ...bands.headerBrand(p, { name: "Northwind" }, { label: "Webinar" }),
-        ...bands.heroSplit(p, {
+        ...bands.heroBanner(p, {
           overline: "Free · 30 minutes",
           title: "Deliverability in 30 minutes",
           lead: "What Gmail and Outlook check before they show your email, and how to pass every time.",
           cta: { label: "Register", href: "{{register_url}}" },
-          image: { src: stockCrop("violetRibbon", 432, 432), alt: "A violet ribbon of light" },
+          image: { src: stockCrop("violetRibbon", 1072, 600), alt: "A violet ribbon of light" },
         }),
         ...bands.eventDetails(p, {
           title: "When and where",
@@ -998,14 +968,13 @@ const webinarInvite: SampleTemplate = (() => {
             },
           ],
         }),
-        band([h2("Your hosts", p.ink, { marginBottom: 0 })], { paddingY: 0 }),
-        spacer(16),
-        peopleColumns(p, [
+        spacer(6),
+        band([h2("Your hosts", p.ink, { marginBottom: 14 })], { paddingY: 0 }),
+        ...peopleRows(p, [
           { image: stockAvatar("portraitWoman"), name: "Mia Lima", role: "Deliverability lead" },
           { image: stockAvatar("portraitMan"), name: "Rafa Moreno", role: "Solutions engineer" },
         ]),
         ...bands.steps(p, {
-          tone: "tint",
           title: "The agenda",
           items: [
             {

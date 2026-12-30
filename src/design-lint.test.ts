@@ -8,7 +8,7 @@ import { emailIconUrl, emailPlaceholderUrl } from "./email-assets";
 import { SAMPLE_TEMPLATES } from "./samples";
 import { STORE_SAMPLE_TEMPLATES } from "./samples-store";
 import { SECTION_LAYOUTS } from "./layouts";
-import { EmailDocumentSchema } from "./schema";
+import { CodeBlockSchema, EmailDocumentSchema, type EmailDocument } from "./schema";
 
 const doc = (
   tsx: string,
@@ -736,6 +736,19 @@ describe("leftoverNotes: what a layout left in, for whoever publishes it", () =>
       hint!.message,
       /leaves it out, and its link to https:\/\/acme\.test\/sale with it/,
     );
+  });
+
+  test("a Code block nobody filled in is an empty box in the email", () => {
+    const withCode = (...codes: string[]): EmailDocument => ({
+      ...doc("<Text>Hi</Text>"),
+      blocks: codes.map((code, i) => CodeBlockSchema.parse({ type: "code", id: `c${i}`, code })),
+    });
+    assert.deepEqual(leftoverNotes(withCode("npm install", " \n")), [
+      "1 Code block is empty and shows as an empty box. Fill it in or delete the block.",
+    ]);
+    assert.deepEqual(leftoverNotes(withCode("", "")), [
+      "2 Code blocks are empty and show as empty boxes. Fill them in or delete the blocks.",
+    ]);
   });
 
   test("a picture never chosen; and somebody's own example.com.au is no sample", () => {
